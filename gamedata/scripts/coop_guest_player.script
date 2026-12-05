@@ -273,16 +273,33 @@ local info2call = {
 function guest_actor_binder:info_callback(npc, info_id)
 	self.am:call("on_info", npc, info_id)
 	local sc = info2call[info_id]
+	if sc == "on_inventory_open" then self.inv_open = true elseif sc == "on_inventory_hide" then self.inv_open = false end
 	if sc then self.am:call(sc, npc) end
 end
 
-function guest_actor_binder:on_item_take(obj) if obj then self.am:call("on_take", obj, sobj_of(obj)) stash_refresh_ours() end end
-function guest_actor_binder:on_item_drop(obj) if obj then self.am:call("on_drop", obj, sobj_of(obj)) stash_refresh_ours() end end
-function guest_actor_binder:before_use(item) if item then self.am:call("on_actor_before_use", item, sobj_of(item)) end end
-function guest_actor_binder:use_inventory_item(obj) if obj then self.am:call("on_use", obj, sobj_of(obj)) on_use_stash(obj) end end
-function guest_actor_binder:item_to_belt(obj) if obj then self.am:call("on_item_to_belt", obj, sobj_of(obj)) end end
-function guest_actor_binder:item_to_backpack(obj) if obj then self.am:call("on_item_to_ruck", obj, sobj_of(obj)) end end
-function guest_actor_binder:item_to_slot(obj) if obj then self.am:call("on_item_to_slot", obj, sobj_of(obj)) end end
+-- the guest's inventory window may open without the ui_inventory info reaching us: the modules that build their
+-- inventory buttons on that signal (ui_ogse_exo_control) then crash on the next item event. Send it ourselves when the
+-- window shows (checked every frame and before each item event), and the hide signal when it closes.
+function guest_actor_binder:sync_inventory_signal()
+	local wnd = level.get_inventory_wnd and level.get_inventory_wnd()
+	local shown = wnd and wnd:IsShown() or false
+	if shown and not self.inv_open then
+		self.inv_open = true
+		log1("* COOP: guest inventory opened - inventory signal sent to our player scripts")
+		self.am:call("on_inventory_open")
+	elseif not shown and self.inv_open then
+		self.inv_open = false
+		self.am:call("on_inventory_hide")
+	end
+end
+
+function guest_actor_binder:on_item_take(obj) if obj then self:sync_inventory_signal() self.am:call("on_take", obj, sobj_of(obj)) stash_refresh_ours() end end
+function guest_actor_binder:on_item_drop(obj) if obj then self:sync_inventory_signal() self.am:call("on_drop", obj, sobj_of(obj)) stash_refresh_ours() end end
+function guest_actor_binder:before_use(item) if item then self:sync_inventory_signal() self.am:call("on_actor_before_use", item, sobj_of(item)) end end
+function guest_actor_binder:use_inventory_item(obj) if obj then self:sync_inventory_signal() self.am:call("on_use", obj, sobj_of(obj)) on_use_stash(obj) end end
+function guest_actor_binder:item_to_belt(obj) if obj then self:sync_inventory_signal() self.am:call("on_item_to_belt", obj, sobj_of(obj)) end end
+function guest_actor_binder:item_to_backpack(obj) if obj then self:sync_inventory_signal() self.am:call("on_item_to_ruck", obj, sobj_of(obj)) end end
+function guest_actor_binder:item_to_slot(obj) if obj then self:sync_inventory_signal() self.am:call("on_item_to_slot", obj, sobj_of(obj)) end end
 
 function guest_actor_binder:before_hit_callback(hit_data)
 	self.am:call("on_actor_before_hit", self.object, hit_data, self)
@@ -298,6 +315,7 @@ end
 
 local first_update = true
 function guest_actor_binder:update(delta)
+	self:sync_inventory_signal()
 	object_binder.update(self, delta)
 	if first_update then
 		first_update = false
@@ -308,6 +326,7 @@ function guest_actor_binder:update(delta)
 	stash_test_update()
 	car_test_update()
 	exofit_test_update()
+	invuse_test_update()
 	self:test_update()
 	store_save()
 end
@@ -511,6 +530,36 @@ end
 -- the exoskeleton (the game's ui_ogse_exo_control turns the outfit into novice_outfit_exo1); PASS when we wear that
 local exo_on = string.find(command_line(), "-coop_test_exofit", 1, true) ~= nil
 local exo_step, exo_at = 0, nil
+-- test hook (-coop_test_invuse, guest): open the inventory window, drink something from it (the user's crash: the
+-- exo button module had no window yet), close it; PASS when we are still running a few seconds later
+local iu_on = string.find(command_line(), "-coop_test_invuse", 1, true) ~= nil
+local iu_step, iu_at = 0, nil
+function invuse_test_update()
+	if not iu_on or iu_step >= 9 or not db.actor then return end
+	local now = time_global()
+	iu_at = iu_at or now + 8000
+	if now < iu_at then return end
+	local wnd = level.get_inventory_wnd()
+	if iu_step == 0 then
+		level.start_stop_menu(wnd, true)
+		iu_step, iu_at = 1, now + 1500
+		log1("* COOP: test invuse: inventory opened")
+	elseif iu_step == 1 then
+		local drink
+		for _, sect in ipairs({ "vodka", "energy_drink", "medkit", "bandage" }) do
+			drink = drink or db.actor:object(sect)
+		end
+		if not drink then log1("* COOP: test invuse: FAIL nothing to drink") iu_step = 9 return end
+		log1("* COOP: test invuse: drinking [" .. drink:section() .. "] with the inventory open (shown " .. tostring(wnd:IsShown()) .. ")")
+		db.actor:eat(drink)
+		iu_step, iu_at = 2, now + 3000
+	elseif iu_step == 2 then
+		if wnd:IsShown() then level.start_stop_menu(wnd, true) end
+		log1("* COOP: test invuse: PASS (still running after drinking from the open inventory)")
+		iu_step = 9
+	end
+end
+
 function exofit_test_update()
 	if not exo_on or exo_step >= 9 or not db.actor then return end
 	local function find(sect)
