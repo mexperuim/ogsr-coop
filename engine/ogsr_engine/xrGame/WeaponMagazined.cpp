@@ -437,13 +437,19 @@ void CWeaponMagazined::ReloadMagazine()
     if (!m_pCurrentInventory)
         return;
 
+    // COOP: another player's weapon here (the host's copy of a guest's, a guest's copy of the host's) replays that
+    // player's reload: it fills for show and never takes, returns or drops ammo boxes - the owner's own reload does,
+    // and its updates correct the count. (Both taking from the same boxes raced: the host's copy finishing first spent
+    // a guest's only launcher grenade, so the guest's own reload found nothing and loaded nothing.)
+    const bool coop_replay = !Local() && H_Parent() && smart_cast<CActor*>(H_Parent());
+
     if (m_set_next_ammoType_on_reload != u32(-1))
     {
         m_ammoType = m_set_next_ammoType_on_reload;
         m_set_next_ammoType_on_reload = u32(-1);
     }
 
-    if (!unlimited_ammo())
+    if (!unlimited_ammo()) // (a replay too: the box found says which round type the owner loads)
     {
         bool forActor = ParentIsActor();
 
@@ -473,11 +479,20 @@ void CWeaponMagazined::ReloadMagazine()
     }
 
     //нет патронов для перезарядки
-    if (!m_pAmmo && !unlimited_ammo())
+    if (!m_pAmmo && !unlimited_ammo() && !coop_replay)
         return;
 
     //разрядить магазин, если загружаем патронами другого типа
-    if (Core.Features.test(xrCore::Feature::hard_ammo_reload))
+    if (coop_replay)
+    {
+        if (!m_magazine.empty() && m_magazine.back().m_ammoSect != m_ammoTypes[m_ammoType]) // (no boxes back: the owner returns them)
+        {
+            m_magazine.clear();
+            iAmmoElapsed = 0;
+        }
+        m_pAmmo = nullptr; // (never taken from)
+    }
+    else if (Core.Features.test(xrCore::Feature::hard_ammo_reload))
     {
         if (!m_bLockType && !m_magazine.empty())
             if ((ParentIsActor() && !unlimited_ammo()) || (!m_pAmmo || xr_strcmp(m_pAmmo->cNameSect(), *m_magazine.back().m_ammoSect)))
@@ -496,7 +511,7 @@ void CWeaponMagazined::ReloadMagazine()
     CCartridge l_cartridge = m_DefaultCartridge;
     while (iAmmoElapsed < (iMagazineSize + static_cast<int>(CartridgeInTheChamber)))
     {
-        if (!unlimited_ammo())
+        if (!unlimited_ammo() && !coop_replay)
         {
             if (!m_pAmmo->Get(l_cartridge))
                 break; //-V595
