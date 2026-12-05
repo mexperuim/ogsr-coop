@@ -528,6 +528,25 @@ void coop_lua_guest_ask(LPCSTR op, LPCSTR args)
     coop_send_to_host(P);
 }
 
+// console "coop_regroup": a guest asks the host to bring it over; the host brings every guest (coop_zones.regroup)
+void coop_regroup()
+{
+    if (!g_pGameLevel || !coop_session_active())
+    {
+        Msg("! COOP: coop_regroup works in a co-op game only");
+        return;
+    }
+    if (xrnet_is_guest())
+    {
+        Msg("* COOP: regroup - asking the host to bring us to its player");
+        coop_lua_guest_ask("regroup", "");
+        return;
+    }
+    luabind::functor<void> f;
+    if (ai().script_engine().functor<void>("coop_zones.regroup", f))
+        f(-1);
+}
+
 void coop_lua_answer_guest(u16 guest, LPCSTR op, LPCSTR args)
 {
     if (!op || !g_pGameLevel || !Level().Server || Level().CoopRemote())

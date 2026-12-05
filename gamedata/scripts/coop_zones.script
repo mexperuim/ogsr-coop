@@ -696,6 +696,28 @@ local function stash_put(guest_id, g, id, ids)
 	stash_send(guest_id, id)
 end
 
+-- console coop_regroup: guest_id (or every guest with -1) is moved next to the host's player - 2 m to its side on
+-- the ground (an AI node there), else onto the host's own spot - facing where the host faces
+function regroup(guest_id)
+	if not db.actor then return end
+	local hp, dir = db.actor:position(), db.actor:direction()
+	local side = vector():set(dir.z, 0, -dir.x):normalize()
+	for i = 1, coop.guest_count() do
+		local id = coop.guest_id(i)
+		if guest_id == -1 or id == guest_id then
+			local want = vector():set(hp.x + side.x * 2 * i, hp.y, hp.z + side.z * 2 * i)
+			local p = hp
+			local v = level.vertex_id(want)
+			if v and v < 4294967295 then
+				local vp = level.vertex_position(v)
+				if vp:distance_to(want) < 1.5 and math.abs(vp.y - hp.y) < 2 then p = vp end
+			end
+			coop.teleport_guest(id, p, -dir:getH())
+			log1(string.format("* COOP: regroup - guest [%d] brought next to the host (%.1f %.1f %.1f)", id, p.x, p.y, p.z))
+		end
+	end
+end
+
 function guest_ask(guest_id, op, args)
 	local g = guest_obj(guest_id)
 	if not g then return end
@@ -710,6 +732,8 @@ function guest_ask(guest_id, op, args)
 		local a = split(args)
 		local id = tonumber(table.remove(a, 1))
 		if id and stash_near(g, id) then stash_put(guest_id, g, id, a) end
+	elseif op == "regroup" then -- the guest typed coop_regroup: bring it next to the host's player
+		regroup(guest_id)
 	elseif op == "stash_place" then -- the guest used a backpack item: it is set down where the guest stands
 		local real = get_string("treasure_item", "real_item")
 		local new = alife():create(real, g:position(), g:level_vertex_id(), g:game_vertex_id())
@@ -1257,6 +1281,40 @@ function test_aimguest()
 		local ok = ag_ok
 		log1("* COOP: test aimguest: " .. (ok and "PASS" or "FAIL") .. " meets " .. subj .. ", weapon warning " .. tostring(mm.wpn_meet))
 		return true
+	end
+	return false
+end
+
+-- test part regroup (-coop_test_lua regroup, host; guest -coop_test_regroup): the guest is sent 80 m away and asks
+-- with coop_regroup (guest side); then it is sent away again and the host's coop_regroup brings it back
+local rg_step, rg_phase, rg_at = 0, 0, 0
+function test_regroup()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	rg_step = rg_step + 1
+	local d = g:position():distance_to(db.actor:position())
+	local function send_away()
+		local p = db.actor:position()
+		for r = 80, 140, 20 do
+			for a = 0, 330, 30 do
+				local v = level.vertex_id(vector():set(p.x + r * math.cos(math.rad(a)), p.y, p.z + r * math.sin(math.rad(a))))
+				if v and v < 4294967295 then coop.teleport_guest(g:id(), level.vertex_position(v), -1000) return end
+			end
+		end
+	end
+	if rg_phase == 0 then send_away() rg_phase, rg_at = 1, rg_step log1("* COOP: test regroup: guest sent away") return false end
+	if rg_phase == 1 then
+		if d < 5 then
+			log1(string.format("* COOP: test regroup: guest's own coop_regroup brought it %.1f m from the host", d))
+			send_away() rg_phase, rg_at = 2, rg_step
+		elseif rg_step - rg_at > 20 then log1("* COOP: test regroup: FAIL the guest's coop_regroup did nothing (" .. string.format("%.0f m", d) .. ")") return true end
+		return false
+	end
+	if rg_phase == 2 and rg_step - rg_at == 3 then get_console():execute("coop_regroup") end
+	if rg_phase == 2 and rg_step - rg_at > 3 then
+		if d < 5 then log1(string.format("* COOP: test regroup: PASS both ways (host's coop_regroup: %.1f m)", d)) return true end
+		if rg_step - rg_at > 15 then log1("* COOP: test regroup: FAIL the host's coop_regroup did nothing (" .. string.format("%.0f m", d) .. ")") return true end
 	end
 	return false
 end

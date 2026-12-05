@@ -526,6 +526,22 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_regroup, guest): once the host's player is over 50 m away, type coop_regroup (once)
+    {
+        static const bool test_regroup = !!strstr(Core.Params, "-coop_test_regroup");
+        static bool asked = false;
+        if (test_regroup && !asked && m_bCoopRemote && Actor())
+            for (u32 i = 0; i < Objects.o_count(); ++i)
+                if (CActor* other = smart_cast<CActor*>(Objects.o_get_by_iterator(i)); other && other != Actor())
+                    if (other->Position().distance_to(Actor()->Position()) > 50.f)
+                    {
+                        asked = true;
+                        Msg("* COOP: test regroup - the host is %.0f m away: coop_regroup", other->Position().distance_to(Actor()->Position()));
+                        Console->Execute("coop_regroup");
+                        break;
+                    }
+    }
+
     // COOP test hook (-coop_test_rules): 10 s into the session the guest tries to save and the host tries to pause;
     // both must be refused ("COOP: guest tried to save", "COOP: pause [...] skipped")
     {
@@ -1355,6 +1371,9 @@ void CLevel::OnFrame()
                     next.size() ? next.c_str() : "-", env.CurrentEnv ? env.CurrentEnv->fog_distance : 0.f, env.CurrentEnv ? env.CurrentEnv->fog_density : 0.f);
                 Msg("* COOP_SKY c0=%s:%s@%.0f c1=%s@%.0f w=%.2f mod=%.2f", coop_env_cycle_of(env, env.Current[0]).c_str(), env.Current[0] ? env.Current[0]->m_identifier.c_str() : "-", env.Current[0] ? env.Current[0]->exec_time : 0.f,
                     env.Current[1] ? env.Current[1]->m_identifier.c_str() : "-", env.Current[1] ? env.Current[1]->exec_time : 0.f, env.coop_blend_weight(), env.coop_modifier_power());
+                if (env.CurrentEnv) // wind: frame velocity/direction (synced) + this machine's gust state (rolled locally)
+                    Msg("* COOP_WIND vel=%.1f dir=%.2f amb=%s gust=%.2f strength=%.2f blast=%.2f", env.CurrentEnv->wind_velocity, env.CurrentEnv->wind_direction,
+                        env.CurrentEnv->env_ambient ? env.CurrentEnv->env_ambient->name().c_str() : "-", env.wind_gust_factor, env.wind_strength_factor, env.wind_blast_strength);
                 const Fvector cam = Actor()->Cameras().Direction(), tor = Actor()->coop_look_dir_from_torso();
                 Msg("* COOP_LOOK cam=%.2f,%.2f,%.2f torso=%.2f,%.2f,%.2f", cam.x, cam.y, cam.z, tor.x, tor.y, tor.z);
             }

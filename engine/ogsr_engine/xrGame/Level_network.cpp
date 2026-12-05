@@ -897,6 +897,12 @@ void CLevel::coop_apply_env(NET_Packet& P)
     shared_str first, next;
     P.r_stringZ(first);
     P.r_stringZ(next);
+    float frame_vals[2][3] = {};
+    const bool frames = P.r_u8() != 0;
+    if (frames)
+        for (auto& f : frame_vals)
+            for (float& v : f)
+                P.r_float(v);
 
     CEnvironment& env = g_pGamePersistent->Environment();
     if (!cycle.empty() && env.GetCycleName() != cycle)
@@ -919,6 +925,17 @@ void CLevel::coop_apply_env(NET_Packet& P)
             env.coop_set_frames(first, next);
         }
     }
+    // the host's per-frame wind and sun rays (its weather script rolls them at random for each frame)
+    if (frames && !env.IsWeatherFXPlaying())
+        for (int k = 0; k < 2; ++k)
+            if (CEnvDescriptor* d = env.Current[k])
+            {
+                if (!fsimilar(d->wind_velocity, frame_vals[k][0]) || !fsimilar(d->wind_direction, frame_vals[k][1]))
+                    Msg("* COOP: env <- host: frame %d wind %.0f dir %.2f, sun rays %.3f", k, frame_vals[k][0], frame_vals[k][1], frame_vals[k][2]);
+                d->wind_velocity = frame_vals[k][0];
+                d->wind_direction = frame_vals[k][1];
+                d->m_fSunShaftsIntensity = frame_vals[k][2];
+            }
 
     if (fx != m_coop_env_fx)
     {

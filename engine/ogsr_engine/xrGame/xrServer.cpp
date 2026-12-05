@@ -936,6 +936,17 @@ void xrServer::coop_send_env()
     }
     P.w_stringZ(first.size() ? first.c_str() : ""); // the weathers of the two sky frames the blend runs between (empty while an effect plays)
     P.w_stringZ(next.size() ? next.c_str() : "");
+    // ... and what the weather script rolls per sky frame (dsh_cop_weather: random wind speed + direction, sun-ray
+    // strength) - the guest runs no scripts, so it had no wind at all and other sun rays
+    const bool frames = !wfx && env.Current[0] && env.Current[1];
+    P.w_u8(frames ? 1 : 0);
+    if (frames)
+        for (const CEnvDescriptor* d : {env.Current[0], env.Current[1]})
+        {
+            P.w_float(d->wind_velocity);
+            P.w_float(d->wind_direction);
+            P.w_float(d->m_fSunShaftsIntensity);
+        }
 
     if (!coop_send_to_guests(P))
         return;

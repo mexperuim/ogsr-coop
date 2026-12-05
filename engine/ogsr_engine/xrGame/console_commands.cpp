@@ -142,6 +142,19 @@ public:
     }
 };
 
+// COOP: "coop_regroup" - on a guest: ask the host to bring us next to its player; on the host: bring every guest.
+// For when a script moved one player and not the other (a teleport the co-op sync missed, a stuck guest)
+class CCC_CoopRegroup : public IConsole_Command
+{
+public:
+    CCC_CoopRegroup(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+    virtual void Execute(LPCSTR)
+    {
+        extern void coop_regroup();
+        coop_regroup();
+    }
+};
+
 class CCC_MemStats : public IConsole_Command
 {
 public:
@@ -1485,6 +1498,7 @@ void CCC_RegisterCommands()
 {
     CMD1(CCC_MemStats, "stat_memory");
     CMD1(CCC_CoopSpawnHere, "coop_spawn_here");
+    CMD1(CCC_CoopRegroup, "coop_regroup");
     CMD1(CCC_UI_Reload, "ui_reload");
 
     // game
