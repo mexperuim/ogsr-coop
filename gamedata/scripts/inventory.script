@@ -187,7 +187,7 @@ local art_hit_koef = 0.02	-- Коэффициент хита, наносимог
 -- Нанесение хита актору при превышении ограничения по иммунитетам, получаемым от артефактов
 function hit_from_arts()
 	if not make_hits then return end
-	if coop.mode() == "guest" then return end -- COOP: the host burns every player (coop_zones.arts_burn)
+	if coop and coop.mode() == "guest" then return end -- COOP: the host burns every player (coop_zones.arts_burn)
 	--
 	ogse_signals.get_mgr():reschedule(800)
 	coop_zones.arts_burn(immunities_data, art_hit_koef, sys_ini, random_hit_type_select) -- COOP: guests' belts too

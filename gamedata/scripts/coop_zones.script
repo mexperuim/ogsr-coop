@@ -2,6 +2,10 @@
 -- psy effect zones) check and hurt db.actor - the host's player. These helpers let them do the same for each guest's
 -- player standing inside the zone. Outside co-op (no guests) they do nothing.
 
+-- the regular (single-player) build has no engine "coop" module: stand in with "no guests", so every helper here
+-- does what the game alone would (these loose scripts are also loaded by the regular game)
+local coop = rawget(_G, "coop") or { guest_count = function() return 0 end, mode = function() return "" end }
+
 local guest_zone_hits = {}  -- [guest id] = { [zone name] = hit intensity }
 local guest_hit_time = {}   -- [guest id] = time of the last psy-antenna hit
 
