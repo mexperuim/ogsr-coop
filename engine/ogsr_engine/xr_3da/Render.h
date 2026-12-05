@@ -98,6 +98,8 @@ public:
     virtual float get_luminocity() = 0;
     virtual float get_luminocity_hemi() = 0;
     virtual const float* get_luminocity_hemi_cube() = 0;
+    // COOP: refresh the light sample of an object the camera may not see (another player, judged by NPC eyes)
+    virtual void force_update(IRenderable* O) {}
 
     virtual ~IRender_ObjectSpecific(){};
 };

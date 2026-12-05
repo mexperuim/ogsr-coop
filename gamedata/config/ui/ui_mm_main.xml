@@ -34,7 +34,7 @@
 	<menu_main btn_height="30" font="letterica18" a="200" r="255" g="255" b="255">
 		<btn name="btn_new_game"	caption="ui_mm_newgame" />
 		<btn name="btn_load"		caption="ui_mm_load_game" />
-		<btn name="btn_multiplayer"	caption="ui_mm_coop" /> <!-- COOP: the co-op panel -->
+		<btn name="btn_multiplayer"	caption="Co-op" /> <!-- COOP: the co-op panel (the caption is its own English text: see make_strings.py) -->
 		<btn name="btn_options"		caption="ui_mm_options_n" />
 		<btn name="btn_credits"		caption="ui_mm_credits" />
 		<btn name="btn_quit"		caption="ui_mm_quit2windows" />
@@ -44,7 +44,7 @@
 		<btn name="btn_new_game"	caption="ui_mm_newgame" />
 		<btn name="btn_load"		caption="ui_mm_load_game" />
 		<btn name="btn_lastsave"	caption="ui_mm_last_save" />
-		<btn name="btn_multiplayer"	caption="ui_mm_coop" /> <!-- COOP: the co-op panel -->
+		<btn name="btn_multiplayer"	caption="Co-op" /> <!-- COOP: the co-op panel (the caption is its own English text: see make_strings.py) -->
 		<btn name="btn_options"		caption="ui_mm_options_n" />
 		<btn name="btn_credits"		caption="ui_mm_credits" />
 		<btn name="btn_quit"		caption="ui_mm_quit2windows" />

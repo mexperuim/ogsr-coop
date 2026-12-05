@@ -294,6 +294,16 @@ float CVisualMemoryManager::object_luminocity(const CGameObject* game_object) co
 
     float luminocity = const_cast<CGameObject*>(game_object)->ROS()->get_luminocity();
     float power = log(luminocity > .001f ? luminocity : .001f) * current_state().m_luminocity_factor;
+    if (strstr(Core.Params, "-coop_trace_lum")) // COOP debug: what an NPC's eyes get from each player
+    {
+        static u32 next[2] = {0, 0};
+        const int k = game_object == Actor() ? 0 : 1;
+        if (Device.dwTimeGlobal >= next[k])
+        {
+            next[k] = Device.dwTimeGlobal + 1000;
+            Msg("* COOP lum: %s actor %d lum %.4f torch %d -> %.4f", k ? "guest" : "host", game_object->ID(), luminocity, pTorch ? (int)pTorch->torch_active() : -1, exp(power));
+        }
+    }
     return (exp(power));
 }
 
@@ -387,6 +397,18 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
     }
     else
         trans = 1.f;
+
+    if (m_object && smart_cast<const CActor*>(game_object) && strstr(Core.Params, "-coop_trace_lum")) // COOP debug
+    {
+        static u32 next[2] = {0, 0};
+        const int k = game_object == Actor() ? 0 : 1;
+        if (Device.dwTimeGlobal >= next[k])
+        {
+            next[k] = Device.dwTimeGlobal + 1000;
+            Msg("* COOP vis: [%s] -> %s: dist %.1f / range %.1f lum %.3f trans %.3f value %.3f / %.3f", m_object->cName().c_str(), k ? "guest" : "host", object_distance, distance, luminocity,
+                trans, object ? object->m_value : -1.f, current_state().m_visibility_threshold);
+        }
+    }
 
     if (!object)
     {

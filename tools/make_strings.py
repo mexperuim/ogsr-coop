@@ -5,7 +5,9 @@ from xml.sax.saxutils import escape
 S = [
 # id, English, Russian, Ukrainian
 ("coop_title", "Co-op", "Кооператив", "Кооператив"),
-("ui_mm_coop", "Co-op", "Кооператив", "Кооператив"),
+# the menu button: its caption is the English text itself, so the regular game (which never loads this file) shows
+# "Co-op" too and not an id
+("Co-op", "Co-op", "Кооператив", "Кооператив"),
 ("coop_the_host", "The host", "Хост", "Хост"),
 ("coop_hud_host", "CO-OP HOST", "КООП: ХОСТ", "КООП: ХОСТ"),
 ("coop_hud_guest", "CO-OP GUEST", "КООП: ГОСТЬ", "КООП: ГІСТЬ"),

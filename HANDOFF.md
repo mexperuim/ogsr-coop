@@ -21,11 +21,15 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
 - Harness: autodoc regex hang; guest profile created on a fresh install; tests that need a gun get one
   (`-coop_test_kit`, ammo/aim/gear) - the user's day-1 save has only a knife.
 
+## Fixed after the restore (2026-12-05)
+- NPCs could not see a guest in the dark: the renderer samples light only for the view entity and on-screen objects,
+  so an off-screen guest kept 0 light (daylight sun-shadow passes happened to refresh it). Actor.cpp now refreshes
+  another player's light sample every frame (IRender_ObjectSpecific::force_update). aimguest PASS twice at 06:05.
+  Debug: host `-coop_trace_lum` logs each player's light and each NPC's sight value per second.
+- Regular build menu: the Co-op button caption is its own English text ("Co-op", a string id only the co-op build
+  translates), so the regular game shows "Co-op", not an id. Checked on screen: regular "Co-op", co-op rus "Кооператив".
+
 ## Known, not fixed
-- aimguest fails before dawn (06:05): stalkers don't see a guest in the dark (the host they do). 1.2 passed only in
-  daylight - same behaviour, never tested at night.
-- Regular (non-co-op) build: the main-menu Co-op button reads `ui_mm_coop` (its string table never loads the co-op
-  text). The message box after clicking it now has plain English.
 - The fire bot shoots the nearest NPC: on the Cordon save Sidorovich's guards fight back and can kill both players
   (then a combined run's kit check sees the dropped gun). Run `fire` alone there.
 

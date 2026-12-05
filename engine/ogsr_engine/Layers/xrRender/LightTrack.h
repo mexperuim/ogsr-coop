@@ -84,6 +84,7 @@ public:
     const float* get_luminocity_hemi_cube() override { return hemi_cube_smooth; }
 
     void update(IRenderable* O);
+    void force_update(IRenderable* O) override { update_smooth(O); }
 
     // that is for render only
     void update_smooth(IRenderable* O = nullptr);

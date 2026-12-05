@@ -792,6 +792,11 @@ void CActor::UpdateCL()
 
     Visual()->dcast_PKinematics()->CalculateBones(TRUE);
 
+    // COOP: the renderer samples light only for the view entity and on-screen objects, so another player off-screen kept
+    // the light of when it was last seen (or none) and NPCs could not see it in the dark
+    if (Level().CurrentEntity() && ID() != Level().CurrentEntity()->ID() && ROS())
+        ROS()->force_update(this);
+
     if (g_Alive())
         PickupModeUpdate();
 
