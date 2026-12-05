@@ -47,6 +47,10 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
+- [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
+      QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
+      Yantar, BTR). Also: Wolf's rescue quest step "wear the bandit jacket" (xr_conditions.actor_wears_bandit_outfit)
+      checks only the host's outfit - make a guest wearing it count.
 - [ ] **Connection security**: encrypt the co-op traffic; a server password the host sets and the guest must enter to join
 - [x] (2026-11-29, HANDOFF 8b) **Integrity checks**: detect corrupt / truncated / out-of-order packets and dropped connections and handle them
       cleanly (reject the packet, resync, or reconnect) instead of crashing or desyncing
