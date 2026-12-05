@@ -327,7 +327,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
             kind = k.kind;
             break;
         }
-    const u32 len = kind == 3 ? 8000 : 2600;
+    const u32 len = kind == 3 ? 7000 : 3600;
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;
     m_coop_use_end = Device.dwTimeGlobal + len;
@@ -346,8 +346,9 @@ void CActor::coop_use_anim_start(LPCSTR section)
                 Msg("* COOP motions slot %u (%u): %s", sl, u32(sm.cycle()->size()), line.c_str());
             }
         }
-    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 3 ? "kurit_1" : "drink_stand_0").valid();
-    Msg("* COOP: player [%u] uses [%s]: %s gesture (%s)", ID(), section, kind == 3 ? "smoking" : "hand-to-mouth", has ? "found" : "MISSING on this model");
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 3 ? "item_3_attack_0" : "item_4_attack_0").valid();
+    Msg("* COOP: player model torso part %u", u32(smart_cast<IKinematicsAnimated*>(Visual()) ? smart_cast<IKinematicsAnimated*>(Visual())->LL_PartID("torso") : BI_NONE));
+    Msg("* COOP: player [%u] uses [%s]: item_%u on the upper body (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
 }
 
 void CActor::g_SetAnimation(u32 mstate_rl)
@@ -620,19 +621,18 @@ void CActor::g_SetAnimation(u32 mstate_rl)
             M_torso = ST->m_torso_idle;
     }
 
-    // COOP: another player using an item - a quick standing gesture: one hand-to-mouth drag of the NPCs' standing
-    // smoke (stoya_kurit_1) for food, drinks and medicine; the whole standing smoke for a cigarette
+    // COOP: another player using an item - the NPCs' campfire item animation (item_N: take out, use, put away) on the
+    // UPPER BODY only (those are sitting animations: the legs keep standing / walking)
+    bool coop_use_torso_part = false;
     if (this != Actor() && m_coop_use_end && Device.dwTimeGlobal < m_coop_use_end)
     {
-        const u32 t = Device.dwTimeGlobal - m_coop_use_start;
-        LPCSTR nm = "drink_stand_0"; // the player model's standing drink (hand to mouth)
-        if (m_coop_use_kind == 3)
-            nm = (t / 2600) % 2 ? "kurit_2" : "kurit_1";
-        MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
-        if (!mid.valid())
-            mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe("drink_stand_0");
+        const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
+        LPCSTR stage = t < 700 ? "draw_0" : (t + 700 < total ? "attack_0" : (m_coop_use_kind == 3 ? "drop_0" : "holster_0"));
+        string64 nm;
+        xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
+        const MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
         if (mid.valid())
-            M_torso = mid;
+            M_torso = mid, coop_use_torso_part = true;
     }
     else if (m_coop_use_end && Device.dwTimeGlobal >= m_coop_use_end)
         m_coop_use_end = 0;
@@ -649,7 +649,12 @@ void CActor::g_SetAnimation(u32 mstate_rl)
                 inventory().ActiveItem() ? inventory().ActiveItem()->object().cNameSect().c_str() : "none", TW_ ? int(TW_->GetState()) : -1,
                 TW_ ? int(TW_->m_coop_remote_zoom) : -1, r_torso.yaw, r_torso.pitch, r_model_yaw, r_model_yaw_delta);
         }
-        if (m_bAnimTorsoPlayed)
+        static u16 torso_part = BI_NONE;
+        if (coop_use_torso_part && torso_part == BI_NONE)
+            torso_part = smart_cast<IKinematicsAnimated*>(Visual())->LL_PartID("torso");
+        if (coop_use_torso_part && torso_part != BI_NONE)
+            m_current_torso_blend = smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(torso_part, M_torso);
+        else if (m_bAnimTorsoPlayed)
             m_current_torso_blend = smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(M_torso, TRUE, AnimTorsoPlayCallBack, this);
         else /**/
             m_current_torso_blend = /**/ smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(M_torso);
