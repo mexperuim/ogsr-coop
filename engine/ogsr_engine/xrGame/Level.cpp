@@ -1106,8 +1106,9 @@ void CLevel::OnFrame()
                 on_level = name();
             }
             auto find_mp5 = [&]() -> CWeapon* {
+                // (an mp5 whose sight comes off; a built-in sight (wpn_mp5_eotech) can't be tested)
                 for (PIItem I : Actor()->inventory().m_all)
-                    if (CWeapon* W = smart_cast<CWeapon*>(I); W && strstr(W->cNameSect().c_str(), "mp5"))
+                    if (CWeapon* W = smart_cast<CWeapon*>(I); W && strstr(W->cNameSect().c_str(), "mp5") && W->ScopeAttachable())
                         return W;
                 return nullptr;
             };
@@ -1157,9 +1158,15 @@ void CLevel::OnFrame()
             {
                 if (!find_mp5())
                 {
-                    for (LPCSTR sect : {"wpn_mp5_eotech"})
+                    for (LPCSTR sect : {"wpn_mp5_tact_eotech", "wpn_mp5_eotech"})
                         if (pSettings->section_exist(sect))
+                        {
                             spawn_item(sect, Actor()->Position(), Actor()->ai_location().level_vertex_id(), Actor()->ID());
+                            break;
+                        }
+                    // (it comes without its sight: the sight goes in the backpack, so the test puts it on and takes it off)
+                    if (pSettings->section_exist("wpn_addon_scope_eotech"))
+                        spawn_item("wpn_addon_scope_eotech", Actor()->Position(), Actor()->ai_location().level_vertex_id(), Actor()->ID());
                     Msg("* COOP: test gear: the host carries no mp5 - it gets an mp5 with a holo sight");
                 }
                 stage = 1;
