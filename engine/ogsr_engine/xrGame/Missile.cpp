@@ -387,6 +387,9 @@ void CMissile::PlayAnimThrowEnd() {
 
 void CMissile::OnStateSwitch(u32 S, u32 oldState)
 {
+    static const bool coop_trace = !!strstr(Core.Params, "-coop_trace");
+    if (coop_trace && Remote())
+        Msg("* COOP: remote missile [%s] id[%u] state %u -> %u (frame %u)", cNameSect().c_str(), ID(), oldState, S, Device.dwFrame);
     inherited::OnStateSwitch(S, oldState);
     State(S, oldState);
 }

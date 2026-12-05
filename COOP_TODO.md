@@ -47,12 +47,15 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
+- [ ] **More item-use animations seen by the other player** (user 2026-12-05): every usable item, not just drink /
+      bread / sausage / medkit / bandage - pills and antirad, energy drink, canned food, the other medicines and drugs,
+      repair kits (gun repair: needs a hook in the repair screen). Made in Blender like coop_medkit_0 (tools/anim).
 - [ ] **Smoking animation (co-op feature)**: the base game has none for cigarettes; add a use animation (like the
       drink/medkit ones in ogsr_items_anims) that both players see.
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
-      Yantar, BTR). Also: Wolf's rescue quest step "wear the bandit jacket" (xr_conditions.actor_wears_bandit_outfit)
-      checks only the host's outfit - make a guest wearing it count.
+      Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each
+      bandit's combat_ignore_cond checks the coat of the player he fights; test part `banditcoat` PASS.)
 - [ ] **Connection security**: encrypt the co-op traffic; a server password the host sets and the guest must enter to join
 - [x] (2026-11-29, HANDOFF 8b) **Integrity checks**: detect corrupt / truncated / out-of-order packets and dropped connections and handle them
       cleanly (reject the packet, resync, or reconnect) instead of crashing or desyncing

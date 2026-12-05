@@ -4591,6 +4591,83 @@ bool coop_guest_use(u16 object)
     return true;
 }
 
+// test hook (-coop_test_bolt, host or guest): our own player throws its bolt twice (the other side's -coop_trace logs the
+// bolt's states and the thrower's torso animations as it sees them)
+#include "Bolt.h"
+void coop_bolt_test_update()
+{
+    static const bool on = !!strstr(Core.Params, "-coop_test_bolt");
+    static int stage = 0, thrown = 0;
+    static u32 at = 0;
+    if (!on || stage >= 9 || !g_pGameLevel)
+        return;
+    CActor* A = smart_cast<CActor*>(Level().CurrentEntity());
+    if (!A || !A->g_Alive())
+        return;
+    const u32 now = Device.dwTimeGlobal;
+    if (!at)
+    {
+        // start once the other player stands near us (the invuse test part puts it 2.5 m in front)
+        bool other_close = false;
+        for (u32 i = 0; i < Level().Objects.o_count(); ++i)
+            if (CActor* O = smart_cast<CActor*>(Level().Objects.o_get_by_iterator(i)); O && O != A && O->Position().distance_to(A->Position()) < 4.f)
+                other_close = true;
+        if (!other_close)
+            return;
+        at = now + 1500;
+    }
+    if (now < at)
+        return;
+    CInventory& inv = A->inventory();
+    PIItem act = inv.ActiveItem();
+    CBolt* B = nullptr;
+    for (PIItem I : inv.m_all)
+        if (CBolt* b = smart_cast<CBolt*>(I))
+            B = b;
+    switch (stage)
+    {
+    case 0:
+        if (!B)
+        {
+            Msg("* COOP: test bolt: FAIL no bolt");
+            stage = 9;
+            return;
+        }
+        if (act == B && B->GetState() == CHudItem::eIdle)
+        {
+            Msg("* COOP: test bolt: bolt id[%u] in hand", B->ID());
+            stage = 1;
+            at = now + 1000;
+            return;
+        }
+        if (act != B)
+        {
+            if (inv.ItemFromSlot(B->GetSlot()) != B)
+                inv.Slot(B, true);
+            inv.Activate(B->GetSlot());
+        }
+        at = now + 700;
+        return;
+    case 1:
+        if (act)
+            act->Action(kWPN_FIRE, CMD_START);
+        stage = 2;
+        at = now + 300;
+        return;
+    case 2:
+        if (act)
+            act->Action(kWPN_FIRE, CMD_STOP);
+        Msg("* COOP: test bolt: throw %d", ++thrown);
+        stage = thrown < 3 ? 0 : 3;
+        at = now + 4000;
+        return;
+    case 3:
+        Msg("* COOP: test bolt: done, bolt state %u", B ? B->GetState() : 99u);
+        stage = 9;
+        return;
+    }
+}
+
 // test hook (-coop_test_throw, host or guest): our own player throws a hand grenade, then fires an under-barrel grenade
 // launcher - with whatever grenade / launcher-fitted rifle and VOGs it has (the grenade test part gives them).
 // Each side's -coop_trace logs where every explosion goes off and whether it deals damage there.

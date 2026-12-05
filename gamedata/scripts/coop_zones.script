@@ -1505,6 +1505,46 @@ function test_exofit()
 	return true
 end
 
+-- test part banditcoat (-coop_test_lua banditcoat, host; guest -coop_test_wear bandit_plash): the guest wears the
+-- bandit coat, the host does not. Wolf's rescue task step counts it, and a bandit fighting the guest ignores him while
+-- one fighting the host does not (xr_conditions.actor_wears_bandit_outfit, the bandits' combat_ignore_cond)
+local bc_step = 0
+function test_banditcoat()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	bc_step = bc_step + 1
+	if bc_step == 1 then
+		coop.spawn_for_guest(g:id(), "bandit_plash", 1, -1, 0, 0)
+		log1("* COOP: test banditcoat: the guest gets a bandit coat")
+		return false
+	end
+	local ok, worn = pcall(function() return g:get_current_outfit() end)
+	if not (ok and worn and worn:section() == "bandit_plash") then
+		if bc_step > 600 then log1("* COOP: test banditcoat: FAIL the guest never wore it") return true end
+		return false
+	end
+	local npc
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if not npc and o and IsStalker(o) and o:alive() and id ~= db.actor:id() and id ~= g:id() and db.storage[id] then npc = o end
+	end
+	if not npc then log1("* COOP: test banditcoat: FAIL no stalker to ask") return true end
+	local st = db.storage[npc:id()]
+	local old = st.enemy
+	local task = xr_conditions.actor_wears_bandit_outfit(db.actor, nil)
+	st.enemy = g
+	local vs_guest = xr_conditions.actor_wears_bandit_outfit(db.actor, npc)
+	local fight_guest = xr_conditions.fighting_actor(db.actor, npc)
+	st.enemy = db.actor
+	local vs_host = xr_conditions.actor_wears_bandit_outfit(db.actor, npc)
+	st.enemy = old
+	local pass = task and vs_guest and fight_guest and not vs_host
+	log1(string.format("* COOP: test banditcoat: %s (task step counts it %s; bandit fighting the guest: coat %s, fighting a player %s; bandit fighting the host (no coat): coat %s)",
+		pass and "PASS" or "FAIL", tostring(task), tostring(vs_guest), tostring(fight_guest), tostring(vs_host)))
+	return true
+end
+
 -- test part knifeslot (-coop_test_lua knifeslot, host, once): a pistol may sit in the knife slot (slot = 0, 1 in the
 -- pistol configs): the host gets a PM and it is moved into slot 0
 local ks_step, ks_id = 0, nil

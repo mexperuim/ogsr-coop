@@ -100,11 +100,13 @@ $AllParts = [ordered]@{
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
     martyr = @{ Host = @("-coop_test_lua", "martyr"); Guest = @() } # a wounded Monolith soldier cries "Monolith!" and blows his grenade when the guest walks up
     invuse = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_invuse") }
+    bolt = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_bolt"); Guest = @("-coop_trace") } # the host throws its bolt twice, facing the guest; the guest logs the bolt states + the host's torso animations
     invbread = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bread"); Guest = @("-coop_test_invuse") } # same, eating bread
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
     invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
     exofit = @{ Host = @("-coop_test_lua", "exofit"); Guest = @("-coop_test_exofit") } # the guest fits an exoskeleton onto its outfit (its own player scripts)
+    banditcoat = @{ Host = @("-coop_test_lua", "banditcoat"); Guest = @("-coop_test_wear", "bandit_plash") } # the guest wears the bandit coat: Wolf's task step counts it; a bandit fighting the guest ignores him, one fighting the host (no coat) does not
     medkit = @{ Host = @("-coop_test_lua", "medkit"); Guest = @("-coop_test_talk", "-coop_test_talk_medkit") } # the guest gives a wounded loner a medkit from its own bag
     martyrrun = @{ Host = @("-coop_test_lua", "martyrrun"); Guest = @() } # the same, but the guest runs off when the pin is pulled: unhurt
     knifeslot = @{ Host = @("-coop_test_lua", "knifeslot", "-coop_test_knifeslot"); Guest = @() } # a PM is moved into the knife slot (pistol configs slot = 0, 1)

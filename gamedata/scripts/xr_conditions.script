@@ -1043,10 +1043,29 @@ function actor_wears_bandit_outfit(actor, npc)
    {
       ["bandit_plash"] = true
    }
-   
-   if db.actor:item_in_slot(6) and visual[db.actor:item_in_slot(6):section()] then
-   return true
+   -- COOP: the player's worn outfit (a guest's player object answers get_current_outfit, the host's item_in_slot)
+   local function wears(o)
+      if not o then return false end
+      local ok, it = pcall(function() return o:get_current_outfit() end)
+      if not (ok and it) and o:id() == db.actor:id() then it = db.actor:item_in_slot(6) end
+      return it and visual[it:section()] and true or false
    end
+   -- COOP: a bandit's fight check (combat_ignore_cond) looks at the player he is fighting - the host or a guest
+   if npc then
+      local st = db.storage[npc:id()]
+      local valid, enemy = validate_enemy_object(st and st.enemy)
+      if valid ~= false and enemy and coop_zones.party_id(enemy:id()) == db.actor:id() then
+         return wears(enemy)
+      end
+   end
+   -- the task step ("put on the bandit jacket") and anything else: any player wearing it
+   if wears(db.actor) then return true end
+   if coop and coop.guest_count then
+      for i = 1, coop.guest_count() do
+         if wears(level.object_by_id(coop.guest_id(i))) then return true end
+      end
+   end
+   return false
 end
 
 

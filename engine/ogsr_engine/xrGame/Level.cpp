@@ -432,6 +432,7 @@ void CLevel::OnFrame()
         coop_trace_ride_frames(*this); // (first: the view the last frame was drawn from; long frames: host and guest)
     }
     { extern void coop_throw_test_update(); coop_throw_test_update(); } // -coop_test_throw
+    { extern void coop_bolt_test_update(); coop_bolt_test_update(); } // -coop_test_bolt
     if (m_bCoopRemote)
     {
         extern void coop_phys_guest_frame(CLevel & L);

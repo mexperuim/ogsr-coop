@@ -326,6 +326,7 @@ function guest_actor_binder:update(delta)
 	stash_test_update()
 	car_test_update()
 	exofit_test_update()
+	wear_test_update()
 	invuse_test_update()
 	self:test_update()
 	store_save()
@@ -562,6 +563,20 @@ function invuse_test_update()
 		log1(string.format("* COOP: test invuse: %s (still running after using [%s] from the open inventory; animation %s)",
 			iu_anim and "PASS" or "FAIL", iu_drink, tostring(iu_anim)))
 		iu_step = 9
+	end
+end
+
+-- test hook (-coop_test_wear <section>, guest): put on that outfit once the host has given it to us
+local wear_sect = string.match(command_line(), "%-coop_test_wear%s+([%w_]+)")
+local wear_done = false
+function wear_test_update()
+	if not wear_sect or wear_done or not db.actor then return end
+	local it
+	db.actor:iterate_inventory(function(_, o) if not it and o:section() == wear_sect then it = o end end, nil)
+	if it then
+		db.actor:move_to_slot(it, true)
+		wear_done = true
+		log1("* COOP: test wear: wearing [" .. wear_sect .. "]")
 	end
 end
 
