@@ -1,0 +1,67 @@
+# OGSR Gunslinger Addon — Co-op
+
+Play the whole **OGSR Gunslinger Addon** campaign (S.T.A.L.K.E.R.: Shadow of Chernobyl on the OGSR engine) with a
+friend: one host, one guest, over the internet. The world, story and saves are the host's; the guest joins with its
+own character, inventory and health. The normal single-player game is untouched (co-op uses its own exe in
+`bin_x64_coop\`).
+
+![Host and guest in Sidorovich's bunker](showcase/screenshots/20261129T1426_both_views_bunker.jpg)
+
+## What works
+
+- **The full campaign together.** All 23 story levels are checked: join, level change and play, with no errors. Both
+  players travel between levels together, led by either one.
+- **Story and quests are shared.** Tasks, map marks, dialogs, rewards and cutscenes are shared. The guest can talk to
+  NPCs and its kills count for quests. Story teleports take a nearby guest along, and `coop_regroup` in the console
+  brings the guest to the host if it ever gets left behind.
+- **Players see each other fully.** Model, outfit, held weapon and its addons, aim pose, fire, reloads, flashlight,
+  and riding in cars together.
+- **The world is the same for both.** NPCs and their fights, corpses, loot, doors, physics objects, explosions,
+  anomalies, blowouts and the psy fields hit both players. Weather, wind, gusts and sun rays match, and the guest's
+  loading screen waits for the host's weather.
+- **The guest is a full player.** Its own inventory, health, radiation (with a detector), bleeding, food and sleep. It
+  can trade with the other player (look at them and press Use), and its kit is saved with the host's save.
+- **Co-op extras:**
+  - Pistols fit in the knife slot.
+  - **Monolith martyrdom:** a wounded Monolith soldier may play dead, then cry "Monolith!" and blow himself up when
+    you walk up to loot him.
+- **The connection is safe.** It is encrypted (ECDH + AES-256-GCM), can have an optional password, and checks that
+  both players have the same game files. It is direct IP over UDP 5445 and works with Tailscale, ZeroTier or Radmin
+  VPN.
+
+| | |
+|---|---|
+| ![](showcase/screenshots/20261129T1608_shared_tasks_pda_both.jpg) | ![](showcase/screenshots/20261203T2331_riding_together_car.jpg) |
+| Shared tasks (host left, guest right) | Riding together |
+| ![](showcase/screenshots/20261129T1612_both_views_campfire.jpg) | ![](showcase/screenshots/20261129T0147_guest_reward_choice_sidorovich.jpg) |
+| Same world on both screens | The guest picks a quest reward |
+
+More in [showcase/](showcase/), including every weapon in the game:
+[showcase/weapons/WEAPONS.md](showcase/weapons/WEAPONS.md).
+
+## Install and play
+
+Download the zip from **Releases** and follow `README-COOP.txt` inside it:
+
+1. Install OGSR Gunslinger Addon and run it once.
+2. Extract the zip into the game folder.
+3. Both players run `Play Co-op.bat` and click **Co-op** in the main menu. One hosts, the other joins with the host's
+   address.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `engine/` | OGSR engine source with the co-op code (networking in `xr_3da/NET_Server_Trash`, sync in `xrGame`) |
+| `gamedata/` | Co-op scripts and configs that ship in the release |
+| `release_src/` | `Play Co-op.bat`, `README-COOP.txt` |
+| `tools/` | Deploy, string-table and showcase helpers |
+| `Coop-AutoTest.ps1` | Automated host + guest test harness (run from the game folder) |
+| `FEATURES.md`, `HANDOFF.md`, `COOP_SYNC_AUDIT.md`, `QUEST_AUDIT.md` | Design notes, feature list, audits |
+
+Build: `build_engine.cmd` (Visual Studio 2022, x64 Release). The co-op exe goes to `bin_x64_coop\`.
+
+## Credits
+
+The OGSR engine team; the OGSR Gunslinger Addon authors; GSC Game World for S.T.A.L.K.E.R. This is a fan project and
+needs a legal copy of the game and the addon.
