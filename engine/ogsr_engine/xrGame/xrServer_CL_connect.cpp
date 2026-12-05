@@ -570,4 +570,23 @@ void xrServer::spawn_coop_actor(IClient* _CL)
                     p->m_original_owner = E->ID;
             })))
             Msg("* COOP: guest gets a PDA id[%u]", pda->ID);
+
+    // a detector like the host's (its device slot): without one the guest had no radiation bar and no geiger clicks
+    // (ui_rad shows them only with an item in that slot, as in single-player) though radiation still hurt it
+    bool has_detector = false;
+    for (u16 cid : E->children)
+        if (CSE_Abstract* C = ID_to_entity(cid); C && smart_cast<CSE_ALifeItemDetector*>(C))
+            has_detector = true;
+    if (!has_detector && host_actor)
+    {
+        shared_str det;
+        for (auto& it : entities)
+            if (it.second->ID_Parent == host_actor->ID && smart_cast<CSE_ALifeItemDetector*>(it.second))
+            {
+                det = it.second->s_name;
+                break;
+            }
+        if (det.size() && spawn_child(det.c_str()))
+            Msg("* COOP: guest gets a detector [%s] (as the host's)", det.c_str());
+    }
 }

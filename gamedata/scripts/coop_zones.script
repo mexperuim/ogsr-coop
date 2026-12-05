@@ -1261,6 +1261,65 @@ function test_aimguest()
 	return false
 end
 
+-- test part radiation (-coop_test_lua radiation, host, each second): the guest stands in the middle of the nearest
+-- radioactive zone; its radiation (the host's copy of its player) must rise. The guest logs its own (COOP_ENV rad=)
+local rd_step, rd_zone, rd_start = 0, nil, nil
+function test_radiation()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	rd_step = rd_step + 1
+	if not rd_zone then
+		local best, bd
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and string.find(o:section(), "radioact") then
+				local d = o:position():distance_to(db.actor:position())
+				if not bd or d < bd then best, bd = o, d end
+			end
+		end
+		if not best then log1("* COOP: test radiation: FAIL no radioactive zone on this level") return true end
+		rd_zone = best:id()
+		rd_start = g.radiation
+		log1(string.format("* COOP: test radiation: zone [%s] %s, %.0f m away; guest rad %.3f", best:name(), best:section(), bd, rd_start))
+		local hs, gs = db.actor:item_in_slot(8), g:item_in_slot(8)
+		log1(string.format("* COOP: test radiation: slot 8 (radiation HUD device): host [%s], guest [%s]", hs and hs:section() or "-", gs and gs:section() or "-"))
+	end
+	local z = level.object_by_id(rd_zone)
+	if rd_step <= 3 or rd_step % 5 == 0 then coop.teleport_guest(g:id(), z:position(), -1000) end
+	log1(string.format("* COOP: test radiation: step %d guest rad %.3f hp %.2f, %.1f m from the zone; host rad %.3f", rd_step, g.radiation, g.health, g:position():distance_to(z:position()), db.actor.radiation))
+	if g.radiation > rd_start + 0.05 then
+		log1(string.format("* COOP: test radiation: PASS the guest's radiation rose %.3f -> %.3f", rd_start, g.radiation))
+		return true
+	end
+	if rd_step >= 30 then log1("* COOP: test radiation: FAIL the guest got no radiation in the zone") return true end
+	return false
+end
+
+-- test part radhost (-coop_test_lua radhost, host, each second): the same, for the host's own player (the
+-- single-player rate, to compare with the guest's)
+local rh_step, rh_zone = 0, nil
+function test_radhost()
+	if coop.guest_count() < 1 then return false end
+	rh_step = rh_step + 1
+	if not rh_zone then
+		local best, bd
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and string.find(o:section(), "radioact") then
+				local d = o:position():distance_to(db.actor:position())
+				if not bd or d < bd then best, bd = o, d end
+			end
+		end
+		if not best then return true end
+		rh_zone = best:id()
+	end
+	local z = level.object_by_id(rh_zone)
+	if rh_step <= 3 then db.actor:set_actor_position(z:position()) end
+	log1(string.format("* COOP: test radhost: step %d host rad %.3f hp %.2f, %.1f m from [%s]", rh_step, db.actor.radiation, db.actor.health, db.actor:position():distance_to(z:position()), z:name()))
+	return rh_step >= 20
+end
+
 -- test part blowout (-coop_test_lua blowout, host, each second): starts a blowout now (the weather manager's next
 -- surge time set to now), keeps both players outside any hideout, logs the stages; PASS once the deadly stage has hurt
 -- the guest through the host (its health drops while it stands outside)

@@ -98,6 +98,8 @@ $AllParts = [ordered]@{
     hostawayold = @{ Host = @("-coop_test_lua", "hostaway", "-coop_no_viewer_sched"); Guest = @() } # same, with the old scheduling (to compare; expected to show jumps)
     grenade = @{ Host = @("-coop_test_lua", "grenade", "-coop_test_throw", "-coop_trace"); Guest = @("-coop_test_throw") } # both players throw a grenade and fire a launcher; read the explosion lines in both logs (also sends a PDA message)
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
+    radiation = @{ Host = @("-coop_test_lua", "radiation"); Guest = @() } # host: the guest stands in a radioactive zone; its radiation must rise
+    radhost = @{ Host = @("-coop_test_lua", "radhost"); Guest = @() } # host stands in the radioactive zone: the single-player radiation rate
     blowout = @{ Host = @("-coop_test_lua", "blowout"); Guest = @() } # host: a blowout starts now; both players stand outside; the guest must be hurt (fx relay counted in the report)
     hostaway = @{ Host = @("-coop_test_lua", "hostaway"); Guest = @() } # host goes 180-400 m away: NPCs near the guest must still move smoothly there (no jumps over 0.5 m per update)
     story  = @{ Host = @("-coop_test_lua", "story"); Guest = @() } # host: a guest's kill/hit counts as the player's, NPC "sees/near the actor" counts the guest
