@@ -18,6 +18,9 @@ LPCSTR coop_kit_guest_belt(u16 guest_actor); // coop_kit.cpp
 static void coop_lua_teleport_guest(u16 guest, Fvector pos, float yaw) { coop_teleport_guest(guest, pos, yaw); }
 // op: 4 pp add, 5 pp remove, 7 pp factor (name = factor)
 static void coop_lua_guest_fx(u16 guest, u8 op, LPCSTR name, int id, bool cyclic) { coop_fx_to(guest, op, name, id, cyclic); }
+void coop_guest_sound(u16 guest, u8 sub, u32 id, LPCSTR file, const Fvector& offset, bool looped, float vol); // coop_trade.cpp
+// sub: 0 start, 2 volume, 3 stop - a 2D sound in one guest's head, offset from its player (psy voices)
+static void coop_lua_guest_sound(u16 guest, u8 sub, u32 id, LPCSTR file, Fvector offset, bool looped, float vol) { coop_guest_sound(guest, sub, id, file, offset, looped, vol); }
 // COOP (host scripts): the guests' players - zone scripts hurt every player inside, not just db.actor
 static u32 coop_lua_guest_count()
 {
@@ -1199,7 +1202,11 @@ void CLevel::script_register(lua_State* L)
 
     module(L, "coop")[(def("guest_count", &coop_lua_guest_count), def("guest_id", &coop_lua_guest_id), def("guest_belt", &coop_kit_guest_belt),
                        def("teleport_guest", &coop_lua_teleport_guest), def("solo_teleport", &coop_solo_teleport),
-                       def("guest_condition", &coop_guest_condition), def("guest_fx", &coop_lua_guest_fx))];
+                       def("guest_condition", &coop_guest_condition), def("guest_fx", &coop_lua_guest_fx),
+                       def("guest_sound", &coop_lua_guest_sound), def("guest_item_spawn", &coop_lua_guest_item_spawn),
+                       def("guest_item_release", &coop_lua_guest_item_release),
+                       def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
+                       def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest))];
     module(L, "coop")[(def("saved_name", &coop_saved_name), def("saved_address", &coop_saved_address), def("take_refusal", &coop_take_refusal),
                        def("panel_requested", &coop_panel_requested), def("mode", &coop_mode), def("launch_host", &coop_launch_host),
                        def("launch_guest", &coop_launch_guest), def("saved_password", &coop_saved_password),
