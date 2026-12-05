@@ -194,7 +194,9 @@ end
 function main_menu:OnButton_coop_clicked()
 	if not rawget(_G, "coop") then -- the regular build: co-op needs the co-op build (bin_x64_coop)
 		self.message_box:Init("message_box_invalid_saved_game")
-		self.message_box:SetText(game.translate_string("coop_need_coop_build"))
+		local t = game.translate_string("coop_need_coop_build") -- (the regular build doesn't load the co-op text)
+		if t == "coop_need_coop_build" then t = "Co-op needs the co-op version of the game: start it with Play Co-op.bat." end
+		self.message_box:SetText(t)
 		self:GetHolder():start_stop_menu(self.message_box, true)
 		return
 	end
