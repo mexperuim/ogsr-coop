@@ -328,11 +328,19 @@ public:
     u32 m_coop_use_start = 0, m_coop_use_end = 0;
     u8 m_coop_use_kind = 0;
     void coop_use_anim_start(LPCSTR section);
-    // ... and holds the item: the NPCs' prop model (vodka_a, bread_a...) in its right hand
-    IRenderVisual* m_coop_use_vis = nullptr;
-    shared_str m_coop_use_vis_sect;
-    Fmatrix m_coop_use_ofs;
-    u16 m_coop_use_bone = u16(-1);
+    // ... and holds the item: up to two props, each on its own hand bone and shown for part of the animation
+    // (the NPCs' prop models - vodka_a, bread_a... - or co-op's own: a medkit in the left hand + a syringe in the
+    // right, a bandage roll)
+    struct CoopUseProp
+    {
+        IRenderVisual* vis = nullptr;
+        shared_str key;
+        Fmatrix ofs;
+        u16 bone = u16(-1);
+        u32 from_ms = 0, to_ms = 0; // shown while from_ms < t < total - to_ms
+    };
+    CoopUseProp m_coop_use_props[2];
+    void coop_use_prop_set(u32 i, LPCSTR visual, LPCSTR bone, const Fvector& hpb, const Fvector& pos, u32 from_ms, u32 to_ms);
 
     // callback на анимации модели актера
     void SetCallbacks();

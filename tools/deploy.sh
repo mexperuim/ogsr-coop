@@ -5,7 +5,11 @@
 set -e
 GAME="${1:-/c/Games/OGSR Gunslinger Addon}"
 [ -f "$GAME/bin_x64/xrEngine.exe" ] || { echo "not a game folder: $GAME"; exit 1; }
-if tasklist 2>/dev/null | grep -qi xrEngine.exe; then echo "xrEngine is running - close it first"; exit 1; fi
+# only a game started from THIS folder blocks (another install may be running its own test)
+WIN_GAME=$(cd "$GAME" && pwd -W 2>/dev/null || echo "$GAME")
+if powershell -NoProfile -Command "Get-Process xrEngine -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like ('$WIN_GAME' -replace '/', '\') + '\*' }" 2>/dev/null | grep -qi xrEngine; then
+    echo "xrEngine is running from $GAME - close it first"; exit 1
+fi
 mkdir -p "$GAME/bin_x64_coop"
 cp engine/bin_x64/xrEngine.exe engine/bin_x64/xrEngine.pdb "$GAME/bin_x64_coop/"
 for f in OpenAL32.dll dbghelp.dll discord-rpc.dll ffx_fsr2_api_dx11_x64.dll ffx_fsr2_api_x64.dll nvngx_dlss.dll splash.png; do

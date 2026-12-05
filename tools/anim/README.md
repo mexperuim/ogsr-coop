@@ -1,15 +1,22 @@
-# Co-op player animations (Blender)
+# Co-op player animations and props (Blender)
 
-Source of `gamedata/meshes/actors/coop_use_animation.omf`: the standing item-use animations the other player sees
-(`coop_medkit_0`: a jab to the neck, `coop_bandage_0`: wrapping the left forearm). The engine adds this file to every
-model that uses `actors\stalker_animation.omf`.
+What the other player sees when someone uses an item: `gamedata/meshes/actors/coop_use_animation.omf`
+(`coop_medkit_0`: the kit in the left hand, the right hand takes a syringe and injects the left upper arm;
+`coop_bandage_0`: the right hand wraps a bandage roll round the left forearm) and the props in
+`gamedata/meshes/actors/coop_props/` (`coop_syringe` from GA's first-person medkit model, `coop_bandage_roll` built
+here with GA's bandage texture). The engine adds the omf to every model that uses `actors\stalker_animation.omf`
+and draws the props on the hand bones (`CActor::coop_use_anim_start`, offsets printed by `props.py`).
 
-Needs Blender 5 and the X-Ray add-on (io_scene_xray). Work folder `C:/Dev/anim_work` holds `stalker_sviter.ogf` and
-`stalker_animation.omf` (dumped from the game). `probe.blend` = that model with the animations imported.
+Needs Blender 5 and the X-Ray add-on (io_scene_xray); run with `BLENDER_USER_SCRIPTS` pointing at the folder that
+holds `addons/io_scene_xray`, as `blender -b --factory-startup --python <script>`. Work folder `C:/Dev/anim_work` holds
+`stalker_sviter.ogf` / `stalker_animation.omf` (dumped from the game, `probe.blend` = both imported) and `props/`
+(GA's `medkit_hud.ogf`, `bandage_hud.ogf`, `game/dev_*.ogf`).
 
-1. `blender -b --factory-startup --python author.py`: two-bone IK on both arms over the standing idle
-   (`norm_torso_0_idle_0`), baked to keyframes -> `authored.blend`
-2. `blender -b --factory-startup --python preview.py -- coop_medkit_0 0,50,70 q`: preview renders
-3. `blender -b --factory-startup --python export.py`: -> `coop_use_animation.omf` (bone parts from stalker_animation)
-
-Run with `BLENDER_USER_SCRIPTS` pointing at the folder that holds `addons/io_scene_xray`.
+1. `make_props.py`: the two prop models -> `props/out/*.ogf` (one-bone skinned: a static model breaks the
+   tessellated model shader)
+2. `author.py`: two-bone IK on both arms over the standing idle, baked to keyframes -> `authored.blend`
+3. `props.py`: places the props in the hands, prints their bone offsets (HPB + position, X-Ray space), renders
+   previews to `prev/`. `xform.py` = the Blender <-> X-Ray bone-space conversion (`validate.py` checks it with the
+   game's own bottle / bread / sausage props)
+4. `clip_check.py authored.blend`: how many arm vertices sink into the torso, per frame
+5. `export.py`: -> `coop_use_animation.omf` (bone parts copied from stalker_animation)

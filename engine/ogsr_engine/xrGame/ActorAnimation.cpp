@@ -313,6 +313,29 @@ constexpr const char* mov_state[] = {
 
 // COOP: which NPC item animation an item's use looks like (state_mgr_animation_list: item_1 sausage, item_2 bread,
 // item_3 cigarette, item_4 bottle, item_5 something held in front - the stand-in for medkits, bandages, pills)
+void CActor::coop_use_prop_set(u32 i, LPCSTR visual, LPCSTR bone, const Fvector& hpb, const Fvector& pos, u32 from_ms, u32 to_ms)
+{
+    CoopUseProp& p = m_coop_use_props[i];
+    p.from_ms = from_ms;
+    p.to_ms = to_ms;
+    const shared_str key = visual ? visual : "";
+    if (!p.vis || p.key != key)
+    {
+        if (p.vis)
+            ::Render->model_Delete(p.vis);
+        p.vis = nullptr;
+        p.key = key;
+        if (visual && visual[0])
+            p.vis = ::Render->model_Create(visual);
+    }
+    p.ofs.setHPB(hpb.x, hpb.y, hpb.z);
+    p.ofs.c = pos;
+    p.bone = u16(-1);
+    if (p.vis && bone)
+        if (IKinematics* K = smart_cast<IKinematics*>(Visual()))
+            p.bone = K->LL_BoneID(bone);
+}
+
 void CActor::coop_use_anim_start(LPCSTR section)
 {
     struct K { LPCSTR part; u8 kind; };
@@ -327,40 +350,49 @@ void CActor::coop_use_anim_start(LPCSTR section)
             kind = k.kind;
             break;
         }
-    // the prop: the item's own NPC prop section ("<item>_a"), else the kind's (bottle, bread, sausage, cigarette)
-    string128 own;
-    xr_sprintf(own, "%s_a", section);
-    LPCSTR byk = kind == 4 ? "vodka_a" : kind == 2 ? "bread_a" : kind == 1 ? "kolbasa_a" : kind == 3 ? "sigaret" : nullptr;
-    LPCSTR prop = nullptr;
-    for (LPCSTR c : {(LPCSTR)own, byk})
-        if (c && pSettings->section_exist(c) && pSettings->line_exist(c, "visual") && pSettings->line_exist(c, "attach_bone_name"))
-        {
-            prop = c;
-            break;
-        }
-    // medicine with no NPC prop (medkits, pills...): the item's own model, held like the bottle
-    LPCSTR own_visual = nullptr;
-    if (!prop && (kind == 5 || kind == 6) && pSettings->line_exist(section, "visual"))
-        prop = "vodka_a", own_visual = pSettings->r_string(section, "visual");
-    const shared_str vis_key = own_visual ? shared_str(own_visual) : shared_str(prop);
-    if (!prop || m_coop_use_vis_sect != vis_key)
+    // the props. Co-op's own animations (meshes\actors\coop_use_animation.omf) come with their own props, placed in
+    // Blender (tools\anim\props.py prints these offsets): the medkit in the left hand + a syringe in the right (a jab in
+    // the left upper arm); a bandage roll in the right hand, wrapped round the left forearm
+    IKinematicsAnimated* KA = smart_cast<IKinematicsAnimated*>(Visual());
+    LPCSTR item_visual = pSettings->line_exist(section, "visual") ? pSettings->r_string(section, "visual") : nullptr;
+    if (kind == 5 && KA && KA->ID_Cycle_Safe("coop_medkit_0").valid())
     {
-        if (m_coop_use_vis)
-            ::Render->model_Delete(m_coop_use_vis);
-        m_coop_use_vis = nullptr;
-        m_coop_use_vis_sect = vis_key;
-        m_coop_use_bone = u16(-1);
-        if (prop)
-        {
-            m_coop_use_vis = ::Render->model_Create(own_visual ? own_visual : pSettings->r_string(prop, "visual"));
-            Fvector ang = pSettings->r_fvector3(prop, "attach_angle_offset");
-            m_coop_use_ofs.setHPB(ang.x, ang.y, ang.z);
-            m_coop_use_ofs.c = pSettings->r_fvector3(prop, "attach_position_offset");
-            if (IKinematics* K = smart_cast<IKinematics*>(Visual()))
-                m_coop_use_bone = K->LL_BoneID(pSettings->r_string(prop, "attach_bone_name"));
-        }
+        coop_use_prop_set(0, item_visual, "bip01_l_hand", Fvector{-0.745615f, -0.425591f, 2.787933f}, Fvector{0.039369f, -0.032209f, -0.009368f}, 200, 200);
+        coop_use_prop_set(1, "actors\\coop_props\\coop_syringe", "bip01_r_hand", Fvector{-1.416400f, 0.219085f, -1.832932f},
+                          Fvector{0.039827f, 0.020829f, -0.001924f}, 730, 470);
     }
-    Msg("* COOP: player [%u] holds prop [%s] (bone %u)", ID(), own_visual ? own_visual : prop ? prop : "none", u32(m_coop_use_bone));
+    else if (kind == 6 && KA && KA->ID_Cycle_Safe("coop_bandage_0").valid())
+    {
+        coop_use_prop_set(0, "actors\\coop_props\\coop_bandage_roll", "bip01_r_hand", Fvector{1.248723f, -1.000904f, -0.763223f},
+                          Fvector{0.053294f, 0.037633f, -0.011083f}, 400, 400);
+        coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
+    }
+    else
+    {
+        // the NPCs' campfire animations: the item's own NPC prop section ("<item>_a"), else the kind's (bottle, bread,
+        // sausage, cigarette); medicine with no NPC prop: the item's own model, held like the bottle
+        string128 own;
+        xr_sprintf(own, "%s_a", section);
+        LPCSTR byk = kind == 4 ? "vodka_a" : kind == 2 ? "bread_a" : kind == 1 ? "kolbasa_a" : kind == 3 ? "sigaret" : nullptr;
+        LPCSTR prop = nullptr;
+        for (LPCSTR c : {(LPCSTR)own, byk})
+            if (c && pSettings->section_exist(c) && pSettings->line_exist(c, "visual") && pSettings->line_exist(c, "attach_bone_name"))
+            {
+                prop = c;
+                break;
+            }
+        LPCSTR own_visual = nullptr;
+        if (!prop && (kind == 5 || kind == 6) && item_visual)
+            prop = "vodka_a", own_visual = item_visual;
+        if (prop)
+            coop_use_prop_set(0, own_visual ? own_visual : pSettings->r_string(prop, "visual"), pSettings->r_string(prop, "attach_bone_name"),
+                              pSettings->r_fvector3(prop, "attach_angle_offset"), pSettings->r_fvector3(prop, "attach_position_offset"), 350, 300);
+        else
+            coop_use_prop_set(0, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
+        coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
+    }
+    Msg("* COOP: player [%u] holds props [%s] [%s]", ID(), m_coop_use_props[0].key.size() ? m_coop_use_props[0].key.c_str() : "none",
+        m_coop_use_props[1].key.size() ? m_coop_use_props[1].key.c_str() : "none");
     const u32 len = kind == 3 ? 7000 : 3600;
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;

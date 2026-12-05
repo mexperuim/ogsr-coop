@@ -1241,19 +1241,20 @@ void CActor::renderable_Render(u32 context_id, IRenderable* root)
             CInventoryOwner::renderable_Render(context_id, root);
         }
     }
-    // COOP: another player using an item holds its prop in the right hand (from the take-out to the put-away)
-    if (this != Actor() && m_coop_use_vis && m_coop_use_bone != u16(-1) && m_coop_use_end)
-    {
-        const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
-        if (t > 350 && t + 300 < total)
-            if (IKinematics* K = smart_cast<IKinematics*>(Visual()))
-            {
-                Fmatrix M;
-                M.mul_43(K->LL_GetBoneInstance(m_coop_use_bone).mTransform, m_coop_use_ofs);
-                M.mulA_43(XFORM());
-                ::Render->add_Visual(context_id, root, m_coop_use_vis, M);
-            }
-    }
+    // COOP: another player using an item holds its props (from the take-out to the put-away)
+    if (this != Actor() && m_coop_use_end)
+        if (IKinematics* K = smart_cast<IKinematics*>(Visual()))
+        {
+            const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
+            for (const CoopUseProp& p : m_coop_use_props)
+                if (p.vis && p.bone != u16(-1) && t > p.from_ms && t + p.to_ms < total)
+                {
+                    Fmatrix M;
+                    M.mul_43(K->LL_GetBoneInstance(p.bone).mTransform, p.ofs);
+                    M.mulA_43(XFORM());
+                    ::Render->add_Visual(context_id, root, p.vis, M);
+                }
+        }
 }
 
 BOOL CActor::renderable_ShadowReceive()

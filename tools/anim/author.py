@@ -49,8 +49,9 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None):
         ctx={'f':f,'rh':wpos('bip01_r_hand').copy(),'lh':wpos('bip01_l_hand').copy(),
              'sp':wpos('bip01_spine2').copy(),'hd':wpos('bip01_head').copy(),
              'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy()}
-        rt,rw=rplan(f,ctx); lt,lw=lplan(f,ctx)
-        solve('r',rt,rpole(ctx),rw); solve('l',lt,lpole(ctx),lw)
+        lt,lw=lplan(f,ctx); solve('l',lt,lpole(ctx),lw)
+        ctx['lua2']=P['bip01_l_upperarm'].head.copy(); ctx['lel']=P['bip01_l_forearm'].head.copy()
+        rt,rw=rplan(f,ctx); solve('r',rt,rpole(ctx),rw)
         rec.append({b:P[b].matrix.copy() for b in ('bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')})
     # bake
     if DBG: print('DBG')
@@ -100,18 +101,18 @@ def vcurve(pts):
         return a.lerp(bv,t)
     return v
 
-# ---------- MEDKIT (syringe into the left upper arm) ----------
+# ---------- MEDKIT (left hand holds the kit, right hand takes the syringe out and jabs the neck) ----------
 N=108
-chest=lambda c: c['sp']+FWD*0.30+UP*(-0.18)
-r_med=vcurve([(0,lambda c:c['rh']),(14,lambda c:chest(c)+RIGHT*0.10),(26,lambda c:chest(c)+RIGHT*0.16+UP*0.02),
-              (38,lambda c:chest(c)+RIGHT*0.10+UP*0.12),
-              (50,lambda c:c['hd']+RIGHT*(-0.02)+FWD*0.22+UP*(-0.10)),(56,lambda c:c['hd']+RIGHT*(-0.05)+FWD*0.11+UP*(-0.08)),
-              (78,lambda c:c['hd']+RIGHT*(-0.05)+FWD*0.11+UP*(-0.08)),(86,lambda c:c['hd']+RIGHT*0.06+FWD*0.25+UP*(-0.12)),
-              (96,lambda c:chest(c)+RIGHT*0.18+UP*(-0.10)),(107,lambda c:c['rh'])])
+kit=lambda c: c['sp']+FWD*0.30+UP*(-0.30)+RIGHT*(-0.04)
+site=lambda c: c['lua2'].lerp(c['lel'],0.25)+RIGHT*(-0.035)+FWD*0.03   # front-outer left upper arm
+arm_in=lambda c: site(c)+FWD*0.07+RIGHT*0.09
+arm_out=lambda c: site(c)+FWD*0.13+RIGHT*0.14
+r_med=vcurve([(0,lambda c:c['rh']),(14,lambda c:kit(c)+RIGHT*0.10+UP*0.04),(20,lambda c:kit(c)+RIGHT*0.07+UP*0.05),
+              (32,lambda c:kit(c)+RIGHT*0.14+UP*0.22),(46,arm_out),(54,arm_in),(78,arm_in),(86,arm_out),
+              (96,lambda c:kit(c)+RIGHT*0.08+UP*0.05),(107,lambda c:c['rh'])])
 rw_med=wcurve([(0,0.0),(10,1.0),(98,1.0),(107,0.0)])
-l_med=vcurve([(0,lambda c:c['lh']),(14,lambda c:chest(c)+RIGHT*(-0.06)+UP*(-0.03)),(26,lambda c:chest(c)+RIGHT*(-0.18)+UP*(-0.06)),
-              (40,lambda c:c['lh']+RIGHT*(-0.06)+FWD*0.06),(84,lambda c:c['lh']+RIGHT*(-0.06)+FWD*0.06),(107,lambda c:c['lh'])])
-lw_med=wcurve([(0,0.0),(10,1.0),(30,1.0),(40,0.0),(107,0.0)])
+l_med=vcurve([(0,lambda c:c['lh']),(12,kit),(96,kit),(107,lambda c:c['lh'])])
+lw_med=wcurve([(0,0.0),(10,1.0),(98,1.0),(107,0.0)])
 rpole=lambda c:c['sp']+RIGHT*0.6+UP*(-0.5)+FWD*(-0.3)
 lpole=lambda c:c['sp']+RIGHT*(-0.6)+UP*(-0.5)+FWD*(-0.3)
 build('coop_medkit_0',N,lambda f,c:(r_med(f,c),rw_med(f)),lambda f,c:(l_med(f,c),lw_med(f)),rpole,lpole,
@@ -119,7 +120,7 @@ build('coop_medkit_0',N,lambda f,c:(r_med(f,c),rw_med(f)),lambda f,c:(l_med(f,c)
 
 # ---------- BANDAGE (wrap the left forearm) ----------
 N=108
-lfore=lambda c: c['sp']+FWD*0.27+UP*(-0.24)+RIGHT*0.08
+lfore=lambda c: c['sp']+FWD*0.32+UP*(-0.24)+RIGHT*0.08
 def r_band(f,c):
     w0=wcurve([(0,0.0),(16,1.0),(92,1.0),(107,0.0)])(f)
     centre=lfore(c)+RIGHT*(-0.13)   # mid forearm (wrist sits at lfore)
