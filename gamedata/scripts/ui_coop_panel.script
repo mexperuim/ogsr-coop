@@ -1,0 +1,154 @@
+-- COOP: the co-op panel (main menu -> Co-op). Host or join; the game restarts in that mode (the engine's coop.* calls).
+-- The name is the guest's character on a host: the first player to use a name on a host claims it.
+
+class "coop_panel" (CUIScriptWnd)
+
+function coop_panel:__init() super()
+	self:Init(0, 0, 1024, 768)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_mm_coop.xml")
+	self.bg_st = xml:InitStatic("back_movie", self)
+	self:InitBackground()
+	local form = xml:InitStatic("form", self)
+	xml:InitStatic("form:caption", form)
+	xml:InitStatic("form:lbl_name", form)
+	xml:InitStatic("form:lbl_address", form)
+	xml:InitStatic("form:lbl_password", form)
+	self.edit_name = xml:InitEditBox("form:edit_name", form)
+	self.edit_address = xml:InitEditBox("form:edit_address", form)
+	self.edit_password = xml:InitEditBox("form:edit_password", form)
+	self.edit_password:SetPasswordMode(true) -- hidden until "Show password" is ticked
+	self.check_show_pw = xml:InitCheck("form:check_show_pw", form)
+	xml:InitStatic("form:lbl_show_pw", form)
+	self.status = xml:InitStatic("form:status", form)
+	self:Register(xml:Init3tButton("form:btn_host", form), "btn_host")
+	self:Register(xml:Init3tButton("form:btn_host_new", form), "btn_host_new")
+	self:Register(xml:Init3tButton("form:btn_join", form), "btn_join")
+	self:Register(xml:Init3tButton("form:btn_cancel", form), "btn_cancel")
+	self:AddCallback("btn_host", ui_events.BUTTON_CLICKED, self.OnHost, self)
+	self:AddCallback("btn_host_new", ui_events.BUTTON_CLICKED, self.OnHostNew, self)
+	self:AddCallback("btn_join", ui_events.BUTTON_CLICKED, self.OnJoin, self)
+	self:AddCallback("btn_cancel", ui_events.BUTTON_CLICKED, self.OnBack, self)
+	self.edit_name:SetText(coop.saved_name())
+	self.edit_address:SetText(coop.saved_address())
+	self.edit_password:SetText(coop.saved_password())
+end
+
+-- the main menu's own backdrop, as the options dialog does it
+function coop_panel:InitBackground()
+	local screen = device()
+	local ar = screen.width / screen.height
+	local time = tonumber(os.date("%H", os.time()))
+	self.bg_st:InitTexture((time <= 8 or time >= 20) and "ui\\ui_mm_night_back" or "ui\\ui_mm_main_back")
+	local w = ar * 1024 * (ar > 2 and 0.40 or 0.5625)
+	self.bg_st:SetOriginalRect((1024 - w) / 2, 0, w, 768)
+end
+
+local function tr(id) return game.translate_string(id) end
+
+function coop_panel:ShowState()
+	local text
+	local mode = coop.mode()
+	if mode == "host" then
+		text = tr("coop_panel_hosting")
+	elseif mode == "guest" then
+		text = string.gsub(tr("coop_panel_guest_of"), "%%s", function() return coop.saved_address() end, 1)
+	else
+		text = tr("coop_panel_help")
+	end
+	local refused = coop.take_refusal()
+	if refused ~= "" then
+		local line = string.gsub(tr("coop_panel_could_not_join"), "%%s", function() return refused end, 1)
+		text = "%c[255,255,90,70]" .. line .. "\\n\\n%c[default]" .. text
+	end
+	self.status:SetText(text)
+end
+
+-- -coop_test_panelshot: the game screenshots the panel by itself, then quits (the harness can't bring a
+-- full-screen game to the front)
+function coop_panel:Update()
+	CUIScriptWnd.Update(self)
+	local show = self.check_show_pw:GetCheck()
+	if show ~= (self.pw_shown or false) then
+		self.pw_shown = show
+		self.edit_password:SetPasswordMode(not show)
+	end
+	-- -coop_test_panel_join: press Join as "Panel Test" to 127.0.0.1 (the refused-name test)
+	if string.find(command_line(), "-coop_test_panel_join", 1, true) and not self.test_joined then
+		self.test_joined = true
+		self.edit_name:SetText("Panel Test")
+		self.edit_address:SetText("127.0.0.1")
+		self:OnJoin()
+	end
+	-- -coop_test_panel_host <save>: Host a save -> its Load Game screen -> select that save -> Load
+	local hs = string.match(command_line(), "%-coop_test_panel_host (%S+)")
+	if hs and not self.test_hosted then
+		self.test_hosted = true
+		self:OnHost()
+		local list = self.host_dlg:GetListWnd("list_window")
+		for i = 0, list:GetSize() - 1 do
+			if list:GetItem(i).fn:GetText() == hs then list:SetSelectedItem(i) end
+		end
+		self.host_dlg:OnButton_load_clicked()
+	end
+	if not string.find(command_line(), "-coop_test_panelshot", 1, true) then return end
+	self.test_frames = (self.test_frames or 0) + 1
+	if self.test_frames == 1 then get_console():execute("rs_always_active on") self.edit_password:SetText("secret1") end
+	if self.test_frames == 120 then screenshot(screenshot_modes.normal, "") end
+	if self.test_frames == 200 then get_console():execute("quit") end
+end
+
+-- Host a save: the game's own Load Game screen; loading a save there restarts the game as the host, in that save
+function coop_panel:OnHost()
+	if not self.host_dlg then
+		local dlg = ui_mm_save_load_dialog.save_load_dialog()
+		dlg.owner = self
+		local panel = self
+		-- its Load button ends in load_game_internal(): host the picked save instead of loading it here
+		dlg.load_game_internal = function(d)
+			local list = d:GetListWnd("list_window")
+			local index = list:GetSize() > 0 and list:GetSelectedItem() or -1
+			if index == -1 then return end
+			panel:HostSave(list:GetItem(index).fn:GetText())
+		end
+		self.host_dlg = dlg
+	end
+	ui_mm_save_load_dialog.fill_savedgames_list(self.host_dlg)
+	self:GetHolder():start_stop_menu(self.host_dlg, true)
+	self:Show(false)
+end
+
+function coop_panel:HostSave(save)
+	coop.set_password(self.edit_password:GetText())
+	local err = coop.launch_host(save)
+	if err ~= "" then
+		if self.host_dlg then self.host_dlg:OnButton_back_clicked() end
+		self.status:SetText("%c[255,255,90,70]" .. err)
+	end
+end
+
+function coop_panel:OnHostNew()
+	coop.set_password(self.edit_password:GetText())
+	local err = coop.launch_host("")
+	if err ~= "" then self.status:SetText("%c[255,255,90,70]" .. err) end
+end
+
+function coop_panel:OnJoin()
+	coop.set_password(self.edit_password:GetText())
+	local err = coop.launch_guest(self.edit_name:GetText(), self.edit_address:GetText())
+	if err ~= "" then self.status:SetText("%c[255,255,90,70]" .. err) end
+end
+
+function coop_panel:OnBack()
+	if self.host_dlg then self.host_dlg:ClearCallbacks() self.host_dlg = nil end
+	self:GetHolder():start_stop_menu(self, true)
+	if self.owner then self.owner:Show(true) end
+end
+
+function coop_panel:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		self:OnBack()
+	end
+	return true
+end

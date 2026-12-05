@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- COOP: the co-op mod's text (Ukrainian - used with the game in Russian on a Ukrainian Windows). Generated - edit the table in make_strings.py, not this file. -->
+<string_table>
+	<string id="coop_title">
+		<text>Кооператив</text>
+	</string>
+	<string id="ui_mm_coop">
+		<text>Кооператив</text>
+	</string>
+	<string id="coop_the_host">
+		<text>Хост</text>
+	</string>
+	<string id="coop_hud_host">
+		<text>КООП: ХОСТ</text>
+	</string>
+	<string id="coop_hud_guest">
+		<text>КООП: ГІСТЬ</text>
+	</string>
+	<string id="coop_your_partner">
+		<text>Ваш напарник</text>
+	</string>
+	<string id="coop_a_player">
+		<text>Гравець</text>
+	</string>
+	<string id="coop_use_host_only">
+		<text>Це може використати лише хост.</text>
+	</string>
+	<string id="coop_car_host_only">
+		<text>Цією машиною керує напарник.</text>
+	</string>
+	<string id="coop_stash_busy">
+		<text>Рюкзака вже немає.</text>
+	</string>
+	<string id="coop_too_far_give">
+		<text>Занадто далеко, щоб передати речі.</text>
+	</string>
+	<string id="coop_gave_item">
+		<text>Передано: %s</text>
+	</string>
+	<string id="coop_gave_items">
+		<text>Передано предметів: %s (%s ...)</text>
+	</string>
+	<string id="coop_got_item_from">
+		<text>%s передав вам: %s</text>
+	</string>
+	<string id="coop_got_items_from">
+		<text>%s передав вам предметів: %s (%s ...)</text>
+	</string>
+	<string id="coop_too_far_money">
+		<text>Занадто далеко, щоб передати гроші.</text>
+	</string>
+	<string id="coop_not_enough_money">
+		<text>Недостатньо грошей.</text>
+	</string>
+	<string id="coop_gave_money">
+		<text>Передано %s руб.</text>
+	</string>
+	<string id="coop_got_money_from">
+		<text>%s передав вам %s руб.</text>
+	</string>
+	<string id="coop_already_trading">
+		<text>Ви вже торгуєте.</text>
+	</string>
+	<string id="coop_too_far_trade">
+		<text>Занадто далеко для торгівлі.</text>
+	</string>
+	<string id="coop_trade_request_from">
+		<text>%s хоче поторгувати. Подивіться на нього й натисніть «Використати», щоб погодитися.</text>
+	</string>
+	<string id="coop_trade_request_sent">
+		<text>Пропозицію торгівлі надіслано.</text>
+	</string>
+	<string id="coop_trade_cancelled">
+		<text>Напарник скасував торгівлю.</text>
+	</string>
+	<string id="coop_trade_done">
+		<text>Угоду завершено.</text>
+	</string>
+	<string id="coop_trade_failed">
+		<text>Угода зірвалася: пропозиція змінилася.</text>
+	</string>
+	<string id="coop_trade_too_far">
+		<text>Торгівлю скасовано: ви занадто далеко один від одного.</text>
+	</string>
+	<string id="coop_trade_your_offer">
+		<text>Ваша пропозиція</text>
+	</string>
+	<string id="coop_trade_partner_offer">
+		<text>Пропозиція напарника</text>
+	</string>
+	<string id="coop_trade_money">
+		<text>Гроші:</text>
+	</string>
+	<string id="coop_news_joined">
+		<text>Ви увійшли до гри хоста як %s.</text>
+	</string>
+	<string id="coop_news_hosted">
+		<text>Кооперативну гру створено. Друзі підключаються за вашою IP-адресою (UDP-порт %s).</text>
+	</string>
+	<string id="coop_news_host_here">
+		<text>%s тут.</text>
+	</string>
+	<string id="coop_news_player_joined">
+		<text>%s приєднався до гри.</text>
+	</string>
+	<string id="coop_news_player_left">
+		<text>%s покинув гру.</text>
+	</string>
+	<string id="coop_sleep_asked">
+		<text>Спати може лише хост (час у грі спільний). Хосту надіслано запит.</text>
+	</string>
+	<string id="coop_sleep_wants">
+		<text>%s хоче поспати. Використайте спальник, щоб поспати за всіх.</text>
+	</string>
+	<string id="coop_got_money">
+		<text>Отримано %s руб.</text>
+	</string>
+	<string id="coop_got_item">
+		<text>Отримано: %s</text>
+	</string>
+	<string id="coop_got_item_n">
+		<text>Отримано: %s x%s</text>
+	</string>
+	<string id="coop_reward_too_much">
+		<text>Нагороди на це не вистачає.</text>
+	</string>
+	<string id="coop_reward_3_kinds">
+		<text>Можна взяти не більше 3 видів предметів.</text>
+	</string>
+	<string id="coop_talk_partner_busy">
+		<text>Ваш напарник із кимось розмовляє.</text>
+	</string>
+	<string id="coop_talk_cant">
+		<text>Зараз не можна поговорити.</text>
+	</string>
+	<string id="coop_talk_npc_busy">
+		<text>Він зайнятий розмовою.</text>
+	</string>
+	<string id="coop_too_far">
+		<text>Занадто далеко.</text>
+	</string>
+	<string id="coop_talk_refused">
+		<text>Він не хоче розмовляти.</text>
+	</string>
+	<string id="coop_talk_weapon">
+		<text>Спочатку сховайте зброю.</text>
+	</string>
+	<string id="coop_npc_no_trade">
+		<text>Він не хоче торгувати.</text>
+	</string>
+	<string id="coop_deal_changed">
+		<text>Умови угоди змінилися — спробуйте ще раз.</text>
+	</string>
+	<string id="coop_npc_not_enough_money">
+		<text>У нього недостатньо грошей.</text>
+	</string>
+	<string id="coop_kick_name_in_use">
+		<text>Це ім'я вже зайняте в цій грі.</text>
+	</string>
+	<string id="coop_kick_name_claimed">
+		<text>Це ім'я належить іншому гравцеві на цьому хості.</text>
+	</string>
+	<string id="coop_kick_bad_name">
+		<text>Ім'я: від 1 до 24 літер, цифр, пробілів, «-» або «_».</text>
+	</string>
+	<string id="coop_kick_password">
+		<text>Неправильний пароль (він має збігатися з паролем хоста; залиште поле порожнім, якщо в хоста пароля немає).</text>
+	</string>
+	<string id="coop_kick_version">
+		<text>У хоста інша версія кооперативного мода.</text>
+	</string>
+	<string id="coop_kick_files">
+		<text>Ваші файли гри відрізняються від файлів хоста: %s. В обох гравців мають бути однакові гра, моди та версія кооперативу.</text>
+	</string>
+	<string id="coop_files_build">
+		<text>версія кооперативу</text>
+	</string>
+	<string id="coop_files_archives">
+		<text>архіви гри</text>
+	</string>
+	<string id="coop_files_loose">
+		<text>окремі файли gamedata (моди)</text>
+	</string>
+	<string id="coop_kick_other">
+		<text>Хост відхилив підключення.</text>
+	</string>
+	<string id="coop_cant_reach_host">
+		<text>Не вдалося зв'язатися з хостом. Перевірте адресу і те, що хост уже в грі.</text>
+	</string>
+	<string id="coop_panel_name">
+		<text>Ваше ім'я (ваш персонаж-гість на будь-якому хості)</text>
+	</string>
+	<string id="coop_panel_address">
+		<text>Адреса хоста (IP або IP:порт)</text>
+	</string>
+	<string id="coop_panel_password">
+		<text>Пароль (необов'язково; хост і гість вводять той самий)</text>
+	</string>
+	<string id="coop_panel_show_password">
+		<text>Показати пароль</text>
+	</string>
+	<string id="coop_panel_host_save">
+		<text>Зі збереження</text>
+	</string>
+	<string id="coop_panel_host_new">
+		<text>Нова гра</text>
+	</string>
+	<string id="coop_panel_join">
+		<text>Приєднатися</text>
+	</string>
+	<string id="coop_panel_help">
+		<text>Зі збереження: виберіть збереження; гра перезапуститься в ньому й чекатиме на друга.\nНова гра: те саме, але з новою грою.\nПриєднатися: введіть ім'я та адресу хоста; гра перезапуститься й приєднається до гри хоста.</text>
+	</string>
+	<string id="coop_panel_hosting">
+		<text>Ви хост. Почніть нову гру або завантажте збереження; друг підключається за вашою IP-адресою (UDP-порт 5445 має бути відкритий).</text>
+	</string>
+	<string id="coop_panel_guest_of">
+		<text>Ви гість на %s.</text>
+	</string>
+	<string id="coop_panel_could_not_join">
+		<text>Не вдалося приєднатися: %s</text>
+	</string>
+	<string id="coop_panel_bad_save_name">
+		<text>Це збереження не можна відкрити для кооперативу — перейменуйте його (без дужок і скісних рисок).</text>
+	</string>
+	<string id="coop_panel_cant_start">
+		<text>Не вдалося запустити гру.</text>
+	</string>
+	<string id="coop_panel_need_address">
+		<text>Введіть IP-адресу хоста.</text>
+	</string>
+	<string id="coop_need_coop_build">
+		<text>Для кооперативу потрібна кооперативна версія гри (bin_x64_coop).</text>
+	</string>
+</string_table>

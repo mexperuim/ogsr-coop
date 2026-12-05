@@ -1,0 +1,569 @@
+-- COOP: the guest's own player features.
+-- On the host, bind_stalker's actor binder starts the OGSE signal manager with every module of the mod. A guest runs
+-- no world logic (no A-Life: the host simulates the world), so the engine binds this guest-only binder to the guest's
+-- own player instead. It starts the same signal manager with only the modules that act on the player itself and
+-- need no A-Life: quick slots, night vision, detectors, item animations, HUD modules, body states, death screen...
+-- Their saved settings (ogse.save_var / load_var) live in A-Life storage on the host; here they are kept in memory
+-- and in the guest's own profile (coop_guest_player.ltx), not in the host's save.
+
+-- modules in the mod's own order (ogse_signals_addons_list), player-only ones
+local guest_modules = {
+	"ogse_detectors",
+	"ogse_healing",
+	"ogse_psycho_fov",
+	"ui_ogse_quicklaunch",
+	"ogsr_3dss", -- before ogse_night_vision
+	"ogse_night_vision",
+	"ui_handradio",
+	"ogse_hud_control",
+	"biodetector",
+	"ui_rad",
+	"ui_ogse_exo_control",
+	"remkit_main",
+	"dsh_drag_drop",
+	"dsh_hud_fx",
+	"dsh_hud_icons",
+	"ogse_dynamic_hud",
+	"ogsr_ammo_discharge",
+	"ogsr_items_anims",
+	"ogsr_quick_slots",
+	"ui_body_add",
+	"ui_inv_add",
+	"ui_trade_add",
+	"ogsr_actor_animation",
+	"ogsr_quick_info",
+	"ogsr_body_states",
+	"ogsr_actor_death",
+	"ogsr_exo_step_sound",
+	"jr_rain_footsteps",
+	"ogse_actor_conditions_mgr",
+	"ogse_misc_item_usage",
+	"inventory", -- last, as on the host
+}
+
+-- the host's A-Life objects are not here: the binder hands modules a stand-in server object (id + section)
+local function sobj_of(obj)
+	return { id = obj:id(), section_name = function() return obj:section() end, name = function() return obj:name() end }
+end
+
+-- ogse.save_var / load_var for the guest: a table, kept in the guest's profile between sessions
+local store = {}
+local store_file = "coop_guest_player.ltx"
+
+local function store_path()
+	return getFS():update_path("$app_data_root$", store_file)
+end
+
+local function store_load()
+	local f = io.open(store_path(), "r")
+	if not f then return end
+	for line in f:lines() do
+		local k, t, v = string.match(line, "^([^=]+)=(%a)(.*)$")
+		if k then
+			if t == "b" then store[k] = (v == "1")
+			elseif t == "n" then store[k] = tonumber(v)
+			elseif t == "s" then store[k] = v end
+		end
+	end
+	f:close()
+end
+
+local store_dirty = false
+local function store_save()
+	if not store_dirty then return end
+	store_dirty = false
+	local f = io.open(store_path(), "w")
+	if not f then return end
+	for k, v in pairs(store) do
+		local tv = type(v)
+		if tv == "boolean" then f:write(k, "=b", v and "1" or "0", "\n")
+		elseif tv == "number" then f:write(k, "=n", tostring(v), "\n")
+		elseif tv == "string" and not string.find(v, "\n") then f:write(k, "=s", v, "\n") end
+		-- other kinds (vectors, tables, game time) stay for this session only
+	end
+	f:close()
+end
+
+local function install_storage()
+	store_load()
+	local o = ogse
+	o.save_var = function(name, value)
+		ASSERT(value ~= nil, "coop guest: save_var [%s] nil", name)
+		store[name] = value
+		store_dirty = true
+	end
+	o.load_var = function(name, default_value)
+		local v = store[name]
+		if v == nil then
+			if default_value ~= nil then
+				store[name] = default_value
+				store_dirty = true
+				return default_value
+			end
+			abort("coop guest: load_var: no value [%s] and no default", name)
+		end
+		return v
+	end
+	o.load_var_safe = function(name) return store[name] end
+	o.var_exists = function(name) return store[name] ~= nil end
+	o.delete_var = function(name) store[name] = nil store_dirty = true end
+	o.save_or_delete_var = function(name, value)
+		store[name] = value
+		store_dirty = true
+	end
+	_G.get_game_id = function() return 0 end
+end
+
+-- alife() is the host's. Player scripts here create items for our player (a refused item use given back, an
+-- exoskeleton fitted to or taken off an outfit, a weapon's addons when a repair kit takes it apart), release our own
+-- items, or look one up. Creations are asked of the host one frame later, so a script that sets the new item's
+-- condition through client_spawn_manager (the exoskeleton does) is heard first; the host checks each one (it must be
+-- a consumable, or paid for by items we just destroyed) and spawns it.
+local guest_alife = {}
+local pending = {} -- fake id -> { section, cond }
+local next_fake = 65000
+function guest_alife:create(section, pos, lvid, gvid, parent)
+	if not (db.actor and parent == db.actor:id()) then return nil end
+	next_fake = next_fake + 1
+	if next_fake > 65500 then next_fake = 65001 end
+	pending[next_fake] = { section = section, cond = 1 }
+	return { id = next_fake, section_name = function() return section end }
+end
+function guest_alife:create_ammo(section, pos, lvid, gvid, parent, num)
+	return self:create(section, pos, lvid, gvid, parent)
+end
+function guest_alife:release(sobj)
+	if sobj and sobj.id and not pending[sobj.id] then coop.guest_item_release(sobj.id) end
+end
+function guest_alife:object(id)
+	local p = pending[id]
+	if p then return { id = id, section_name = function() return p.section end } end
+	local o = level.object_by_id(id)
+	return o and sobj_of(o) or nil
+end
+local function flush_pending()
+	for id, p in pairs(pending) do
+		coop.guest_item_spawn(p.section, p.cond)
+	end
+	pending = {}
+end
+-- client_spawn_manager():add(id, -1, fn, arg) on an item we asked for: fn sets it up on a stand-in that keeps the
+-- condition for the request
+local function install_spawn_manager()
+	local real = level.client_spawn_manager
+	level.client_spawn_manager = function()
+		local m = real()
+		return {
+			add = function(_, id, id2, fn, arg)
+				local p = pending[id]
+				if p then
+					local proxy = { set_condition = function(_, c) p.cond = c end, id = function() return id end,
+						section = function() return p.section end }
+					setmetatable(proxy, { __index = function() return function() end end })
+					fn(arg, id, proxy)
+				else
+					m:add(id, id2, fn, arg)
+				end
+			end,
+			remove = function(_, ...) return m:remove(...) end,
+		}
+	end
+end
+function guest_alife:actor()
+	return db.actor and sobj_of(db.actor) or nil
+end
+function guest_alife:level_name(id) return level.name() end
+function guest_alife:story_object(sid) return nil end
+-- info portions: our own player's (the story's are the host's: its scripts decide on them)
+function guest_alife:has_info(id, info) return db.actor ~= nil and db.actor:has_info(info) end
+function guest_alife:dont_has_info(id, info) return not self:has_info(id, info) end
+-- anything else a player module asks A-Life for: logged once, answered with nothing
+setmetatable(guest_alife, { __index = function(t, k)
+	log1("! COOP: guest player scripts asked A-Life for [" .. tostring(k) .. "] - not on a guest")
+	local f = function() return nil end
+	rawset(t, k, f)
+	return f
+end })
+local function install_alife()
+	local real = alife
+	_G.alife = function() return real() or guest_alife end
+	install_spawn_manager()
+end
+
+
+function actor_init(npc)
+	npc:bind_object(guest_actor_binder(npc))
+end
+
+class "guest_actor_binder" (object_binder)
+
+function guest_actor_binder:__init(obj) super(obj)
+	install_storage()
+	install_alife()
+	-- the same signal manager class the host uses, with the guest's module list (it becomes ogse_signals.get_mgr())
+	self.am = ogse_signals.signals_mgr("coop_guest", guest_modules, false)
+	self.am:call("on_init", obj)
+	log1("* COOP: guest player features started (" .. #guest_modules .. " modules)")
+end
+
+function guest_actor_binder:net_spawn(data)
+	if not object_binder.net_spawn(self, data) then
+		return false
+	end
+	db.add_actor(self.object)
+	if not db.storage[self.object:id()] then db.storage[self.object:id()] = {} end
+	if not db.storage[self.object:id()].pstor then db.storage[self.object:id()].pstor = {} end
+	self.am:call("on_spawn", data)
+	return true
+end
+
+function guest_actor_binder:net_destroy()
+	store_save()
+	local o = self.object
+	for _, cb in ipairs({ callback.inventory_info, callback.on_item_take, callback.on_item_drop, callback.use_object,
+		callback.on_key_press, callback.on_key_release, callback.on_key_hold, callback.on_mouse_wheel,
+		callback.on_belt, callback.on_ruck, callback.on_slot, callback.hit, callback.death,
+		callback.entity_alive_before_hit, callback.on_before_use_item, callback.update_artefacts_on_belt,
+		callback.on_cell_item_focus, callback.on_cell_item_focus_lost, callback.on_cell_item_mouse,
+		callback.on_footstep, callback.on_actor_land, callback.on_actor_jump }) do
+		o:set_callback(cb, nil)
+	end
+	self.am:call("on_destroy")
+	db.del_actor(o)
+	object_binder.net_destroy(self)
+end
+
+function guest_actor_binder:reinit()
+	object_binder.reinit(self)
+	local o = self.object
+	db.storage[o:id()] = db.storage[o:id()] or {}
+	o:set_callback(callback.inventory_info, self.info_callback, self)
+	o:set_callback(callback.on_item_take, self.on_item_take, self)
+	o:set_callback(callback.on_item_drop, self.on_item_drop, self)
+	o:set_callback(callback.use_object, self.use_inventory_item, self)
+	o:set_callback(callback.hit, self.actor_hit_callback, self)
+	o:set_callback(callback.death, self.actor_death_callback, self)
+	o:set_callback(callback.on_key_press, self.on_key, self)
+	o:set_callback(callback.on_key_release, self.on_key_free, self)
+	o:set_callback(callback.on_key_hold, self.on_key_hold, self)
+	o:set_callback(callback.on_mouse_wheel, self.on_wheel_rotation, self)
+	o:set_callback(callback.on_belt, self.item_to_belt, self)
+	o:set_callback(callback.on_ruck, self.item_to_backpack, self)
+	o:set_callback(callback.on_slot, self.item_to_slot, self)
+	o:set_callback(callback.entity_alive_before_hit, self.before_hit_callback, self)
+	o:set_callback(callback.on_before_use_item, self.before_use, self)
+	o:set_callback(callback.update_artefacts_on_belt, self.update_artefacts_on_belt, self)
+	o:set_callback(callback.on_cell_item_focus, self.on_cell_item_focus, self)
+	o:set_callback(callback.on_cell_item_focus_lost, self.on_cell_item_focus_lost, self)
+	o:set_callback(callback.on_cell_item_mouse, self.on_cell_item_mouse, self)
+	o:set_callback(callback.on_footstep, self.on_footstep, self)
+	o:set_callback(callback.on_actor_land, self.on_actor_land, self)
+	o:set_callback(callback.on_actor_jump, self.on_actor_jump, self)
+	self.am:call("on_reinit")
+end
+
+-- the UI's info portions (inventory/trade/talk/body windows) as the host's binder turns them into signals
+local info2call = {
+	ui_inventory = "on_inventory_open", ui_inventory_hide = "on_inventory_hide",
+	ui_talk = "on_talk_open", ui_talk_hide = "on_talk_hide",
+	ui_trade = "on_trade_open", ui_trade_hide = "on_trade_hide",
+	ui_car_body = "on_body_open", ui_car_body_hide = "on_body_hide",
+	ui_pda = "on_pda_open", ui_pda_hide = "on_pda_hide",
+}
+function guest_actor_binder:info_callback(npc, info_id)
+	self.am:call("on_info", npc, info_id)
+	local sc = info2call[info_id]
+	if sc then self.am:call(sc, npc) end
+end
+
+function guest_actor_binder:on_item_take(obj) if obj then self.am:call("on_take", obj, sobj_of(obj)) stash_refresh_ours() end end
+function guest_actor_binder:on_item_drop(obj) if obj then self.am:call("on_drop", obj, sobj_of(obj)) stash_refresh_ours() end end
+function guest_actor_binder:before_use(item) if item then self.am:call("on_actor_before_use", item, sobj_of(item)) end end
+function guest_actor_binder:use_inventory_item(obj) if obj then self.am:call("on_use", obj, sobj_of(obj)) on_use_stash(obj) end end
+function guest_actor_binder:item_to_belt(obj) if obj then self.am:call("on_item_to_belt", obj, sobj_of(obj)) end end
+function guest_actor_binder:item_to_backpack(obj) if obj then self.am:call("on_item_to_ruck", obj, sobj_of(obj)) end end
+function guest_actor_binder:item_to_slot(obj) if obj then self.am:call("on_item_to_slot", obj, sobj_of(obj)) end end
+
+function guest_actor_binder:before_hit_callback(hit_data)
+	self.am:call("on_actor_before_hit", self.object, hit_data, self)
+end
+function guest_actor_binder:actor_hit_callback(obj, amount, local_direction, who, bone_index)
+	ogse_critical_hit.check_critical(amount, bone_index, who)
+	self.am:call("on_hit", obj, amount, local_direction, who, bone_index)
+end
+function guest_actor_binder:actor_death_callback(victim, who)
+	level.set_snd_volume(1)
+	self.am:call("on_actor_death", victim, who)
+end
+
+local first_update = true
+function guest_actor_binder:update(delta)
+	object_binder.update(self, delta)
+	if first_update then
+		first_update = false
+		self.am:call("on_first_update")
+	end
+	self.am:call("on_update", delta)
+	flush_pending()
+	stash_test_update()
+	car_test_update()
+	self:test_update()
+	store_save()
+end
+
+function guest_actor_binder:on_footstep(obj, power) self.am:call("on_footstep", obj, power) end
+function guest_actor_binder:on_actor_land(obj) self.am:call("actor_on_land", obj) end
+function guest_actor_binder:on_actor_jump(obj, power) self.am:call("actor_on_jump", obj, power) end
+function guest_actor_binder:on_key(key, bind) self.am:call("on_key_down", key, bind) end
+function guest_actor_binder:on_key_free(key, bind) self.am:call("on_key_up", key, bind) end
+function guest_actor_binder:on_key_hold(key, bind) self.am:call("on_key_hold", key, bind) end
+function guest_actor_binder:on_wheel_rotation(vol) self.am:call("on_wheel", vol) end
+function guest_actor_binder:update_artefacts_on_belt(dt) self.am:call("update_artefacts_on_belt", dt) end
+function guest_actor_binder:on_cell_item_focus(obj) self.am:call("on_cell_item_focus", obj) end
+function guest_actor_binder:on_cell_item_focus_lost(obj) self.am:call("on_cell_item_focus_lost", obj) end
+function guest_actor_binder:on_cell_item_mouse(obj, x, y, action) self.am:call("on_cell_item_mouse", obj, x, y, action) end
+
+-- the guest saves nothing (the host's save holds the world), but its binder is asked to
+function guest_actor_binder:net_save_relevant() return false end
+
+-- test hook (-coop_test_guestplayer, guest): quick slot 1 holds something with a use animation; its key eats it
+-- (animation + item used), then the night vision key is pressed twice
+local test_on = string.find(command_line(), "-coop_test_guestplayer", 1, true) ~= nil
+local test_t0, test_sect, test_n0, test_step, test_asked
+local function count_of(sect)
+	local n = 0
+	db.actor:iterate_inventory(function(_, item) if item:section() == sect then n = n + 1 end end, nil)
+	return n
+end
+function guest_actor_binder:test_update()
+	if not test_on or not db.actor then return end
+	local now = time_global()
+	test_t0 = test_t0 or now
+	test_step = test_step or 0
+	local am = self.am
+	if test_step == 0 and now > test_t0 + 3000 then
+		-- its own medkit (other test parts use the kit's items), got the player scripts' own way: the host spawns it
+		if count_of("medkit") > 0 and test_asked then test_sect = "medkit" end
+		if not test_sect then
+			if not test_asked then
+				test_asked = true
+				log1("* COOP: test guest player: asking for a medkit")
+				alife():create("medkit", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+			elseif now > test_t0 + 12000 then
+				log1("* COOP: test guest player: the medkit never came") test_on = false
+			end
+			return
+		end
+		test_t0 = now - 3000
+		test_step = 1
+		ogse.save_var("item_in_slot_1", test_sect)
+		test_n0 = count_of(test_sect)
+		log1(string.format("* COOP: test guest player: quick slot 1 -> [%s] (have %d)", test_sect, test_n0))
+		am:call("on_key_down", 0, key_bindings.kQUICK_SLOT_1)
+	elseif test_step == 1 then
+		local hud = get_hud()
+		if hud:GetCustomStatic("static_anim") then
+			test_step = 2
+			log1("* COOP: test guest player: item animation playing")
+		elseif now > test_t0 + 8000 then
+			test_step = 2
+			log1("* COOP: test guest player: no item animation")
+		end
+	elseif test_step == 2 and now > test_t0 + 14000 then
+		test_step = 3
+		log1(string.format("* COOP: test guest player: [%s] %d -> %d", test_sect, test_n0, count_of(test_sect)))
+		am:call("on_key_down", 0, key_bindings.kNIGHT_VISION)
+		log1("* COOP: test guest player: night vision key")
+	elseif test_step == 3 and now > test_t0 + 18000 then
+		test_step = 4
+		am:call("on_key_down", 0, key_bindings.kNIGHT_VISION)
+		-- items paid for by items we destroy (a repair kit taking a weapon apart): our dearest weapon goes, an outfit at
+		-- half condition comes back; then an exoskeleton nobody paid for must be held back
+		local wpn, best = nil, -1
+		db.actor:iterate_inventory(function(_, item)
+			if item:is_weapon_magazined() then
+				local c = get_u32(item:section(), "cost") or 0
+				if c > best then wpn, best = item, c end
+			end
+		end, nil)
+		if wpn then
+			log1(string.format("* COOP: test guest player: take apart [%s] (cost %d) for an outfit", wpn:section(), best))
+			alife():release(alife():object(wpn:id()), true)
+			local so = alife():create("novice_outfit", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+			level.client_spawn_manager():add(so.id, -1, function(c, id, obj) obj:set_condition(c) end, 0.5)
+		else
+			log1("* COOP: test guest player: no weapon to take apart")
+		end
+	elseif test_step == 4 and now > test_t0 + 22000 then
+		test_step = 5
+		local n = 0
+		db.actor:iterate_inventory(function(_, item)
+			if item:section() == "novice_outfit" then
+				n = n + 1
+				log1(string.format("* COOP: test guest player: got the outfit at %.2f", item:condition()))
+			end
+		end, nil)
+		if n == 0 then log1("* COOP: test guest player: no outfit came") end
+		alife():create("exo_outfit", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+	elseif test_step == 5 and now > test_t0 + 26000 then
+		test_step = 6
+		log1(string.format("* COOP: test guest player: unpaid exoskeleton %s", count_of("exo_outfit") > 0 and "CAME" or "held back"))
+		log1("* COOP: test guest player: done")
+	end
+end
+
+-- ---- backpacks (dsh_rukzak) --------------------------------------------------------------------------------------
+-- What is inside a backpack lives in the host's save: our window (the game's own, below) shows the list the host
+-- sends, and taking / putting asks the host, which spawns into or removes from our inventory and sends the new list.
+local stash_list, stash_wnd = nil, nil
+
+class "guest_stash" (dsh_rukzak.ui_rukzak)
+function guest_stash:__init(obj) super(obj) end
+function guest_stash:FillOtherList()
+	self.items_other = stash_list or {}
+	self:FillList(self.items_other, self.ui_list_other, self.index_other)
+end
+function guest_stash:refill()
+	self.ui_list_other:RemoveAll()
+	self.ui_list_our:RemoveAll()
+	self.index_other, self.index_our = {}, {}
+	self:FillOtherList()
+	self:FillOurList()
+	self:show_cur_weight()
+end
+function guest_stash:move_items(amount)
+	local ui_item = self:get_selected_item()
+	if not ui_item then return end
+	local item = ui_item.data
+	if item.game_objs then -- ours -> the backpack
+		local ids = { tostring(self.owner_id) }
+		local n = item.game_type == "ammo" and #item.game_objs or math.min(amount or 1, #item.game_objs)
+		for i = 1, n do table.insert(ids, tostring(item.game_objs[i]:id())) end
+		coop.guest_ask("stash_put", table.concat(ids, "\t"))
+	else -- the backpack -> ours
+		local n = item.game_type == "ammo" and 1 or (amount or 1)
+		coop.guest_ask("stash_take", table.concat({ tostring(self.owner_id), item.key, tostring(n) }, "\t"))
+	end
+	self:reset_edit_amount()
+end
+function guest_stash:on_quit()
+	if self.weight_timer then self.weight_timer:stop() end
+	sound_object("interface\\inv_close"):play(db.actor, 0, sound_object.s2d)
+	self:GetHolder():start_stop_menu(self, true)
+	self:ClearCallbacks()
+	stash_wnd = nil
+end
+
+function stash_refresh_ours()
+	if stash_wnd then stash_wnd:refill() end
+end
+
+function host_answer(op, args)
+	if op == "stash_begin" then
+		stash_list = {}
+	elseif op == "stash_item" and stash_list then
+		local a = {}
+		for v in string.gmatch(args .. "\t", "([^\t]*)\t") do table.insert(a, v) end
+		table.insert(stash_list, { section = a[1], condition = tonumber(a[2]), game_type = a[3], count = tonumber(a[4]),
+			info = a[5], key = a[6] })
+	elseif op == "stash_end" then
+		local id = tonumber(args)
+		if stash_wnd and stash_wnd.owner_id == id then
+			stash_wnd:refill()
+		else
+			local obj = id and level.object_by_id(id)
+			if obj and not level.main_input_receiver() then
+				sound_object("interface\\inv_open"):play(db.actor, 0, sound_object.s2d)
+				stash_wnd = guest_stash(obj)
+				level.start_stop_menu(stash_wnd, true)
+			end
+		end
+		log1(string.format("* COOP: backpack [%s]: %d kinds of item inside (from the host)", tostring(args), #stash_list))
+	elseif op == "stash_gone" then
+		if stash_wnd then stash_wnd:on_quit() end
+	end
+end
+
+-- a backpack item used here: the host sets the backpack down where we stand
+function on_use_stash(obj)
+	if obj and obj:section() == "treasure_item" then
+		coop.guest_ask("stash_place", "")
+		local input = level.main_input_receiver()
+		if input then level.start_stop_menu(input, true) end
+	end
+end
+
+-- test hook (-coop_test_stash, guest): set a backpack down, open it, put an item in, take it out (the empty backpack
+-- comes back into our inventory)
+local st_on = string.find(command_line(), "-coop_test_stash", 1, true) ~= nil
+local st_step, st_next, st_id, st_sect, st_n0, st_tr0 = 0, 0, nil, nil, 0, 0
+local function st_count(sect)
+	local n = 0
+	db.actor:iterate_inventory(function(_, item) if item:section() == sect then n = n + 1 end end, nil)
+	return n
+end
+local function st_inside(sect)
+	for _, it in ipairs(stash_list or {}) do if it.section == sect and it.count > 0 then return it end end
+end
+function stash_test_update()
+	if not st_on or not db.actor or time_global() < st_next then return end
+	st_next = time_global() + 3000
+	local real = get_string("treasure_item", "real_item")
+	if st_step == 0 then
+		st_step = 1
+		st_tr0 = st_count("treasure_item")
+		coop.guest_ask("stash_place", "")
+		log1("* COOP: test stash: set a backpack down")
+	elseif st_step == 1 then
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and o:section() == real and o:position():distance_to(db.actor:position()) < 5 then st_id = id end
+		end
+		if not st_id then log1("* COOP: test stash: no backpack came") st_on = false return end
+		st_step = 2
+		coop.guest_ask("stash_open", tostring(st_id))
+	elseif st_step == 2 then
+		local item
+		db.actor:iterate_inventory(function(_, it)
+			local s = it:section()
+			if not item and db.actor:is_in_ruck(it) and not string.find(s, "^ammo") and s ~= "bolt" and s ~= "treasure_item"
+				and not get_bool(s, "quest_item") then item = it end
+		end, nil)
+		if not stash_wnd or not item then log1("* COOP: test stash: window " .. tostring(stash_wnd ~= nil) .. ", item " .. tostring(item ~= nil)) st_on = false return end
+		st_sect, st_n0 = item:section(), st_count(item:section())
+		st_step = 3
+		coop.guest_ask("stash_put", st_id .. "	" .. item:id())
+		log1(string.format("* COOP: test stash: put [%s] (have %d)", st_sect, st_n0))
+	elseif st_step == 3 then
+		local it = st_inside(st_sect)
+		log1(string.format("* COOP: test stash: inside %s, we have %d", it and "yes" or "no", st_count(st_sect)))
+		if not it then st_on = false return end
+		st_step = 4
+		coop.guest_ask("stash_take", table.concat({ tostring(st_id), it.key, "1" }, "	"))
+	elseif st_step == 4 then
+		st_step = 5
+		local gone = level.object_by_id(st_id) == nil
+		log1(string.format("* COOP: test stash: back %d -> %d, backpack gone %s, backpack item %d -> %d, window closed %s",
+			st_n0 - 1, st_count(st_sect), tostring(gone), st_tr0, st_count("treasure_item"), tostring(stash_wnd == nil)))
+		st_on = false
+	end
+end
+
+-- test hook (-coop_test_car, guest): where we see the host's test car
+local car_on = string.find(command_line(), "-coop_test_car", 1, true) ~= nil
+local car_next, car_seen = 0, nil
+function car_test_update()
+	if not car_on or time_global() < car_next then return end
+	car_next = time_global() + 1000
+	if not car_seen then
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and o:section() == "vehicle_niva" then car_seen = id end
+		end
+	end
+	local car = car_seen and level.object_by_id(car_seen)
+	if car then
+		local p = car:position()
+		log1(string.format("* COOP: test car: guest %.2f,%.2f,%.2f", p.x, p.y, p.z))
+	end
+end

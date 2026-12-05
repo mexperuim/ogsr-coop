@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- COOP: the co-op mod's text (English). Generated - edit the table in make_strings.py, not this file. -->
+<string_table>
+	<string id="coop_title">
+		<text>Co-op</text>
+	</string>
+	<string id="ui_mm_coop">
+		<text>Co-op</text>
+	</string>
+	<string id="coop_the_host">
+		<text>The host</text>
+	</string>
+	<string id="coop_hud_host">
+		<text>CO-OP HOST</text>
+	</string>
+	<string id="coop_hud_guest">
+		<text>CO-OP GUEST</text>
+	</string>
+	<string id="coop_your_partner">
+		<text>Your partner</text>
+	</string>
+	<string id="coop_a_player">
+		<text>A player</text>
+	</string>
+	<string id="coop_use_host_only">
+		<text>Only the host can use that.</text>
+	</string>
+	<string id="coop_car_host_only">
+		<text>A co-op partner is driving this car.</text>
+	</string>
+	<string id="coop_stash_busy">
+		<text>The backpack is not there any more.</text>
+	</string>
+	<string id="coop_too_far_give">
+		<text>Too far away to give items.</text>
+	</string>
+	<string id="coop_gave_item">
+		<text>Gave: %s</text>
+	</string>
+	<string id="coop_gave_items">
+		<text>Gave %s items (%s ...)</text>
+	</string>
+	<string id="coop_got_item_from">
+		<text>%s gave you: %s</text>
+	</string>
+	<string id="coop_got_items_from">
+		<text>%s gave you %s items (%s ...)</text>
+	</string>
+	<string id="coop_too_far_money">
+		<text>Too far away to give money.</text>
+	</string>
+	<string id="coop_not_enough_money">
+		<text>Not enough money.</text>
+	</string>
+	<string id="coop_gave_money">
+		<text>Gave %s RU</text>
+	</string>
+	<string id="coop_got_money_from">
+		<text>%s gave you %s RU</text>
+	</string>
+	<string id="coop_already_trading">
+		<text>Already trading.</text>
+	</string>
+	<string id="coop_too_far_trade">
+		<text>Too far away to trade.</text>
+	</string>
+	<string id="coop_trade_request_from">
+		<text>%s wants to trade. Look at them and press Use to accept.</text>
+	</string>
+	<string id="coop_trade_request_sent">
+		<text>Trade request sent.</text>
+	</string>
+	<string id="coop_trade_cancelled">
+		<text>Trade cancelled by your partner.</text>
+	</string>
+	<string id="coop_trade_done">
+		<text>Trade complete.</text>
+	</string>
+	<string id="coop_trade_failed">
+		<text>Trade failed: the offer changed.</text>
+	</string>
+	<string id="coop_trade_too_far">
+		<text>Trade cancelled: too far apart.</text>
+	</string>
+	<string id="coop_trade_your_offer">
+		<text>Your offer</text>
+	</string>
+	<string id="coop_trade_partner_offer">
+		<text>Partner's offer</text>
+	</string>
+	<string id="coop_trade_money">
+		<text>Money:</text>
+	</string>
+	<string id="coop_news_joined">
+		<text>You joined the host's game as %s.</text>
+	</string>
+	<string id="coop_news_hosted">
+		<text>Co-op game hosted. Friends join with your IP address (UDP port %s).</text>
+	</string>
+	<string id="coop_news_host_here">
+		<text>%s is here.</text>
+	</string>
+	<string id="coop_news_player_joined">
+		<text>%s joined the game.</text>
+	</string>
+	<string id="coop_news_player_left">
+		<text>%s left the game.</text>
+	</string>
+	<string id="coop_sleep_asked">
+		<text>Only the host can sleep (game time is shared). The host has been asked.</text>
+	</string>
+	<string id="coop_sleep_wants">
+		<text>%s wants to sleep. Use your sleeping bag to sleep for everyone.</text>
+	</string>
+	<string id="coop_got_money">
+		<text>Got %s RU</text>
+	</string>
+	<string id="coop_got_item">
+		<text>Got: %s</text>
+	</string>
+	<string id="coop_got_item_n">
+		<text>Got: %s x%s</text>
+	</string>
+	<string id="coop_reward_too_much">
+		<text>Not enough reward money for that.</text>
+	</string>
+	<string id="coop_reward_3_kinds">
+		<text>You can take up to 3 kinds of items.</text>
+	</string>
+	<string id="coop_talk_partner_busy">
+		<text>Your partner is talking to someone.</text>
+	</string>
+	<string id="coop_talk_cant">
+		<text>Can't talk now.</text>
+	</string>
+	<string id="coop_talk_npc_busy">
+		<text>They are busy talking.</text>
+	</string>
+	<string id="coop_too_far">
+		<text>Too far away.</text>
+	</string>
+	<string id="coop_talk_refused">
+		<text>They don't want to talk.</text>
+	</string>
+	<string id="coop_talk_weapon">
+		<text>Put your weapon away first.</text>
+	</string>
+	<string id="coop_npc_no_trade">
+		<text>They don't want to trade.</text>
+	</string>
+	<string id="coop_deal_changed">
+		<text>The deal changed - try again.</text>
+	</string>
+	<string id="coop_npc_not_enough_money">
+		<text>They don't have enough money.</text>
+	</string>
+	<string id="coop_kick_name_in_use">
+		<text>That name is already in this game.</text>
+	</string>
+	<string id="coop_kick_name_claimed">
+		<text>That name belongs to another player on this host.</text>
+	</string>
+	<string id="coop_kick_bad_name">
+		<text>Pick a name of 1-24 letters, digits, spaces, '-' or '_'.</text>
+	</string>
+	<string id="coop_kick_password">
+		<text>Wrong password (it must match the host's; leave it empty if the host has none).</text>
+	</string>
+	<string id="coop_kick_version">
+		<text>The host runs another version of the co-op mod.</text>
+	</string>
+	<string id="coop_kick_files">
+		<text>Your game files differ from the host's: %s. Both players need the same game, mods and co-op version.</text>
+	</string>
+	<string id="coop_files_build">
+		<text>the co-op version</text>
+	</string>
+	<string id="coop_files_archives">
+		<text>the game archives</text>
+	</string>
+	<string id="coop_files_loose">
+		<text>loose gamedata files (mods)</text>
+	</string>
+	<string id="coop_kick_other">
+		<text>The host refused the connection.</text>
+	</string>
+	<string id="coop_cant_reach_host">
+		<text>Could not reach the host. Check the address, and that the host is in game.</text>
+	</string>
+	<string id="coop_panel_name">
+		<text>Your name (your guest character on any host)</text>
+	</string>
+	<string id="coop_panel_address">
+		<text>Host address (IP, or IP:port)</text>
+	</string>
+	<string id="coop_panel_password">
+		<text>Password (optional; host and guest type the same one)</text>
+	</string>
+	<string id="coop_panel_show_password">
+		<text>Show password</text>
+	</string>
+	<string id="coop_panel_host_save">
+		<text>Host a save</text>
+	</string>
+	<string id="coop_panel_host_new">
+		<text>Host new game</text>
+	</string>
+	<string id="coop_panel_join">
+		<text>Join</text>
+	</string>
+	<string id="coop_panel_help">
+		<text>Host a save: pick the save to play; the game restarts into it, ready for a friend to join.\nHost new game: the same, with a new game.\nJoin: enter your name and the host's address; the game restarts and joins the host's game.</text>
+	</string>
+	<string id="coop_panel_hosting">
+		<text>You are hosting. Start a new game or load a save; your friend joins with your IP address (UDP port 5445 must be open).</text>
+	</string>
+	<string id="coop_panel_guest_of">
+		<text>You are a guest of %s.</text>
+	</string>
+	<string id="coop_panel_could_not_join">
+		<text>Could not join: %s</text>
+	</string>
+	<string id="coop_panel_bad_save_name">
+		<text>That save's name can't be hosted - rename it (no brackets or slashes).</text>
+	</string>
+	<string id="coop_panel_cant_start">
+		<text>Could not start the game.</text>
+	</string>
+	<string id="coop_panel_need_address">
+		<text>Enter the host's IP address.</text>
+	</string>
+	<string id="coop_need_coop_build">
+		<text>Co-op needs the co-op version of the game (bin_x64_coop).</text>
+	</string>
+</string_table>

@@ -1,0 +1,11 @@
+# recovery scratch work (session logs, sandboxes, tools with local paths) - never published
+recovery/
+from_claude_backups/
+upstream/
+tools/recover_*.py
+# build output
+*.obj
+*.pdb
+*.ilk
+*.ipch
+.vs/

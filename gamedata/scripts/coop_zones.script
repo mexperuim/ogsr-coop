@@ -1,0 +1,1299 @@
+-- COOP: zone damage for guests. Only the host runs scripts, and the game's zone scripts (psy antenna, dead zones,
+-- psy effect zones) check and hurt db.actor - the host's player. These helpers let them do the same for each guest's
+-- player standing inside the zone. Outside co-op (no guests) they do nothing.
+
+local guest_zone_hits = {}  -- [guest id] = { [zone name] = hit intensity }
+local guest_hit_time = {}   -- [guest id] = time of the last psy-antenna hit
+
+-- calls f(guest) for each living guest player
+function for_each_guest(f)
+	if not coop or not coop.guest_count then return end
+	for i = 1, coop.guest_count() do
+		local g = level.object_by_id(coop.guest_id(i))
+		if g and g:alive() then
+			f(g)
+		end
+	end
+end
+
+function hit_guest(g, power, hit_type)
+	if power <= 0 then return end
+	local h = hit()
+	h.power = power
+	h.direction = vector():set(0, 0, 0)
+	h.impulse = 0
+	h.draftsman = g
+	h.type = hit_type
+	g:hit(h)
+end
+
+-- psy antenna (sr_psy_antenna): each zone reports which guests stand in it; a guest is hit every 5 s with the sum
+-- of the zones it is in (the host's rule)
+-- the zone's screen effect on each guest inside (same postprocess and strength as the host gets)
+local guest_psy_in = {}   -- [guest id][zone name] = { pp, intensity }
+local guest_psy_eff = {}  -- [guest id][pp] = { intensity, idx }
+local function psy_effect_set(id, pp, delta)
+	if not pp or pp == "nil" or not coop.guest_fx then return end
+	guest_psy_eff[id] = guest_psy_eff[id] or {}
+	local e = guest_psy_eff[id][pp]
+	if not e then
+		if delta <= 0 then return end
+		local used = {}
+		for _, v in pairs(guest_psy_eff[id]) do used[v.idx] = true end
+		local idx = 1650
+		while used[idx] do idx = idx + 1 end
+		e = { intensity = 0, idx = idx }
+		guest_psy_eff[id][pp] = e
+		coop.guest_fx(id, 4, pp, idx, true)
+	end
+	e.intensity = e.intensity + delta
+	if e.intensity <= 0.001 then
+		coop.guest_fx(id, 5, "", e.idx, false)
+		guest_psy_eff[id][pp] = nil
+	else
+		coop.guest_fx(id, 7, string.format("%.3f", e.intensity), e.idx, false)
+	end
+end
+-- the voices in the head (sr_psy_antenna's stereo psy_voices, louder with the zones' summed intensity - host's rule)
+local guest_voices = {}  -- [guest id] = true while they play
+local function psy_voices_update(id)
+	if not coop.guest_sound then return end
+	local total, mute = 0, 0
+	for _, z in pairs(guest_psy_in[id] or {}) do
+		total = total + z.intensity
+		mute = mute + (z.mute or 0)
+	end
+	local base = 0x100000 + id * 2
+	if total <= 0.001 then
+		if coop.guest_fx then coop.guest_fx(id, 8, "", 0, false) end -- the guest's game volume back to its own
+		if guest_voices[id] then
+			coop.guest_sound(id, 3, base, "", vector():set(0, 0, 0), false, 0)
+			coop.guest_sound(id, 3, base + 1, "", vector():set(0, 0, 0), false, 0)
+			guest_voices[id] = nil
+		end
+		return
+	end
+	local v = 1 - (math.min(total, 1) ^ 3) * 0.9
+	local vol = 1 / v - 1
+	-- the zone mutes the game around the voices (host's rule: down to the zones' mute threshold)
+	if coop.guest_fx then coop.guest_fx(id, 8, string.format("%.3f", math.max(v, mute)), 0, false) end
+	if not guest_voices[id] then
+		local f = [[characters_voice\scenario\yantar\psy_voices_1]]
+		coop.guest_sound(id, 0, base, f .. "_l", vector():set(-1, 0, 1), true, vol)
+		coop.guest_sound(id, 0, base + 1, f .. "_r", vector():set(1, 0, 1), true, vol)
+		guest_voices[id] = true
+	else
+		coop.guest_sound(id, 2, base, "", vector():set(0, 0, 0), false, vol)
+		coop.guest_sound(id, 2, base + 1, "", vector():set(0, 0, 0), false, vol)
+	end
+end
+
+local function psy_zone_leave(id, name)
+	local z = guest_psy_in[id] and guest_psy_in[id][name]
+	if not z then return end
+	guest_psy_in[id][name] = nil
+	psy_effect_set(id, z.pp, -z.intensity)
+	psy_voices_update(id)
+end
+
+function psy_antenna_zone(zone, hit_intensity, st)
+	local name = zone:name()
+	for_each_guest(function(g)
+		local id = g:id()
+		local zones = guest_zone_hits[id]
+		if not zones then
+			zones = {}
+			guest_zone_hits[id] = zones
+		end
+		if zone:inside(g:position()) then
+			zones[name] = hit_intensity
+			guest_psy_in[id] = guest_psy_in[id] or {}
+			if st and not guest_psy_in[id][name] then
+				guest_psy_in[id][name] = { pp = st.postprocess, intensity = st.intensity or 0, mute = st.mute_sound_threshold or 0 }
+				psy_effect_set(id, st.postprocess, st.intensity or 0)
+				psy_voices_update(id)
+			end
+		else
+			zones[name] = nil
+			psy_zone_leave(id, name)
+		end
+		local total = 0
+		for _, v in pairs(zones) do total = total + v end
+		if total > 0.01 and (not guest_hit_time[id] or time_global() - guest_hit_time[id] > 5000) then
+			guest_hit_time[id] = time_global()
+			hit_guest(g, total, hit.telepatic)
+		end
+	end)
+end
+
+function psy_antenna_zone_gone(zone)
+	local name = zone:name()
+	for _, zones in pairs(guest_zone_hits) do
+		zones[name] = nil
+	end
+	for id, _ in pairs(guest_psy_in) do
+		psy_zone_leave(id, name)
+	end
+end
+
+-- AES dead zone (sr_aes_deadzone): the hit grows while a guest stays inside, radiation + shock every second
+local deadzone_power = {}  -- [zone id][guest id] = accumulated power
+local deadzone_time = {}   -- [zone id][guest id] = last hit
+function deadzone(zone, delta, intensity)
+	local zid = zone:id()
+	deadzone_power[zid] = deadzone_power[zid] or {}
+	deadzone_time[zid] = deadzone_time[zid] or {}
+	local pw, tm = deadzone_power[zid], deadzone_time[zid]
+	for_each_guest(function(g)
+		local id = g:id()
+		if not zone:inside(g:position()) then
+			pw[id] = 0
+			return
+		end
+		pw[id] = (pw[id] or 0) + (delta * 0.001) * (intensity * 0.01)
+		if tm[id] and time_global() - tm[id] < 1000 then return end
+		tm[id] = time_global()
+		hit_guest(g, pw[id], hit.radiation)
+		hit_guest(g, pw[id], hit.shock)
+	end)
+end
+
+-- psy effect zones (ogsm_effector): a small psy hit on every update while a guest is inside
+function psy_effect_zone(zone, power)
+	for_each_guest(function(g)
+		if zone:inside(g:position()) then
+			hit_guest(g, power, hit.telepatic)
+		end
+	end)
+end
+
+-- test hook (-coop_test_zonehit, host): loads the edited zone scripts (syntax) and hurts each guest a little
+function test()
+	local loaded = sr_psy_antenna.add_to_binder ~= nil and sr_aes_deadzone.add_to_binder ~= nil and ogsm_effector.add_to_binder ~= nil
+	local n = 0
+	for_each_guest(function(g)
+		hit_guest(g, 0.1, hit.shock)
+		n = n + 1
+	end)
+	log1(string.format("* COOP: zone test hit %d guest(s), zone scripts loaded: %s", n, tostring(loaded)))
+	zone_test_ticks = (zone_test_ticks or 0) + 1
+	local fake = { name = function() return "coop_test_psy" end, inside = function() return zone_test_ticks < 3 end }
+	psy_antenna_zone(fake, 0, { postprocess = "psy_antenna.ppe", intensity = 0.5 })
+	plague_loaded = dsh_monster_attack.zombie_plague_attack ~= nil
+	log1("* COOP: plague script loaded: " .. tostring(plague_loaded))
+end
+
+-- artefact side effects (inventory.hit_from_arts): the same rule for each guest's belt - artefacts past an immunity
+-- limit burn the wearer. Called from the host's check with its tables (immunity limits, hit factor, sys_ini).
+function arts_burn(immunities_data, koef, ini, random_type)
+	if not coop or not coop.guest_belt then return end
+	for_each_guest(function(g)
+		local immunities = {}
+		for k, _ in pairs(immunities_data) do immunities[k] = 0 end
+		for section in string.gmatch(coop.guest_belt(g:id()), "[^,]+") do
+			if string.find(section, "af_") and section ~= "af_maska" and ini:section_exist(section)
+				and ini:line_exist(section, "hit_absorbation_sect") then
+				local abs = ini:r_string(section, "hit_absorbation_sect")
+				if ini:section_exist(abs) then
+					for immunity, _ in pairs(immunities) do
+						if ini:line_exist(abs, immunity) then
+							immunities[immunity] = immunities[immunity] + (1 - ini:r_float(abs, immunity)) * 100
+						end
+					end
+				end
+			end
+		end
+		if string.find(command_line(), "-coop_trace", 1, true) and coop.guest_belt(g:id()) ~= "" then
+			local top, top_v = "", 0
+			for k, v in pairs(immunities) do if v > top_v then top, top_v = k, v end end
+			if top_v > 0 then log1(string.format("* COOP: guest [%s] belt [%s]: highest %s %.0f", g:name(), coop.guest_belt(g:id()), top, top_v)) end
+		end
+		for immunity, value in pairs(immunities) do
+			local d = immunities_data[immunity]
+			if value > d.min then
+				local power = (value - d.min) * koef
+				hit_guest(g, power, d.hit_type)
+				if value > d.max and random_type then
+					hit_guest(g, power, random_type(d.hit_type))
+				end
+				if string.find(command_line(), "-coop_trace", 1, true) then
+					log1(string.format("* COOP: artefacts burn guest [%s]: %s %.0f -> hit %.2f", g:name(), immunity, value, power))
+				end
+			end
+		end
+	end)
+end
+
+-- teleport pads (bind_mteleport): a guest stepping on a pad goes where the pad sends (the host's own step on a pad is
+-- marked solo, so it doesn't drag the guests along)
+local pad_cool = {}  -- [guest id] = time it may use a pad again
+function teleport_pad(binder)
+	local s = binder.parametrs
+	if not s or not coop or not coop.teleport_guest then return end
+	local near = false
+	for_each_guest(function(g)
+		local p = g:position()
+		local id = g:id()
+		if math.abs(s.x - p.x) < s.radius and math.abs(s.z - p.z) < s.radius and math.abs(s.y - p.y) < s.z_radius then
+			if not pad_cool[id] or time_global() > pad_cool[id] then
+				pad_cool[id] = time_global() + 3000
+				coop.teleport_guest(id, vector():set(s.poz_x, s.poz_y, s.poz_z), s.rotate or -1000)
+			end
+		end
+		if binder.object:position():distance_to(p) < 25 then near = true end
+	end)
+	if near then binder.sm:reschedule(200) end -- a guest close by: check often, whatever the host's distance
+end
+
+-- teleport zones (sr_teleport): a guest inside for the zone's timeout goes to one of its points (same odds)
+local zone_enter = {}  -- [zone id][guest id] = time it entered (-1 = done, until it leaves)
+function teleport_zone(action)
+	if not coop or not coop.teleport_guest then return end
+	local zid = action.object:id()
+	zone_enter[zid] = zone_enter[zid] or {}
+	local ent = zone_enter[zid]
+	for_each_guest(function(g)
+		local id = g:id()
+		if not action.object:inside(g:position()) then
+			ent[id] = nil
+			return
+		end
+		if not ent[id] then
+			ent[id] = time_global()
+		elseif ent[id] >= 0 and time_global() - ent[id] >= action.st.timeout then
+			local max_rnd = 0
+			for _, v in pairs(action.st.points) do max_rnd = max_rnd + v.prob end
+			local p = math.random(0, max_rnd)
+			for _, v in pairs(action.st.points) do
+				p = p - v.prob
+				if p <= 0 then
+					local to = patrol(v.point):point(0)
+					local dir = patrol(v.look):point(0):sub(patrol(v.point):point(0))
+					coop.teleport_guest(id, to, -dir:getH())
+					break
+				end
+			end
+			ent[id] = -1
+		end
+	end)
+end
+
+-- test hook (-coop_test_teleport, host): loads the edited teleport scripts and moves the host 20 m (a guide-style
+-- teleport): guests next to the host must come along
+function test_teleport()
+	local loaded = bind_mteleport.bind ~= nil and sr_teleport.add_to_binder ~= nil
+	local to = db.actor:position()
+	to.x = to.x + 20
+	log1(string.format("* COOP: teleport test: host to %.1f %.1f %.1f, scripts loaded: %s", to.x, to.y, to.z, tostring(loaded)))
+	db.actor:set_actor_position(to)
+end
+
+-- deep water (ogse_water_restrictor): a guest whose head is under this water loses air (5% a second, 0.1% with a
+-- breather suit); out of air, it loses 0.1 health a second (the host's rule). Air comes back when it surfaces.
+local guest_air = {}       -- [guest id] = air left, %
+local guest_air_time = {}  -- [guest id] = last tick
+local guest_in_water = {}  -- [guest id] = [zone id] = true
+local breathers = { "ecolog_outfit", "scientific_outfit", "protection_outfit", "military_outfit" }
+local function guest_has_breather(g)
+	local ok, outfit = pcall(function() return g:get_current_outfit() end)
+	if ok and outfit then
+		for _, k in ipairs(breathers) do
+			if string.find(outfit:section(), k) then return true end
+		end
+	end
+	return false
+end
+-- what the host's player gets under water (ogse_water_restrictor fx_start/fx_play/fx_stop), on the guest's machine:
+-- the murky screen, the dive/underwater/surfacing sounds, and while drowning the choke sounds and heartbeat
+local zero = vector():set(0, 0, 0)
+local function water_sound(id, n, file, looped, vol)
+	coop.guest_sound(id, 0, 0x200000 + id * 8 + n, file, zero, looped, vol or 1)
+end
+local function water_sound_stop(id, n)
+	coop.guest_sound(id, 3, 0x200000 + id * 8 + n, "", zero, false, 0)
+end
+local guest_heartbeat = {}
+function water_fx(id, entering, drowned)
+	if not coop.guest_fx or not coop.guest_sound then return end
+	if entering then
+		coop.guest_fx(id, 4, "yantar_underground_psi.ppe", 5555, true)
+		water_sound(id, 0, [[material\actor\step\n_water_1]], false)
+		water_sound(id, 1, [[ogse\underwater]], true, 0.7)
+	else
+		coop.guest_fx(id, 5, "", 5555, false)
+		water_sound_stop(id, 1)
+		if guest_heartbeat[id] then
+			water_sound_stop(id, 2)
+			guest_heartbeat[id] = nil
+		end
+		water_sound(id, 3, [[material\actor\step\n_water_2]], false)
+		water_sound(id, 4, drowned and [[actor\breath_cold]] or [[actor\breath_1]], false)
+	end
+end
+function water_drowning_fx(id)
+	if not coop.guest_sound then return end
+	water_sound(id, 5, [[monsters\stalker\hiccup\hic]] .. math.random(2, 4), false)
+	water_sound(id, 6, [[material\actor\step\t_water2]], false)
+	if not guest_heartbeat[id] then
+		water_sound(id, 2, [[affects\heartbeat]], true)
+		guest_heartbeat[id] = true
+	end
+end
+
+function water(zone, drain)
+	if not coop or not coop.guest_condition then return end
+	local zid = zone:id()
+	-- a guest that drowned (or left) under water: its water screen and sounds end
+	for id, _ in pairs(guest_air) do
+		local g = level.object_by_id(id)
+		if not g or not g:alive() then
+			if g then water_fx(id, false, true) end
+			guest_air[id], guest_air_time[id], guest_in_water[id] = nil, nil, nil
+		end
+	end
+	for_each_guest(function(g)
+		local id = g:id()
+		local head = g:position()
+		head.y = head.y + 1.5
+		guest_in_water[id] = guest_in_water[id] or {}
+		if not zone:inside(head) then
+			guest_in_water[id][zid] = nil
+			if not next(guest_in_water[id]) then
+				if guest_air[id] then water_fx(id, false, guest_air[id] <= 0) end
+				guest_air[id], guest_air_time[id] = nil, nil
+			end
+			return
+		end
+		guest_in_water[id][zid] = true
+		if not guest_air[id] then
+			guest_air[id], guest_air_time[id] = 100, time_global()
+			water_fx(id, true)
+			return
+		end
+		if time_global() - guest_air_time[id] < 1000 then return end
+		guest_air_time[id] = time_global()
+		if guest_air[id] > 0 then
+			guest_air[id] = guest_air[id] - (drain or (guest_has_breather(g) and 0.1 or 5))
+		else
+			coop.guest_condition(id, -0.1, 0, 0, 0)
+			water_drowning_fx(id)
+		end
+	end)
+end
+
+-- sleep (ogse_sleep_mgr.begin_sleep): the host slept and the shared clock moved on - the guests wake rested too
+function sleep_guests()
+	if not coop or not coop.guest_condition then return end
+	for_each_guest(function(g)
+		coop.guest_condition(g:id(), 0, 1, 0, 0)
+	end)
+end
+
+-- test hook (-coop_test_devices, host, every second): the edited device scripts load; a pretend water zone around
+-- every guest drains its air fast (drowning follows), and one sleep restores power
+local test_ticks = 0
+local fake_water = { id = function() return 65534 end, inside = function() return true end }
+function test_devices()
+	test_ticks = test_ticks + 1
+	if test_ticks == 1 then
+		log1(string.format("* COOP: device test, scripts loaded: %s", tostring(ogse_water_restrictor.update ~= nil and ogse_sleep_mgr.begin_sleep ~= nil)))
+		sleep_guests()
+	end
+	if test_ticks <= 15 then -- (past the drowning: its water effects must end)
+		water(fake_water, 50)
+	end
+end
+
+-- test hook (-coop_test_hud, host, every second): a shared on-screen message (a quest timer's text) that changes,
+-- and a personal one (the air meter) that must stay on the host; both go away at the end
+local hud_ticks = 0
+function test_hud()
+	hud_ticks = hud_ticks + 1
+	local hud = get_hud()
+	if hud_ticks >= 3 and hud_ticks <= 6 then
+		hud:AddCustomStatic("hud_timer_text", true):wnd():SetText("COOP test " .. hud_ticks)
+		hud:AddCustomStatic("oxygen_hud", true):wnd():SetText("COOP personal")
+	elseif hud_ticks == 7 then
+		hud:RemoveCustomStatic("hud_timer_text")
+		hud:RemoveCustomStatic("oxygen_hud")
+		log1("* COOP: hud test done")
+	end
+end
+
+-- test hook (-coop_test_talkfx, host): runs inside a guest's dialog step, like a quest dialog's action
+function test_talk()
+	local before = db.actor.health
+	db.actor.health = -0.05
+	local h = hit()
+	h.power = 0.1
+	h.direction = vector():set(0, 0, 0)
+	h.impulse = 0
+	h.draftsman = db.actor
+	h.type = hit.shock
+	db.actor:hit(h)
+	level.add_pp_effector("deadcity_wake_old.ppe", 2007, false)
+	log1(string.format("* COOP: talk test: host health %.2f -> %.2f", before, db.actor.health))
+end
+
+-- test hook (-coop_test_scene, host, every second): a story scene through xr_effects (as cutscene zones and quest
+-- scripts do): controls locked + HUD hidden + a flash on every guest, then all back; then a personal lock (the
+-- host's own, from a script not on the story list) that must stay on the host
+local scene_ticks = 0
+function test_scene()
+	scene_ticks = scene_ticks + 1
+	if scene_ticks == 3 then
+		log1("* COOP: scene test: story scene starts")
+		xr_effects.disable_ui(db.actor, nil)
+		xr_effects.run_postprocess(db.actor, nil, {"blink"})
+	elseif scene_ticks == 7 then
+		xr_effects.enable_ui(db.actor, nil)
+		log1("* COOP: scene test: story scene ends")
+	elseif scene_ticks == 9 then
+		level.disable_input()
+		log1("* COOP: scene test: personal lock")
+	elseif scene_ticks == 10 then
+		level.enable_input()
+		log1("* COOP: scene test: done")
+	end
+end
+
+-- test hook (-coop_test_monsterfx, host): a controller, a pseudogiant and a bloodsucker 40 m from the first guest
+function test_monsters(controller, giant, bloodsucker, burer, poltergeist)
+	local g = coop.guest_count() > 0 and level.object_by_id(coop.guest_id(1))
+	if not g then return end
+	local n = 0
+	for _, sect in ipairs({ controller, giant, bloodsucker, burer or "", poltergeist or "" }) do
+		if sect ~= "" and sys_ini:section_exist(sect) then
+			local p = g:position()
+			p.x = p.x + 25
+			alife():create(sect, p, g:level_vertex_id(), g:game_vertex_id())
+			n = n + 1
+		end
+	end
+	log1(string.format("* COOP: monster test spawned %d monster(s) near guest [%s]: %s %s %s", n, g:name(), controller, giant, bloodsucker))
+end
+
+-- plague zombie insects (dsh_monster_attack.zombie_plague_attack): a guest within reach is stung like the host
+-- (0.7 chemical burn through its armour, every 3 s while it stays close)
+local plague_next = {}  -- [guest id] = time of its next sting
+function plague_insects(obj, attack_dist)
+	local near = false
+	for_each_guest(function(g)
+		local d = obj:position():distance_to(g:position())
+		if d < attack_dist * 2 then near = true end
+		if d >= attack_dist then return end
+		local id = g:id()
+		if plague_next[id] and time_global() < plague_next[id] then return end
+		plague_next[id] = time_global() + 3000
+		local zh = hit()
+		zh.draftsman = obj
+		zh.type = hit.chemical_burn
+		zh.direction = obj:position():sub(g:position())
+		zh:bone("bip01_spine")
+		zh.power = 0.7
+		zh.impulse = 1.0
+		g:hit(zh)
+	end)
+	if near then ogse_signals.get_mgr():reschedule(100) end -- a guest close by: check often, whatever the host's distance
+end
+
+-- a guest with a weapon out asks to talk (host, coop_talk): the same rule as for the host's player (xr_meet:
+-- companions don't mind; otherwise the NPC's meet "use_wpn" decides, "false" = refuses). A refusal makes the NPC
+-- say its "put your weapon away" line. Returns true when the NPC will talk.
+function armed_talk_ok(npc)
+	if xr_companion and xr_companion.is_companion(npc:id()) then return true end
+	local st = db.storage[npc:id()] and db.storage[npc:id()].meet
+	local ok = true
+	if st and st.use_wpn then
+		ok = xr_logic.pick_section_from_condlist(db.actor, npc, st.use_wpn) ~= "false"
+	end
+	if not ok then
+		pcall(xr_sound.set_sound_play, npc, "use_no_weapon")
+	end
+	if string.find(command_line(), "-coop_trace", 1, true) then
+		log1(string.format("* COOP: armed guest asks [%s] to talk: use_wpn [%s] -> %s", npc:name(), st and tostring(st.use_wpn and xr_logic.pick_section_from_condlist(db.actor, npc, st.use_wpn)) or "no meet", tostring(ok)))
+	end
+	return ok
+end
+
+-- test hook (-coop_test_suicide, host, once): the stalker nearest the guest runs the game's own suicide effect
+-- (xr_effects.suicide: a shot sound, a headshot particle, a killing hit). Returns true once it ran.
+function test_suicide()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	local best, best_d
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() then
+			local d = o:position():distance_to(g:position())
+			if d < 60 and (not best_d or d < best_d) then best, best_d = o, d end
+		end
+	end
+	if not best then return false end
+	log1(string.format("* COOP: test suicide: [%s] %.0f m from the guest", best:name(), best_d))
+	xr_effects.suicide(db.actor, best)
+	return true
+end
+
+-- test hook (-coop_test_relations, host, once): a quest makes the stalker nearest the guest hostile to "the actor"
+-- (the host's player); the party shares relations, so it must count the guest as an enemy too. Put back after.
+function test_relations()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	local best, best_d
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() then
+			local d = o:position():distance_to(g:position())
+			if not best_d or d < best_d then best, best_d = o, d end
+		end
+	end
+	if not best then return false end
+	local names = { [game_object.friend] = "friend", [game_object.neutral] = "neutral", [game_object.enemy] = "enemy" }
+	local before = best:relation(g)
+	best:set_relation(game_object.enemy, db.actor)
+	local host_now, guest_now = best:relation(db.actor), best:relation(g)
+	best:set_relation(game_object.neutral, db.actor)
+	log1(string.format("* COOP: test relations: [%s] made enemy of the host: host %s, guest %s (guest before %s, after reset %s)",
+		best:name(), tostring(names[host_now]), tostring(names[guest_now]), tostring(names[before]), tostring(names[best:relation(g)])))
+	return true
+end
+
+-- test hook (-coop_test_lamps, host, each second): a script switches a lamp and an anomaly off, then back on (the
+-- guest follows both)
+local lamp_step, lamp_id, zone_id = 0, nil, nil
+function test_lamps()
+	if coop.guest_count() < 1 then return false end
+	if not lamp_id then
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o then
+				if not lamp_id and o:get_hanging_lamp() then lamp_id = id end
+				if not zone_id and IsAnomaly(o) then zone_id = id end
+			end
+		end
+		if not lamp_id or not zone_id then log1("* COOP: test lamps: no lamp or no anomaly on this level") return true end
+	end
+	local o, z = level.object_by_id(lamp_id), level.object_by_id(zone_id)
+	if not o or not z then return true end
+	lamp_step = lamp_step + 1
+	if lamp_step == 1 then
+		-- on first: a lamp that is off already (a morning save) did not change on "off", and nothing was sent
+		o:get_hanging_lamp():turn_on()
+		z:enable_anomaly()
+	elseif lamp_step == 3 then
+		o:get_hanging_lamp():turn_off()
+		z:disable_anomaly()
+		log1(string.format("* COOP: test lamps: [%s] and [%s] off", o:name(), z:name()))
+	elseif lamp_step == 6 then
+		o:get_hanging_lamp():turn_on()
+		z:enable_anomaly()
+		log1(string.format("* COOP: test lamps: [%s] and [%s] on", o:name(), z:name()))
+		return true
+	end
+	return false
+end
+
+
+-- ---- a guest's player scripts ask the host (coop.guest_ask -> here; a fixed list of ops) -------------------------
+-- Backpacks (dsh_rukzak): what is inside lives in the host's save, so a guest's backpack window asks here to open,
+-- take and put; the backpack's own functions do the work, with the guest's player as the one who carries the items.
+local function guest_obj(guest_id)
+	local g = level.object_by_id(guest_id)
+	if g and g:alive() then return g end
+end
+
+local function stash_send(guest_id, id)
+	local data = dsh_rukzak.load_rukzak(id)
+	coop.answer_guest(guest_id, "stash_begin", tostring(id))
+	for _, it in ipairs(data) do
+		coop.answer_guest(guest_id, "stash_item", table.concat({ it.section, tostring(it.condition), it.game_type or "",
+			tostring(it.count), it.info or "", it.key }, "\t"))
+	end
+	coop.answer_guest(guest_id, "stash_end", tostring(id))
+end
+
+local function stash_near(g, id)
+	local s = level.object_by_id(id)
+	return s and s:position():distance_to(g:position()) < 6 and s
+end
+
+local function split(str)
+	local t = {}
+	for v in string.gmatch(str .. "\t", "([^\t]*)\t") do table.insert(t, v) end
+	return t
+end
+
+local function stash_take(guest_id, g, id, key, amount)
+	local data = dsh_rukzak.load_rukzak(id)
+	local item
+	for _, it in ipairs(data) do if it.key == key then item = it end end
+	if not item then return end
+	local stash = level.object_by_id(id)
+	local cond = item.condition / 100
+	for i = 1, amount do
+		if item.count <= 0 then break end
+		if item.game_type == "ammo" then
+			local n = math.min(get_u32(item.section, "box_size"), item.count)
+			coop.spawn_for_guest(guest_id, item.section, 1, n, -1, -1)
+			item.count = item.count - n
+		elseif item.game_type == "weapon" then
+			local t1, n1, t2, n2, scope, gl, sil = dsh_rukzak.parse_weapon_info_str(item.info)
+			local f = ogse_wpn_utils.addons_flags
+			local addons = (scope and f.scope or 0) + (gl and f.gl or 0) + (sil and f.silencer or 0)
+			coop.spawn_for_guest(guest_id, item.section, cond, (n1 and n1 <= 1000) and n1 or 0, addons, (t1 and t1 <= 10) and t1 or 0)
+			item.count = item.count - 1
+		else
+			coop.spawn_for_guest(guest_id, item.section, cond, -1, -1, -1)
+			item.count = item.count - 1
+		end
+	end
+	dsh_rukzak.save_rukzak(id, data)
+	log1(string.format("* COOP: guest [%d] takes [%s] x%d from backpack [%d]", guest_id, item.section, amount, id))
+	local empty = true
+	for _, it in ipairs(data) do if it.count > 0 then empty = false end end
+	if empty and stash and not stash:is_car() then -- an empty backpack goes back into the guest's inventory
+		coop.spawn_for_guest(guest_id, "treasure_item", 1, -1, -1, -1)
+		ogse.remove_item(stash)
+		coop.answer_guest(guest_id, "stash_gone", tostring(id))
+		return
+	end
+	stash_send(guest_id, id)
+end
+
+local function stash_put(guest_id, g, id, ids)
+	local data = dsh_rukzak.load_rukzak(id)
+	local index = {}
+	for _, it in ipairs(data) do index[it.key] = it end
+	for _, s in ipairs(ids) do
+		local obj = level.object_by_id(tonumber(s) or -1)
+		local parent = obj and obj:parent()
+		if parent and parent:id() == guest_id and not get_bool(obj:section(), "quest_item") then
+			local sect = obj:section()
+			local cond = string.format("%.2f", obj:condition() * 100)
+			local info = dsh_rukzak.get_item_info(obj)
+			local key = sect .. ":" .. cond .. ":" .. info
+			local gt = dsh_rukzak.get_game_type(sect)
+			local size = gt == "ammo" and get_ammo_size(obj) or 1
+			local it = index[key]
+			if not it then
+				it = { section = sect, condition = tonumber(cond), game_type = gt, count = 0, info = info, key = key }
+				table.insert(data, it)
+				index[key] = it
+			end
+			it.count = it.count + size
+			ogse.remove_item_from_inventory(obj, g)
+			log1(string.format("* COOP: guest [%d] puts [%s] into backpack [%d]", guest_id, sect, id))
+		end
+	end
+	dsh_rukzak.save_rukzak(id, data)
+	stash_send(guest_id, id)
+end
+
+function guest_ask(guest_id, op, args)
+	local g = guest_obj(guest_id)
+	if not g then return end
+	if op == "stash_open" then
+		local id = tonumber(args)
+		if id and stash_near(g, id) then stash_send(guest_id, id) end
+	elseif op == "stash_take" then
+		local a = split(args)
+		local id = tonumber(a[1])
+		if id and stash_near(g, id) then stash_take(guest_id, g, id, a[2], math.max(1, tonumber(a[3]) or 1)) end
+	elseif op == "stash_put" then
+		local a = split(args)
+		local id = tonumber(table.remove(a, 1))
+		if id and stash_near(g, id) then stash_put(guest_id, g, id, a) end
+	elseif op == "stash_place" then -- the guest used a backpack item: it is set down where the guest stands
+		local real = get_string("treasure_item", "real_item")
+		local new = alife():create(real, g:position(), g:level_vertex_id(), g:game_vertex_id())
+		alife():use_ai_locations(alife():object(new.id), false)
+		log1(string.format("* COOP: guest [%d] sets down a backpack", guest_id))
+	else
+		log1("! COOP: guest [" .. tostring(guest_id) .. "] asked for unknown [" .. tostring(op) .. "]")
+	end
+end
+
+
+-- test hook (-coop_test_car, host, each second): a car appears 8 m in front of the host and is shoved for 4 s; its
+-- position is logged (the guest logs where it sees it)
+local car_step, car_id = 0, nil
+function test_car()
+	if coop.guest_count() < 1 then return false end
+	car_step = car_step + 1
+	if car_step == 1 then
+		local pos = db.actor:position():add(db.actor:direction():mul(8))
+		local s = alife():create("vehicle_niva", pos, db.actor:level_vertex_id(), db.actor:game_vertex_id())
+		car_id = s.id
+		log1("* COOP: test car: spawned [vehicle_niva] id " .. car_id)
+		return false
+	end
+	local car = car_id and level.object_by_id(car_id)
+	if not car then return car_step > 20 end
+	local sh = car:get_physics_shell()
+	if sh and car_step >= 4 and car_step <= 7 then
+		local d = db.actor:direction()
+		sh:apply_force(d.x * car:mass() * 600, 0, d.z * car:mass() * 600)
+	end
+	local p = car:position()
+	log1(string.format("* COOP: test car: host %d %.2f,%.2f,%.2f", car_step, p.x, p.y, p.z))
+	return car_step >= 16
+end
+
+
+-- test car spot: on the AI ground graph between the host and the guest, 4 m from the guest towards the host (a spot
+-- ahead of the host can be off a slope: the car fell ~35 m and the guest found no car)
+local function test_car_spot(g)
+	local v = g:level_vertex_id()
+	if not v or v >= 4294967295 then v = db.actor:level_vertex_id() end
+	local gp = level.vertex_position(v)
+	local d = db.actor:position():sub(gp)
+	d.y = 0
+	if d:magnitude() < 0.1 then d = vector():set(1, 0, 0) end
+	d:normalize()
+	local v2 = level.vertex_in_direction(v, d, 4)
+	return level.vertex_position(v2):add(vector():set(0, 0.6, 0)), v2
+end
+
+-- test hook (-coop_test_ride, host, each second): a car appears 4 m from the guest; the guest gets in as the
+-- passenger, then the car is pushed; where the guest's character is (next to the car's centre = in its seat) is logged
+local ride_step, ride_id = 0, nil
+function test_ride()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	ride_step = ride_step + 1
+	if ride_step == 1 then
+		-- where the car test pushes its car fine: 8 m ahead of the host, pushed the way the host looks
+		local pos, lv = test_car_spot(g)
+		ride_id = alife():create("vehicle_niva", pos, lv, db.actor:game_vertex_id()).id
+		log1(string.format("* COOP: test ride: car for the guest, id %d, %.1f m from the guest", ride_id, g:position():distance_to(pos)))
+		return false
+	end
+	local car = level.object_by_id(ride_id)
+	if not car then return ride_step > 20 end
+	local sh = car:get_physics_shell()
+	if sh and ride_step >= 5 and ride_step <= 8 then
+		local d = db.actor:direction()
+		sh:apply_force(d.x * car:mass() * 600, 0, d.z * car:mass() * 600)
+	end
+	local p = car:position()
+	log1(string.format("* COOP: test ride: host %d guest %.2f m from the car's centre; car at %.2f,%.2f,%.2f shell %s", ride_step, g:position():distance_to(p), p.x, p.y, p.z, tostring(sh ~= nil)))
+	return ride_step >= 16
+end
+
+
+-- COOP story triggers (user, 2026-12-01): combat and NPCs noticing count every player; story zones stay the host's.
+-- party_id: a guest player's id -> the host player's id (so "killed / hit by the actor" checks count guests);
+-- any other id unchanged. Outside co-op it changes nothing.
+function party_id(id)
+	if db.actor and coop and coop.guest_count then
+		for i = 1, coop.guest_count() do
+			if coop.guest_id(i) == id then return db.actor:id() end
+		end
+	end
+	return id
+end
+
+-- distance from obj to the nearest living player (actor = the host's player)
+function nearest_player_dist(obj, actor)
+	local p = obj:position()
+	local best = actor and actor:position():distance_to(p) or 100000
+	for_each_guest(function(g)
+		local d = g:position():distance_to(p)
+		if d < best then best = d end
+	end)
+	return best
+end
+
+-- whether a player has a weapon out and points it at npc (as xr_meet's actor_targets_npc: within 1/distance radians
+-- sideways; the host's player by its camera, a guest's by where its character faces)
+function player_aims_at(p, npc)
+	local it = p:active_item()
+	if not (it and it:is_weapon() and not it:is_binoculars()) then return false end
+	local d = npc:position():distance_to(p:position())
+	if d < 0.1 then return true end
+	local ang
+	if p:id() == db.actor:id() then
+		ang = xr_meet.horz_angle(device().cam_dir, npc:position():sub(device().cam_pos))
+	else
+		ang = xr_meet.horz_angle(p:direction(), npc:position():sub(p:position()))
+	end
+	return ang > -1 / d and ang < 1 / d
+end
+
+-- the player a stalker's meet scheme (xr_meet) reacts to: greets, warns about a raised weapon, looks at. The host's
+-- player while the stalker talks (only the host talks to NPCs through it); else of the players it sees the nearest one
+-- pointing a weapon at it, else the nearest one; else the host's
+function meet_player(npc)
+	local a = db.actor
+	if not a or npc:is_talking() then return a end
+	local p = npc:position()
+	local best, bd, aim, ad = nil, nil, nil, nil
+	local function consider(g)
+		if not npc:see(g) then return end
+		local d = g:position():distance_to(p)
+		if not bd or d < bd then best, bd = g, d end
+		if (not ad or d < ad) and player_aims_at(g, npc) then aim, ad = g, d end
+	end
+	consider(a)
+	for_each_guest(consider)
+	return aim or best or a
+end
+
+-- distance to the nearest player the npc sees, or nil when it sees none
+function nearest_seen_player_dist(npc, actor)
+	local p, best = npc:position(), nil
+	if actor and npc:see(actor) then best = actor:position():distance_to(p) end
+	for_each_guest(function(g)
+		if npc:see(g) then
+			local d = g:position():distance_to(p)
+			if not best or d < best then best = d end
+		end
+	end)
+	return best
+end
+
+-- test hook (-coop_test_lua drive, host, each second): a car 8 m ahead of the host for the guest to drive; where the
+-- guest's character is (in the car = its driver seat) and where the car is, every second
+local drive_step, drive_id = 0, nil
+function test_drive()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	drive_step = drive_step + 1
+	if drive_step == 1 then
+		local pos, lv = test_car_spot(g)
+		drive_id = alife():create("vehicle_niva", pos, lv, db.actor:game_vertex_id()).id
+		log1("* COOP: test drive: car for the guest, id " .. drive_id)
+		return false
+	end
+	local car = level.object_by_id(drive_id)
+	if not car then return drive_step > 20 end
+	local p = car:position()
+	log1(string.format("* COOP: test drive: host %d guest %.2f m from the car's centre; car at %.2f,%.2f,%.2f", drive_step,
+		g:position():distance_to(p), p.x, p.y, p.z))
+	return drive_step >= 22
+end
+
+-- test hook (-coop_test_lua hostjump, host, once): the host's player jumps ~250 m over open ground (the farthest of
+-- 8 directions on the AI graph), so the NPCs there come online on both games (the guest's "slow spawn here" lines)
+local hostjump_wait, hostjump_home, hostjump_far, hostjump_n = 0, nil, nil, 0
+function test_hostjump()
+	if coop.guest_count() < 1 then return false end
+	hostjump_wait = hostjump_wait + 1
+	if hostjump_wait < 20 or hostjump_wait % 12 ~= 8 then return false end -- (a jump every 12 s, the first ~20 s after the guest joins)
+	if not hostjump_far then
+		-- next to an offline stalker 200-400 m away on this level (the world list has the offline ones)
+		local p0 = db.actor:position()
+		local my_lv = game_graph():vertex(db.actor:game_vertex_id()):level_id()
+		for id = 1, 65534 do
+			local se = alife():object(id)
+			if se and not se.online and IsStalker(nil, se:clsid()) and se.m_game_vertex_id and
+				game_graph():vertex(se.m_game_vertex_id):level_id() == my_lv then
+				local d = se.position:distance_to(p0)
+				if d > 200 and d < 400 then
+					hostjump_home, hostjump_far = db.actor:level_vertex_id(), se.m_level_vertex_id
+					break
+				end
+			end
+		end
+		if not hostjump_far then
+			log1("* COOP: test hostjump: FAIL no offline stalker 200-400 m away")
+			return true
+		end
+	end
+	-- there, back, there again: the second arrival shows whether the cost was first-time loading
+	hostjump_n = hostjump_n + 1
+	local to = hostjump_n % 2 == 1 and hostjump_far or hostjump_home
+	db.actor:set_actor_position(level.vertex_position(to))
+	log1(string.format("* COOP: test hostjump: jump %d (%s)", hostjump_n, hostjump_n % 2 == 1 and "there" or "back"))
+	if hostjump_n >= 3 then
+		log1("* COOP: test hostjump: PASS 3 jumps")
+		return true
+	end
+	return false
+end
+
+-- test hook (-coop_test_lua hostaway, host, once): the host's player goes 180-400 m away from the guest (to another
+-- stalker's spot), so the NPCs near the guest are far from the host's camera
+function test_hostaway()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() then
+			local d = o:position():distance_to(g:position())
+			if d > 180 and d < 400 then
+				db.actor:set_actor_position(o:position():add(vector():set(2, 0, 2)))
+				log1(string.format("* COOP: test hostaway: PASS the host went %.0f m from the guest (to [%s])", d, o:name()))
+				return true
+			end
+		end
+	end
+	log1("* COOP: test hostaway: FAIL no spot 180-400 m from the guest")
+	return true
+end
+
+-- test hook (-coop_test_lua story, host, each second): the stalker nearest the guest; quest checks must count the
+-- guest as "the actor": near it (dist_to_actor_le), then killed by it (killed_by_actor, actor_enemy)
+local story_step, story_id, story_note = 0, nil, ""
+function test_story()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	story_step = story_step + 1
+	if story_step == 1 then
+		local best, best_d
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() then
+				local d = o:position():distance_to(g:position())
+				if d < 80 and (not best_d or d < best_d) then best, best_d = o, d end
+			end
+		end
+		if not best then story_step = 0 return false end
+		story_id = best:id()
+		local dh = best:position():distance_to(db.actor:position())
+		local near = math.abs(nearest_player_dist(best, nil) - best_d) < 0.1 -- guests only: must find the guest
+			and xr_conditions.dist_to_actor_le(db.actor, best, { math.min(best_d, dh) + 0.5 })
+		local party = party_id(g:id()) == db.actor:id()
+		story_note = string.format("[%s] guest %.1f m host %.1f m; party id %s; near counts guest %s", best:name(), best_d, dh,
+			tostring(party), tostring(near))
+		if not party or not near then
+			log1("* COOP: test story: FAIL " .. story_note)
+			return true
+		end
+		local h = hit()
+		h.power = 100
+		h.direction = vector():set(0, 0, 1)
+		h.impulse = 0
+		h.draftsman = g
+		h.type = hit.fire_wound
+		best:hit(h)
+		return false
+	end
+	local npc = level.object_by_id(story_id)
+	if not npc then log1("* COOP: test story: FAIL npc gone; " .. story_note) return true end
+	if npc:alive() then return story_step > 6 and (log1("* COOP: test story: FAIL the guest's hit did not kill it; " .. story_note) or true) end
+	local killed = xr_conditions.killed_by_actor(db.actor, npc)
+	local enemy = xr_conditions.actor_enemy(db.actor, npc)
+	log1(string.format("* COOP: test story: %s %s; killed_by_actor %s, actor_enemy %s", (killed and enemy) and "PASS" or "FAIL",
+		story_note, tostring(killed), tostring(enemy)))
+	return true
+end
+
+-- COOP zone sounds (sr_sound): the zone's own logic watches the host's player only. Each guest gets the same
+-- enter rule (first look counts neither way, its own idle time and chance); its copy of the sound is a separate
+-- sound object (3D ones reach guests in earshot through the world sound relay; "play_at_actor" ones go into that
+-- guest's head). The zone's state and signals stay the host's - story logic reads them.
+local zone_snd_id = 0
+local function zone_sound_play(act, g)
+	local st, id = act.st, g:id()
+	act.coop_idle = act.coop_idle or {}
+	if (act.coop_idle[id] or 0) >= game.time() then return end
+	act.coop_idle[id] = game.time() + (st.idle or 0)
+	if math.random(100) > (st.rnd or 100) then return end
+	local names = st.sound_names
+	if not names or #names == 0 then return end
+	local snd_name = names[math.random(1, #names)]
+	if st.play_at_actor then
+		zone_snd_id = zone_snd_id + 1
+		coop.guest_sound(id, 0, 0x200000 + zone_snd_id % 0x10000, snd_name, vector():set(0, 0, 0), false, 1)
+		log1(string.format("* COOP: zone sound [%s] for guest [%d] (in its head)", snd_name, id))
+		return
+	end
+	local pos = g:position()
+	if st.pos_type == 1 then -- random around the guest
+		local ang = math.random() * 2 * math.pi
+		pos = vector():set(pos):add(vector():set(math.cos(ang), 0, math.sin(ang)):mul(math.random(15, 50)))
+	elseif st.pos_type == 0 and st.path then -- a point of the zone's path
+		pos = st.path:point(math.random(0, st.path:count() - 1))
+	end
+	local s = sound_object(snd_name)
+	s:play_at_pos(g, pos, st.delay or 0)
+	act.coop_snd = act.coop_snd or {}
+	act.coop_snd[id] = s -- kept alive while it plays
+	log1(string.format("* COOP: zone sound [%s] for guest [%d] at %.0f %.0f %.0f", snd_name, id, pos.x, pos.y, pos.z))
+end
+
+function zone_sound_guests(act)
+	if not coop or not coop.guest_count or coop.guest_count() < 1 then return end
+	act.coop_in = act.coop_in or {}
+	local seen = {}
+	for_each_guest(function(g)
+		local id = g:id()
+		seen[id] = true
+		local inside = act.object:inside(g:position())
+		if act.coop_in[id] == nil then act.coop_in[id] = inside return end
+		if inside and not act.coop_in[id] then zone_sound_play(act, g) end
+		act.coop_in[id] = inside
+	end)
+	for id in pairs(act.coop_in) do if not seen[id] then act.coop_in[id] = nil end end
+end
+
+-- test hook (-coop_test_lua ambient, host, each second): a zone sound's enter rule for a guest - a stand-in zone
+-- (inside = while the test says so) with a 3D sound at the guest: the guest must hear it (its log: world sound)
+local amb_step, amb_act = 0, nil
+function test_ambient()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	amb_step = amb_step + 1
+	if amb_step == 1 then
+		local flag = { inside = false }
+		amb_act = { object = { inside = function(self, p) return flag.inside end }, flag = flag,
+			st = { idle = 0, rnd = 100, pos_type = 2, delay = 0, play_at_actor = false,
+				sound_names = { [[ambient\fire2]] } } }
+	end
+	amb_act.flag.inside = amb_step >= 3
+	zone_sound_guests(amb_act)
+	if amb_step == 3 then
+		log1("* COOP: test ambient: the guest walked into the zone")
+	end
+	return amb_step >= 3
+end
+
+-- test hook (-coop_test_lua loopfx, host, each second): a script starts a looped effect next to the guest, moves it,
+-- then stops it - the guest must play, follow and stop it (its log: looped particle ... plays here / stopped here)
+local lfx_step, lfx = 0, nil
+function test_loopfx()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	lfx_step = lfx_step + 1
+	if lfx_step == 1 then
+		for _, name in ipairs({ [[ogsm\ogsm_flies_00]], [[dyn_kfire\dyingfire]], [[static\campfire]] }) do
+			local p = particles_object(name)
+			if p:looped() then lfx = p break end
+		end
+		if not lfx then log1("* COOP: test loopfx: no looped effect found") return true end
+		lfx:play_at_pos(g:position():add(vector():set(2, 0, 0)))
+		log1("* COOP: test loopfx: started")
+	elseif lfx_step == 3 then
+		lfx:move_to(g:position():add(vector():set(0, 0, 2)), vector():set(0, 0, 0))
+	elseif lfx_step == 5 then
+		lfx:stop()
+		log1("* COOP: test loopfx: stopped")
+		return true
+	end
+	return false
+end
+
+-- test hook (-coop_test_lua meetcheck, host, once): the stalkers near the host - their relation to the host's player
+-- and whether their meet scheme (which reacts to being aimed at; never for friends) is on
+function test_meetcheck()
+	local names = { [game_object.friend] = "friend", [game_object.neutral] = "neutral", [game_object.enemy] = "enemy" }
+	local n = 0
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:position():distance_to(db.actor:position()) < 120 then
+			local st = db.storage[o:id()]
+			log1(string.format("* COOP: test meetcheck: [%s] %.0f m, relation %s, meet %s, set %s, precond %s, scheme %s", o:name(), o:position():distance_to(db.actor:position()),
+				tostring(names[o:relation(db.actor)]), tostring(st and st.meet ~= nil and st.meet.meet_manager ~= nil),
+				tostring(st and st.meet and st.meet.meet_set), tostring(st and st.meet and st.meet.precond), tostring(st and st.active_scheme)))
+			n = n + 1
+		end
+	end
+	log1("* COOP: test meetcheck: PASS " .. n .. " stalkers listed")
+	return true
+end
+
+-- test hook (-coop_test_lua aimreact, host, each second): the host's player draws its gun and "aims" at the nearest
+-- neutral stalker (its meet manager is told it is targeted) - its meet logic must switch to the weapon warning
+local ar_step, ar_npc, ar_calls, ar_updates, ar_seen_warning = 0, nil, 0, 0, false
+function test_aimreact()
+	ar_step = ar_step + 1
+	if ar_step == 1 then
+		local best, bd
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:relation(db.actor) == game_object.neutral then
+				local d = o:position():distance_to(db.actor:position())
+				local st = db.storage[o:id()]
+				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and o:name() ~= "sidr_guard33598" and (not bd or d < bd) then best, bd = o, d end
+			end
+		end
+		if not best then log1("* COOP: test aimreact: FAIL no neutral stalker with a meet scheme") return true end
+		ar_npc = best:id()
+		-- stand 6 m in front of it (it reacts only to a player it sees)
+		local p = best:position():add(best:direction():mul(6))
+		db.actor:set_actor_position(p)
+		db.actor:activate_slot(2)
+		local mm = db.storage[ar_npc].meet.meet_manager
+		mm.actor_targets_npc = function() return true end
+		-- count the meet evaluator's calls (all stalkers) and this stalker's meet updates
+		ar_calls, ar_updates = 0, 0
+		local ev = xr_meet.evaluator_contact.evaluate
+		xr_meet.evaluator_contact.evaluate = function(self, ...) ar_calls = ar_calls + 1 return ev(self, ...) end
+		local up = mm.update
+		mm.update = function(self, ...) ar_updates = ar_updates + 1 return up(self, ...) end
+		log1(string.format("* COOP: test aimreact: [%s] %.0f m", best:name(), bd))
+		return false
+	end
+	local npc = level.object_by_id(ar_npc)
+	if not npc then log1("* COOP: test aimreact: FAIL npc gone") return true end
+	local mm = db.storage[ar_npc].meet.meet_manager
+	-- it walks on: stay 6 m in front of it (the test failed when it walked off and never saw the player again)
+	if npc:position():distance_to(db.actor:position()) > 8 or not npc:see(db.actor) then
+		db.actor:set_actor_position(npc:position():add(npc:direction():mul(6)))
+	end
+	-- the guest out of the way (a stalker meets the nearest player it sees: the accepted limitation)
+	if coop.guest_count() > 0 then
+		local g = level.object_by_id(coop.guest_id(1))
+		if g and g:position():distance_to(npc:position()) < 50 then
+			coop.teleport_guest(g:id(), npc:position():add(npc:direction():mul(-60)), 0)
+		end
+	end
+	ar_seen_warning = ar_seen_warning or mm.wpn_meet == true
+	local it = db.actor:active_item()
+	log1(string.format("* COOP: test aimreact: meet evaluator calls %d, this stalker's meet updates %d, its scheme [%s]", ar_calls or -1, ar_updates or -1, tostring(db.storage[ar_npc].active_scheme)))
+	log1(string.format("* COOP: test aimreact: step %d holds [%s] sees %s wpn_meet %s state %s sound %s dist %.0f", ar_step,
+		it and it:section() or "-", tostring(npc:see(db.actor)), tostring(mm.wpn_meet), tostring(mm.state), tostring(mm.sound), mm.dist or -1))
+	log1(string.format("* COOP: test aimreact: meets [%s] relation %s weapon %s precond %s talking %s",
+		mm.subj and mm.subj:name() or "-", tostring(npc:relation(db.actor)), tostring(it and it:is_weapon()), tostring(db.storage[ar_npc].meet.precond), tostring(npc:is_talking())))
+	if ar_step >= 12 or ar_seen_warning then
+		log1("* COOP: test aimreact: " .. (ar_seen_warning and "PASS" or "FAIL") .. " weapon warning " .. tostring(ar_seen_warning) .. " (step " .. ar_step .. ")")
+		return true
+	end
+	return false
+end
+
+-- test hook (-coop_test_lua aimguest, host, each second): the GUEST stands 6 m in front of a neutral stalker with a
+-- weapon out, the host far behind it - its meet scheme must pick the guest and give the weapon warning
+local ag_step, ag_npc, ag_ok = 0, nil, false
+function test_aimguest()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	ag_step = ag_step + 1
+	-- first a weapon in the guest's hands (its harness side runs -coop_test_draw): a pistol if it has none
+	if not ag_npc then
+		local it = g:active_item()
+		if not (it and it:is_weapon()) then
+			if ag_step == 1 and not g:item_in_slot(1) and not g:item_in_slot(2) then
+				coop.spawn_for_guest(g:id(), "wpn_pm", 1, 8, -1, 0)
+				log1("* COOP: test aimguest: gave the guest a pistol")
+			end
+			if ag_step >= 20 then log1("* COOP: test aimguest: FAIL the guest never took a weapon out") return true end
+			return false
+		end
+		ag_step = 1
+	end
+	if ag_step == 1 then
+		local best, bd
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() and o:relation(db.actor) == game_object.neutral then
+				local d = o:position():distance_to(db.actor:position())
+				local st = db.storage[o:id()]
+				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and o:name() ~= "sidr_guard33598" and (not bd or d < bd) then best, bd = o, d end
+			end
+		end
+		if not best then log1("* COOP: test aimguest: FAIL no neutral stalker with a meet scheme") return true end
+		ag_npc = best:id()
+		local p = best:position():add(best:direction():mul(6))
+		coop.teleport_guest(g:id(), p, -best:direction():getH())
+		-- the host: 60 m behind the stalker (out of its sight and meet range)
+		db.actor:set_actor_position(best:position():add(best:direction():mul(-60)))
+		db.storage[ag_npc].meet.meet_manager.actor_targets_npc = function() return true end
+		log1(string.format("* COOP: test aimguest: [%s], guest sent 6 m in front of it", best:name()))
+		return false
+	end
+	local npc = level.object_by_id(ag_npc)
+	if not npc then log1("* COOP: test aimguest: FAIL npc gone") return true end
+	local mm = db.storage[ag_npc].meet.meet_manager
+	-- it walks on: keep the guest 6 m in front of it and the host 60 m behind it
+	if npc:position():distance_to(g:position()) > 8 or not npc:see(g) then
+		coop.teleport_guest(g:id(), npc:position():add(npc:direction():mul(6)), -npc:direction():getH())
+		db.actor:set_actor_position(npc:position():add(npc:direction():mul(-60)))
+	end
+	local it = g:active_item()
+	local subj = mm.subj and (mm.subj:id() == g:id() and "guest" or (mm.subj:id() == db.actor:id() and "host" or "?")) or "-"
+	log1(string.format("* COOP: test aimguest: step %d guest holds [%s] npc sees guest %s, meets [%s] wpn_meet %s state %s dist %.0f",
+		ag_step, it and it:section() or "-", tostring(npc:see(g)), subj, tostring(mm.wpn_meet), tostring(mm.state), mm.dist or -1))
+	ag_ok = ag_ok or (subj == "guest" and mm.wpn_meet == true)
+	if ag_step >= 14 or ag_ok then
+		local ok = ag_ok
+		log1("* COOP: test aimguest: " .. (ok and "PASS" or "FAIL") .. " meets " .. subj .. ", weapon warning " .. tostring(mm.wpn_meet))
+		return true
+	end
+	return false
+end
+
+-- test part grenade (host, each second): both players get a hand grenade, an AK-74 with a grenade launcher and VOGs;
+-- both sides run -coop_test_throw (throw, then launcher) and -coop_trace logs every explosion
+local gren_given, gren_moved = false, false
+function test_grenade()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	if not gren_moved then
+		-- out in the open first (the test save starts in a bunker): a spot 45-120 m away, 40+ m from every stalker,
+		-- both players 6 m apart, facing open ground
+		gren_moved = true
+		local npcs = {}
+		for id = 1, 65534 do
+			local o = level.object_by_id(id)
+			if o and IsStalker(o) and o:alive() and id ~= db.actor:id() and id ~= g:id() then table.insert(npcs, o:position()) end
+		end
+		-- a spot (and the guest's, 6 m to the side) with open ground for 30 m ahead: every 2 m a level vertex at about
+		-- the same height (a fence or wall leaves no vertices, or a jump in height)
+		local function lane_ok(from, dir)
+			for d = 2, 30, 2 do
+				local q = vector():set(from.x + dir.x * d, from.y, from.z + dir.z * d)
+				local v = level.vertex_id(q)
+				if not v or v >= 4294967295 then return false end
+				local vp = level.vertex_position(v)
+				if math.abs(vp.y - from.y) > 2.5 or vp:distance_to(q) > 3 then return false end
+			end
+			return true
+		end
+		local base, best, bdir, bd = db.actor:position(), nil, nil, -1
+		for r = 45, 120, 15 do
+			for a = 0, 345, 15 do
+				local p = vector():set(base.x + r * math.cos(math.rad(a)), base.y, base.z + r * math.sin(math.rad(a)))
+				local v = level.vertex_id(p)
+				if v and v < 4294967295 then
+					local vp = level.vertex_position(v)
+					local near = 1e9
+					for _, n in ipairs(npcs) do near = math.min(near, n:distance_to(vp)) end
+					if near > bd and near > 40 then
+						for h = 0, 330, 30 do
+							local dir = vector():set(math.cos(math.rad(h)), 0, math.sin(math.rad(h)))
+							local side = vector():set(dir.z, 0, -dir.x)
+							local gp = vector():set(vp.x + side.x * 6, vp.y, vp.z + side.z * 6)
+							local gv = level.vertex_id(gp)
+							if gv and gv < 4294967295 and lane_ok(vp, dir) and lane_ok(level.vertex_position(gv), dir) then
+								best, bdir, bd = vp, dir, near
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+		if not best then log1("* COOP: test grenade: FAIL no open spot") return true end
+		local side = vector():set(bdir.z, 0, -bdir.x)
+		local gpos = level.vertex_position(level.vertex_id(vector():set(best.x + side.x * 6, best.y, best.z + side.z * 6)))
+		db.actor:set_actor_position(best)
+		db.actor:set_actor_direction(-bdir:getH())
+		coop.teleport_guest(g:id(), gpos, -bdir:getH())
+		log1(string.format("* COOP: test grenade: both players moved to %.1f,%.1f,%.1f (nearest stalker %.0f m), 30 m open ahead", best.x, best.y, best.z, bd))
+		return false
+	end
+	if not gren_given then
+		gren_given = true
+		for _, id in ipairs({g:id(), db.actor:id()}) do
+			coop.spawn_for_guest(id, "grenade_rgd5", 1, -1, -1, -1)
+			coop.spawn_for_guest(id, "wpn_ak74", 1, 0, 2, 0)
+			coop.spawn_for_guest(id, "ammo_vog-25", 1, -1, -1, -1)
+		end
+		log1("* COOP: test grenade: gave both players a grenade, an AK-74 with a launcher and VOGs")
+		db.actor:give_game_news("Co-op test: a PDA message from the host", "ui\\ui_iconsTotal", Frect():set(0,0,83,47), 0, 5000)
+	end
+	return true
+end
