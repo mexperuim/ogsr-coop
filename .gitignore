@@ -31,3 +31,6 @@ engine/_TEMP/
 *.lastbuildstate
 _build_log.txt
 release/
+
+# the team's personal-use mods (third-party, not ours to publish) - never committed, never shipped
+private_mods/
