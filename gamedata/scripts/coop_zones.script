@@ -1473,6 +1473,17 @@ function test_aimguest()
 	return false
 end
 
+-- test part exofit (-coop_test_lua exofit, host, once; the guest runs -coop_test_exofit): the guest gets a rookie
+-- outfit and an exoskeleton (exo1); the guest's own player scripts fit it (ui_ogse_exo_control): the guest logs the result
+function test_exofit()
+	if coop.guest_count() < 1 then return false end
+	local gid = coop.guest_id(1)
+	coop.spawn_for_guest(gid, "novice_outfit", 1, -1, 0, 0)
+	coop.spawn_for_guest(gid, "exo1", 1, -1, 0, 0)
+	log1("* COOP: test exofit: the guest gets a rookie outfit and an exoskeleton")
+	return true
+end
+
 -- test part knifeslot (-coop_test_lua knifeslot, host, once): a pistol may sit in the knife slot (slot = 0, 1 in the
 -- pistol configs): the host gets a PM and it is moved into slot 0
 local ks_step, ks_id = 0, nil

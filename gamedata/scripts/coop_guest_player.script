@@ -307,6 +307,7 @@ function guest_actor_binder:update(delta)
 	flush_pending()
 	stash_test_update()
 	car_test_update()
+	exofit_test_update()
 	self:test_update()
 	store_save()
 end
@@ -506,6 +507,42 @@ end
 local function st_inside(sect)
 	for _, it in ipairs(stash_list or {}) do if it.section == sect and it.count > 0 then return it end end
 end
+-- test hook (-coop_test_exofit, guest): the host gave us a rookie outfit and an exoskeleton (exo1): wear the outfit, use
+-- the exoskeleton (the game's ui_ogse_exo_control turns the outfit into novice_outfit_exo1); PASS when we wear that
+local exo_on = string.find(command_line(), "-coop_test_exofit", 1, true) ~= nil
+local exo_step, exo_at = 0, nil
+function exofit_test_update()
+	if not exo_on or exo_step >= 9 or not db.actor then return end
+	local function find(sect)
+		local r
+		db.actor:iterate_inventory(function(_, it) if not r and it:section() == sect then r = it end end, nil)
+		return r
+	end
+	local worn = db.actor:item_in_slot(6)
+	if exo_step == 0 then
+		local o, e = find("novice_outfit"), find("exo1")
+		if o and e then
+			db.actor:move_to_slot(o, true)
+			exo_step = 1
+			log1("* COOP: test exofit: got both - wearing the outfit")
+		end
+	elseif exo_step == 1 and worn and worn:section() == "novice_outfit" then
+		local e = find("exo1")
+		if e then
+			log1("* COOP: test exofit: using the exoskeleton")
+			db.actor:eat(e)
+			exo_step, exo_at = 2, time_global()
+		end
+	elseif exo_step == 2 then
+		local done = (worn and worn:section() == "novice_outfit_exo1") or find("novice_outfit_exo1")
+		if done or time_global() > exo_at + 20000 then
+			log1(string.format("* COOP: test exofit: %s (wearing [%s]; exo outfit in the bag %s; exoskeleton left %s)",
+				done and "PASS" or "FAIL", worn and worn:section() or "-", tostring(find("novice_outfit_exo1") ~= nil), tostring(find("exo1") ~= nil)))
+			exo_step = 9
+		end
+	end
+end
+
 function stash_test_update()
 	if not st_on or not db.actor or time_global() < st_next then return end
 	st_next = time_global() + 3000

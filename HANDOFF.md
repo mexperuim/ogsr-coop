@@ -53,6 +53,8 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
   turn-ins), then the host's, then any player's. Test `medkit` PASS (guest 1 -> 0, host unchanged); user also gave a
   medkit by hand. Dialog item rewards ("in") are copied to every player (not quest items), e.g. Petruha's bandit
   jacket (Wolf's rescue quest, negotiation) -> both get one.
+- Exoskeleton onto armor on the guest: test `exofit` PASS (rookie outfit + exo1 -> novice_outfit_exo1, worn, host
+  shows the exo model). Taking the exo off (inventory button) not tested.
 - QUEST_AUDIT.md (static read): high-risk quests are deferred by the user - they need custom patches. Note: the
   "wear the bandit jacket" step (xr_conditions.actor_wears_bandit_outfit) checks the host's outfit only.
 - README.md for GitHub; showcase/ (weapons sheet + one picture per weapon via tools/make_weapon_showcase.py; weapons
