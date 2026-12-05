@@ -52,6 +52,11 @@ Download the zip from **[Releases](../../releases/latest)** and follow `README-C
 3. Both players run `Play Co-op.bat` and click **Co-op** in the main menu. One hosts, the other joins with the host's
    address.
 
+## Community
+
+OGSR Gunslinger Addon itself (downloads, updates, support) lives on the official **[OGSR Discord](https://discord.com/servers/ogsr-508530704674455562)**.
+Questions about the addon go to its English OGSR-GA discussion channel there.
+
 ## Repository
 
 | Path | What |
