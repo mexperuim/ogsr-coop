@@ -319,7 +319,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
     static const K kinds[] = {{"vodka", 4}, {"energy", 4}, {"drink", 4}, {"water", 4}, {"beer", 4}, {"juice", 4}, {"sok", 4}, {"kvas", 4},
                               {"moloko", 4}, {"milk", 4}, {"tea", 4}, {"chai", 4}, {"flask", 4}, {"bottle", 4}, {"bread", 2}, {"hleb", 2},
                               {"sigar", 3}, {"cigar", 3}, {"papiros", 3}, {"tabak", 3}, {"smoke", 3}, {"kolbasa", 1}, {"sausage", 1},
-                              {"conserv", 1}, {"tushenka", 1}, {"meat", 1}, {"food", 1}};
+                              {"conserv", 1}, {"tushenka", 1}, {"meat", 1}, {"food", 1}, {"bandage", 6}, {"bint", 6}};
     u8 kind = 5;
     for (const K& k : kinds)
         if (strstr(section, k.part))
@@ -338,16 +338,21 @@ void CActor::coop_use_anim_start(LPCSTR section)
             prop = c;
             break;
         }
-    if (!prop || m_coop_use_vis_sect != prop)
+    // medicine with no NPC prop (medkits, pills...): the item's own model, held like the bottle
+    LPCSTR own_visual = nullptr;
+    if (!prop && kind == 5 && pSettings->line_exist(section, "visual"))
+        prop = "vodka_a", own_visual = pSettings->r_string(section, "visual");
+    const shared_str vis_key = own_visual ? shared_str(own_visual) : shared_str(prop);
+    if (!prop || m_coop_use_vis_sect != vis_key)
     {
         if (m_coop_use_vis)
             ::Render->model_Delete(m_coop_use_vis);
         m_coop_use_vis = nullptr;
-        m_coop_use_vis_sect = prop;
+        m_coop_use_vis_sect = vis_key;
         m_coop_use_bone = u16(-1);
         if (prop)
         {
-            m_coop_use_vis = ::Render->model_Create(pSettings->r_string(prop, "visual"));
+            m_coop_use_vis = ::Render->model_Create(own_visual ? own_visual : pSettings->r_string(prop, "visual"));
             Fvector ang = pSettings->r_fvector3(prop, "attach_angle_offset");
             m_coop_use_ofs.setHPB(ang.x, ang.y, ang.z);
             m_coop_use_ofs.c = pSettings->r_fvector3(prop, "attach_position_offset");
@@ -355,7 +360,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
                 m_coop_use_bone = K->LL_BoneID(pSettings->r_string(prop, "attach_bone_name"));
         }
     }
-    Msg("* COOP: player [%u] holds prop [%s] (bone %u)", ID(), prop ? prop : "none", u32(m_coop_use_bone));
+    Msg("* COOP: player [%u] holds prop [%s] (bone %u)", ID(), own_visual ? own_visual : prop ? prop : "none", u32(m_coop_use_bone));
     const u32 len = kind == 3 ? 7000 : 3600;
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;
@@ -370,12 +375,21 @@ void CActor::coop_use_anim_start(LPCSTR section)
             {
                 shared_motions& sm = const_cast<shared_motions&>(KA->LL_MotionsSlot(sl));
                 xr_string line;
+                u32 n = 0;
                 for (const auto& it : *sm.cycle())
+                {
                     line += xr_string(it.first.c_str()) + " ";
-                Msg("* COOP motions slot %u (%u): %s", sl, u32(sm.cycle()->size()), line.c_str());
+                    if (++n % 25 == 0)
+                    {
+                        Msg("* COOP motions slot %u: %s", sl, line.c_str());
+                        line.clear();
+                    }
+                }
+                if (!line.empty())
+                    Msg("* COOP motions slot %u: %s", sl, line.c_str());
             }
         }
-    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 3 ? "item_3_attack_0" : "item_4_attack_0").valid();
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 6 ? "sci_wash_hands_0" : kind == 3 ? "item_3_attack_0" : "item_4_attack_0").valid();
     Msg("* COOP: player model torso part %u", u32(smart_cast<IKinematicsAnimated*>(Visual()) ? smart_cast<IKinematicsAnimated*>(Visual())->LL_PartID("torso") : BI_NONE));
     Msg("* COOP: player [%u] uses [%s]: item_%u on the upper body (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
 }
@@ -658,7 +672,10 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
         LPCSTR stage = t < 700 ? "draw_0" : (t + 700 < total ? "attack_0" : (m_coop_use_kind == 3 ? "drop_0" : "holster_0"));
         string64 nm;
-        xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
+        if (m_coop_use_kind == 6) // a bandage: both hands wrap it (the scientists' hand wash)
+            xr_strcpy(nm, "sci_wash_hands_0");
+        else
+            xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
         const MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
         if (mid.valid())
             M_torso = mid, coop_use_torso_part = true;

@@ -101,6 +101,8 @@ $AllParts = [ordered]@{
     martyr = @{ Host = @("-coop_test_lua", "martyr"); Guest = @() } # a wounded Monolith soldier cries "Monolith!" and blows his grenade when the guest walks up
     invuse = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_invuse") }
     invbread = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bread"); Guest = @("-coop_test_invuse") } # same, eating bread
+    invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
+    invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
     exofit = @{ Host = @("-coop_test_lua", "exofit"); Guest = @("-coop_test_exofit") } # the guest fits an exoskeleton onto its outfit (its own player scripts)
     medkit = @{ Host = @("-coop_test_lua", "medkit"); Guest = @("-coop_test_talk", "-coop_test_talk_medkit") } # the guest gives a wounded loner a medkit from its own bag
