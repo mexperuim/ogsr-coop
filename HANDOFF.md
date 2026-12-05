@@ -29,6 +29,9 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
 - Regular build menu: the Co-op button caption is its own English text ("Co-op", a string id only the co-op build
   translates), so the regular game shows "Co-op", not an id. Checked on screen: regular "Co-op", co-op rus "Кооператив".
 
+- The "test on an unmodded GA install" item is done: the game was reinstalled fresh after the wipe and all of the
+  above ran on it.
+
 ## Known, not fixed
 - The fire bot shoots the nearest NPC: on the Cordon save Sidorovich's guards fight back and can kill both players
   (then a combined run's kit check sees the dropped gun). Run `fire` alone there.

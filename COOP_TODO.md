@@ -16,7 +16,8 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       see them at the same spot. Test part `grenade`. Not yet seen in real play.
 
 ## Bugs
-- [ ] (OPEN, user 2026-11-30) **Test on an unmodded OGSR Gunslinger Addon.** The dev install is modded (weapon packs AA12 /
+- [x] (DONE 2026-12-05: the game was reinstalled fresh after the 2026-12-04 wipe; every restore test ran on that clean
+      install) (user 2026-11-30) **Test on an unmodded OGSR Gunslinger Addon.** The dev install is modded (weapon packs AA12 /
       Gauss / MP40 / TT33 in loose gamedata, S.G.C. texture archives, mods\ folder, OptiScaler in bin_x64). Every test
       so far ran on it. Needs a clean GA install (no clean installer or backup on this PC as of 2026-11-30 - only
       OGSR Pre-GA 1.0.11 and OGSR Rearmed, which are other builds): install GA fresh, extract the release zip, run the
