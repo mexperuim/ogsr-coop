@@ -1085,6 +1085,24 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
             C->coop_remote_key(cmd, !!pressed);
     }
     break;
+    case ctUseAnim: {
+        shared_str sect;
+        P.r_stringZ(sect);
+        if (!sect.size())
+            break;
+        if (CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(from_actor)))
+            A->coop_use_anim_start(sect.c_str());
+        NET_Packet F;
+        F.w_begin(M_COOP_TRADE);
+        F.w_u8(ctUseAnimFwd);
+        F.w_u16(from_actor);
+        F.w_stringZ(sect);
+        Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR) {
+            if (E->ID != from_actor)
+                Level().Server->coop_send_to_actor(E->ID, F);
+        });
+    }
+    break;
     case ctLuaAsk: {
         shared_str op, args;
         P.r_stringZ(op);
@@ -3854,6 +3872,28 @@ void coop_gear_update()
         Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR) { Level().Server->coop_send_to_actor(E->ID, P); });
 }
 
+// our player used an item (CInventory::Eat): the other players see its body animation
+void coop_use_anim_send(LPCSTR section)
+{
+    if (!g_pGameLevel || !Actor() || !section || !*section)
+        return;
+    NET_Packet P;
+    P.w_begin(M_COOP_TRADE);
+    if (Level().CoopRemote())
+    {
+        P.w_u8(ctUseAnim);
+        P.w_stringZ(section);
+        Level().Send(P, net_flags(TRUE, TRUE));
+    }
+    else if (Level().Server)
+    {
+        P.w_u8(ctUseAnimFwd);
+        P.w_u16(Actor()->ID());
+        P.w_stringZ(section);
+        Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR) { Level().Server->coop_send_to_actor(E->ID, P); });
+    }
+}
+
 bool coop_guest_addon_request(CInventoryItem* weapon, CInventoryItem* addon, LPCSTR detach_section)
 {
     if (!g_pGameLevel || !Level().CoopRemote() || !weapon)
@@ -4056,6 +4096,14 @@ void coop_trade_client_receive(NET_Packet& P)
     case ctEquip: coop_kit_apply_equip(P); break;
     case ctCondition: coop_kit_apply_condition(P); break;
     case ctGearFwd: coop_gear_read_apply(P, nullptr); break;
+    case ctUseAnimFwd: {
+        const u16 who = P.r_u16();
+        shared_str sect;
+        P.r_stringZ(sect);
+        if (CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(who)); A && A != Actor() && sect.size())
+            A->coop_use_anim_start(sect.c_str());
+    }
+    break;
     case ctTask: coop_tasks_client_receive_task(P); break;
     case ctTaskList: coop_tasks_client_receive_list(P); break;
     case ctTalk: coop_talk_guest_receive(P); break;

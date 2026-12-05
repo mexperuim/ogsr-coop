@@ -311,6 +311,32 @@ constexpr const char* mov_state[] = {
 };
 #endif
 
+// COOP: which NPC item animation an item's use looks like (state_mgr_animation_list: item_1 sausage, item_2 bread,
+// item_3 cigarette, item_4 bottle, item_5 something held in front - the stand-in for medkits, bandages, pills)
+void CActor::coop_use_anim_start(LPCSTR section)
+{
+    struct K { LPCSTR part; u8 kind; };
+    static const K kinds[] = {{"vodka", 4}, {"energy", 4}, {"drink", 4}, {"water", 4}, {"beer", 4}, {"juice", 4}, {"sok", 4}, {"kvas", 4},
+                              {"moloko", 4}, {"milk", 4}, {"tea", 4}, {"chai", 4}, {"flask", 4}, {"bottle", 4}, {"bread", 2}, {"hleb", 2},
+                              {"sigar", 3}, {"cigar", 3}, {"papiros", 3}, {"tabak", 3}, {"smoke", 3}, {"kolbasa", 1}, {"sausage", 1},
+                              {"conserv", 1}, {"tushenka", 1}, {"meat", 1}, {"food", 1}};
+    u8 kind = 5;
+    for (const K& k : kinds)
+        if (strstr(section, k.part))
+        {
+            kind = k.kind;
+            break;
+        }
+    const u32 len = kind == 3 ? 6000 : 3800;
+    m_coop_use_kind = kind;
+    m_coop_use_start = Device.dwTimeGlobal;
+    m_coop_use_end = Device.dwTimeGlobal + len;
+    string64 nm;
+    xr_sprintf(nm, "item_%u_attack_0", u32(kind));
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm).valid();
+    Msg("* COOP: player [%u] uses [%s]: body animation item_%u (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
+}
+
 void CActor::g_SetAnimation(u32 mstate_rl)
 {
     if (!g_Alive())
@@ -580,6 +606,20 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         else
             M_torso = ST->m_torso_idle;
     }
+
+    // COOP: another player using an item - its torso plays the NPC item animation (take out, use, put away)
+    if (this != Actor() && m_coop_use_end && Device.dwTimeGlobal < m_coop_use_end)
+    {
+        const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
+        LPCSTR stage = t < 800 ? "draw_0" : (t + 900 < total ? "attack_0" : (m_coop_use_kind == 3 ? "drop_0" : "holster_0"));
+        string64 nm;
+        xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
+        const MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
+        if (mid.valid())
+            M_torso = mid;
+    }
+    else if (m_coop_use_end && Device.dwTimeGlobal >= m_coop_use_end)
+        m_coop_use_end = 0;
 
     // есть анимация для всего - запустим / иначе запустим анимацию по частям
     if (m_current_torso != M_torso)

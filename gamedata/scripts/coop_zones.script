@@ -1473,6 +1473,24 @@ function test_aimguest()
 	return false
 end
 
+-- test part invuse (-coop_test_lua invuse, host; the guest runs -coop_test_invuse): the guest is put 2.5 m in front of
+-- the host's player, facing it, so the host sees the guest use an item from its inventory
+local iv_step = 0
+function test_invuse()
+	if coop.guest_count() < 1 then return false end
+	iv_step = iv_step + 1
+	if iv_step < 2 then return false end
+	local d = db.actor:direction()
+	d.y = 0
+	d:normalize()
+	local hp = db.actor:position()
+	local pos = vector():set(hp.x + d.x * 2.5, hp.y, hp.z + d.z * 2.5)
+	local back = vector():set(-d.x, 0, -d.z)
+	coop.teleport_guest(coop.guest_id(1), pos, -back:getH())
+	log1("* COOP: test invuse: the guest stands 2.5 m in front of the host, facing it")
+	return true
+end
+
 -- test part exofit (-coop_test_lua exofit, host, once; the guest runs -coop_test_exofit): the guest gets a rookie
 -- outfit and an exoskeleton (exo1); the guest's own player scripts fit it (ui_ogse_exo_control): the guest logs the result
 function test_exofit()

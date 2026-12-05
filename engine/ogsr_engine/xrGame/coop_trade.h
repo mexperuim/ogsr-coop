@@ -40,6 +40,7 @@ enum ECoopTradeOp : u8
     ctTraderAsk, // guest: u16 trader - ours has no animation yet: the host answers with ctTraderAnim
     ctDriveKey, // guest: u16 car, u8 key (EGameActions), u8 pressed - the driving guest's keys; the host runs the car
     ctLuaAsk, // guest: stringZ op, stringZ args - its player scripts ask the host's coop_zones.guest_ask (a fixed list of ops)
+    ctUseAnim, // guest: stringZ item section - its player used (ate, drank, smoked, healed with) an item: the others see it
     // host -> player
     ctOpen = 128, // u16 partner (host -> player ops start here: 1..127 are free for player -> host requests)
     ctPartnerOffer, // u32 money, u8 n, u16 ids[n]
@@ -82,6 +83,7 @@ enum ECoopTradeOp : u8
     ctLoopParticle, // u8 sub (0 start: u32 id, stringZ name, vec3 pos/dir/up; 1 move: u32 id, vec3 pos/dir/up; 2 stop: u32 id): looped scripted effects (host)
     ctMissileThrow, // u16 missile, matrix xform, vec3 direction, float force, u16 thrower: a hand grenade/bolt leaves a hand (either way; the host forwards)
     ctLauncherShot, // u16 rocket, matrix xform, vec3 velocity, u16 shooter, stringZ grenade ammo: a player fired an under-barrel grenade (either way; the host forwards)
+    ctUseAnimFwd, // u16 actor, stringZ item section: another player uses an item - play its body animation (host)
 };
 
 enum ECoopGear : u8

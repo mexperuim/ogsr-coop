@@ -909,7 +909,11 @@ bool CInventory::Eat(PIItem pIItem)
             return true;
     }
     if (Actor()->m_inventory == this)
+    {
+        extern void coop_use_anim_send(LPCSTR section);
+        coop_use_anim_send(pIItem->object().cNameSect().c_str()); // COOP: the other players see us use it
         Actor()->callback(GameObject::eOnBeforeUseItem)((smart_cast<CGameObject*>(pIItem))->lua_game_object());
+    }
 
     pItemToEat->UseBy(entity_alive);
 

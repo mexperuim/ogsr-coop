@@ -323,6 +323,12 @@ public:
     MotionID m_current_torso;
     MotionID m_current_head;
 
+    // COOP: another player uses an item (eats, drinks, smokes, heals): its body plays an NPC item animation
+    // (item_N_draw / attack / holster) until m_coop_use_end
+    u32 m_coop_use_start = 0, m_coop_use_end = 0;
+    u8 m_coop_use_kind = 0;
+    void coop_use_anim_start(LPCSTR section);
+
     // callback на анимации модели актера
     void SetCallbacks();
     void ResetCallbacks();
