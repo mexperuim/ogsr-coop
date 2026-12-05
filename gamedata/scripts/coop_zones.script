@@ -1487,7 +1487,10 @@ function test_invuse()
 	local pos = vector():set(hp.x + d.x * 2.5, hp.y, hp.z + d.z * 2.5)
 	local back = vector():set(-d.x, 0, -d.z)
 	coop.teleport_guest(coop.guest_id(1), pos, -back:getH())
-	log1("* COOP: test invuse: the guest stands 2.5 m in front of the host, facing it")
+	-- -coop_test_invuse_give <section>: the item the guest will use (it uses the first it has of its list)
+	local give = string.match(command_line(), "%-coop_test_invuse_give%s+([%w_]+)")
+	if give then coop.spawn_for_guest(coop.guest_id(1), give, 1, -1, 0, 0) end
+	log1("* COOP: test invuse: the guest stands 2.5 m in front of the host, facing it" .. (give and (" - it gets [" .. give .. "]") or ""))
 	return true
 end
 
