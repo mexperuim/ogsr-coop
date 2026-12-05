@@ -1,0 +1,422 @@
+[wpn_tt33]:identity_immunities,base_wpn_zoom
+GroupControlSection			= spawn_group
+$spawn                   	= "weapons\tt33"
+$npc			 			= on
+$prefetch 					= 8
+scheduled            		= off
+cform                    	= skeleton
+class                    	= WP_PM
+description		            = gunsl_wpn_tt33_desc
+
+ef_main_weapon_type			= 0
+ef_weapon_type		        = 5
+
+; wpn_tt33_hud.ogf has Rearmed's own baked-in hand/arm skeleton (confirmed via
+; the model's embedded bone names: r_hand_bi02, r_forearm_bi02, l_hand_bi02,
+; etc. - Rearmed doesn't use GA's separated-hands system, so each weapon model
+; carries its own full hand geometry). GA renders its own hand-rig on top of
+; this, so the baked-in hand/arm must be hidden or it double-renders as a
+; smaller, wrongly-textured ghost hand.
+hidden_bones = r_clavicle_bi02, r_upperarm_bi02, r_forearm_bi02, r_forearm_twist_bi02, r_hand_bi02, r_finger0_bi02, r_finger01_bi02, r_finger02_bi02, l_clavicle_bi02, l_upperarm_bi02, l_forearm_bi02, l_forearm_twist_bi02, l_hand_bi02, l_finger0_bi02, l_finger01_bi02, l_finger02_bi02
+
+; wpn_tt33_hud.ogf has Rearmed's own baked-in hand/arm skeleton (confirmed via
+; the model's embedded bone names: r_hand_bi02, r_forearm_bi02, l_hand_bi02,
+; etc. - Rearmed doesn't use GA's separated-hands system, so each weapon model
+; carries its own full hand geometry). GA renders its own hand-rig on top of
+; this, so the baked-in hand/arm must be hidden or it double-renders as a
+; smaller, wrongly-textured ghost hand.
+hidden_bones = r_clavicle_bi02, r_upperarm_bi02, r_forearm_bi02, r_forearm_twist_bi02, r_hand_bi02, r_finger0_bi02, r_finger01_bi02, r_finger02_bi02, l_clavicle_bi02, l_upperarm_bi02, l_forearm_bi02, l_forearm_twist_bi02, l_hand_bi02, l_finger0_bi02, l_finger01_bi02, l_finger02_bi02
+
+;-----------------------------------------------------------------------------------
+holder_range_modifier	    = 1.0
+holder_fov_modifier	        = 1.0
+;-----------------------------------------------------------------------------------
+
+cost					 = 3000
+inv_weight				= 0.825
+
+;-TTX-----------------------------------------------------------------------------
+hit_power           		= 0.525, 0.525, 0.525, 0.525
+hit_impulse	 		 		= 75
+hit_type 				= fire_wound
+fire_distance       = 500
+bullet_speed		= 450
+rpm                 = 230
+rpm_empty_click 	 	= 120
+
+use_aim_bullet				= true
+time_to_aim					= 1.0
+
+misfire_probability        = 0.005
+misfire_start_condition		= 0.6
+misfire_end_condition		= 0.1
+misfire_start_prob	     	= 0.007
+misfire_end_prob	     	= 0.05
+condition_shot_dec      	= 0.00015
+condition_queue_shot_dec	= 0.00015
+
+use_light_misfire = true
+light_misfire_start_condition = 0.6
+light_misfire_end_condition = 0.1
+light_misfire_start_probability = 0.8
+light_misfire_end_probability = 0.4
+
+fire_dispersion_condition_factor = 4
+
+ammo_limit		 		= 120
+ammo_current		 		= 90
+ammo_elapsed		 		= 8
+ammo_mag_size		 		= 8
+ammo_class				= ammo_9x18_fmj, ammo_9x18_pmm
+fire_modes				= 1
+
+hand_dependence		 		= 1
+single_handed				= 1
+
+;---дисперсия---------------------------------------------------------------------------
+fire_dispersion_base		= 0.5
+control_inertion_factor		= 1.0
+crosshair_inertion		= 3
+
+cam_return				= 0
+cam_relax_speed         	= 7.0
+cam_relax_speed_ai        	= 120.75
+cam_dispersion          	= 1.5
+cam_dispersion_inc		= 0.3
+cam_dispersion_frac		= 0.7
+cam_max_angle			= 12.0
+cam_max_angle_horz		= 8.0
+cam_step_angle_horz		= 1.5
+detector_disp_factor            = 3
+
+PDM_disp_base 		= 1.0
+PDM_disp_vel_factor = 1.1
+PDM_disp_accel_factor 		= 1.1
+PDM_disp_crouch	 		= 0.9
+PDM_disp_crouch_no_acc 	= 0.85
+
+zoom_cam_relax_speed        = 10
+zoom_cam_relax_speed_ai     = 120.75
+zoom_cam_dispersion         = 0.3
+zoom_cam_dispersion_inc     = 0.75
+zoom_cam_dispersion_frac    = 0.7
+zoom_cam_max_angle          = 15.0
+zoom_cam_max_angle_horz     = 10.0
+zoom_cam_step_angle_horz    = 1.5
+;-------------------------------------------------------------------------------
+
+min_radius               	= 0
+max_radius               	= 50
+
+hit_probability_gd_novice	= 0.80
+hit_probability_gd_stalker	= 0.80
+hit_probability_gd_veteran	= 0.80
+hit_probability_gd_master	= 0.80
+
+;-------------------------------------------------------------------------------
+slot 			 			= 1, 2, 4
+animation_slot		 		= 1
+
+inv_name				= gunsl_wpn_tt33
+inv_name_short				= gunsl_wpn_tt33
+
+inv_grid_width     = 2
+inv_grid_height    = 2
+; Icon lives in a new row appended to the bottom of ui_icon_equipment.dds
+; (grew the atlas from 2048px to 2150px tall to add row 41, which was fully
+; free). Original atlas backed up to ui_icon_equipment.dds.bak.
+inv_grid_x         = 0
+inv_grid_y         = 41
+
+kill_msg_x	= 161
+kill_msg_y	= 153
+kill_msg_width	= 37
+kill_msg_height	= 24
+
+;-------------------------------------------------------------------------------
+position                 	= -0.016,-0.171,-0.014
+orientation              	= 0, 0, 0
+
+direction           	    	= 0, 0, 1
+fire_point               		= 0.0, 0.219, 0.193
+
+flame_particles		   	= weapons\generic_weapon03
+smoke_particles		   	= weapons\generic_shoot_00
+
+shell_point		 	= 0.0, 0.241, 0.032
+shell_dir		 		= 0.0, 0.0, 0.4
+
+startup_ammo             	= 90
+visual                   		= weapons\tt33\wpn_tt33.ogf
+
+light_color		 = 0.6,0.5,0.3
+light_range		 = 3.0
+light_var_color		 = 0.05
+light_var_range		 = 0.5
+light_time 		 = 0.2
+
+ph_mass			 = 1
+
+;addons
+scope_status		= 0
+silencer_status		= 0
+grenade_launcher_status	= 0
+
+zoom_enabled		= true
+zoom_rotate_time		= 0.25
+scope_zoom_factor	    	= 1.05
+
+silencer_name  			= wpn_addon_silencer
+silencer_x 			= 74
+silencer_y 			= -16
+
+silencer_smoke_particles 	= weapons\generic_shoot_00
+silencer_light_color	= 0.6,0.5,0.3
+silencer_light_range	= 0.01
+silencer_light_var_color	= 0.05
+silencer_light_var_range	= 0.5
+silencer_light_time 	= 0.2
+
+hud                      	= wpn_tt33_hud
+
+;;;;;;;;;;;;;;;;;;;sounds;;;;;;;;;;;;;;;;;;;;;
+snd_draw				= swmt_sounds\pystols\draw1
+snd_holster				= swmt_sounds\pystols\holster1
+snd_shoot				= swmt_sounds\pystols\tt33\tt33_shoot
+snd_shoot1				= swmt_sounds\pystols\tt33\tt33_shoot
+snd_shoot2				= swmt_sounds\pystols\tt33\tt33_shoot1
+snd_shoot3				= swmt_sounds\pystols\tt33\tt33_shoot2
+snd_shoot4				= swmt_sounds\pystols\tt33\tt33_shoot3
+snd_empty				= swmt_sounds\pystols\tt33\tt33_empty
+snd_reload				= swmt_sounds\pystols\tt33\tt33_reload
+snd_reload_empty        = swmt_sounds\pystols\tt33\tt33_reload
+snd_reload_partly		= swmt_sounds\pystols\tt33\tt33_reload_partial
+snd_close				= swmt_sounds\pystols\holster1
+snd_silncer_shot			= weapons\pb_shoot, 0.4
+snd_bore                = weapons\pm\pm_bore
+snd_jamned              = weapons\glock17\glock17_revival
+snd_jamned_last         = weapons\glock17\glock17_revival_last
+
+
+[wpn_tt33_hud]:hud_base
+zoom_hide_crosshair			= true
+zoom_dof_near = 0.48
+zoom_dof_focus = 0.53
+
+; hands_position restored to PM's value - this appears to be a shared
+; camera-to-hand-rig calibration needed by all weapons on animation_slot=1,
+; not a per-weapon pivot offset (zeroing it pushed the gun low/small/behind
+; the arms). aim_hud_offset_* stays at zero for now to isolate whether that
+; alone was the twisted-pose/stray-arm cause during aim.
+hands_position				= 0.0,-0.13,0.03
+hands_orientation			= 0.0,0.0,0.0
+hands_position_16x9			= 0.0,-0.13,0.03
+hands_orientation_16x9			= 0.0,0.0,0.0
+
+aim_hud_offset_pos = 0.0,0.0,0.0
+aim_hud_offset_rot = 0.0,0.0,0.0
+aim_hud_offset_pos_16x9 = 0.0,0.0,0.0
+aim_hud_offset_rot_16x9 = 0.0,0.0,0.0
+
+; Live-tuned via hud_adjust_mode 3/4 in-game (see console log capture) -
+; exact values, no more guessing.
+item_position			= -0.196656,0.171507,-0.760811
+item_orientation		= 0.0,-0.15,0.0
+
+item_visual             	= weapons\tt33\wpn_tt33_hud.ogf
+attach_place_idx		= 0
+
+shell_point			= 0,0.05,-0.5
+shell_dir		 	= 0.0, 1.0, 0.0
+shell_bone              	= wpn_body
+
+fire_point			= 0.0, 0.017, -0.20000
+fire_bone               	= wpn_body
+
+zoom_offset		= -0.106980,0.040900,0.200000
+zoom_rotate_x		= 0.020180
+zoom_rotate_y		= 0.034420
+zoom_rotate_time		= 0.17
+rotate_time		= 0.17
+
+;=================================================================================
+; Animation map — REWRITTEN after a fatal crash exposed how OGSR's separated-
+; hands system actually works (verified against player_hud.cpp in the OGSR-
+; Engine source): each anm_* value is checked as MOTION_NAME[,MOTION_NAME2].
+; The FIRST name is validated against the SHARED per-animation_slot hand-rig
+; model (dynamics\weapons\wpn_hand\...), NOT the weapon's own .ogf. A second,
+; comma-separated name is optional and is checked against the weapon's own
+; hud .ogf as an overlay. TT-33 shares animation_slot=1 with PM, so it uses
+; the exact same hand rig — every key below reuses PM's proven motion names.
+; Net effect: TT-33 uses PM's hand/arm animation timing (the grip pose is
+; generic), while the TT-33 mesh itself is still what's rendered/held.
+;=================================================================================
+
+;Показ/Draw
+anm_show				= pm_draw
+anm_show_empty				= pm_draw
+anm_show_jammed				= pm_draw
+
+;Скрытие/Holster
+anm_hide				= pm_hide
+anm_hide_empty				= pm_hide
+anm_hide_jammed				= pm_hide
+
+;Бездействие/Idle
+anm_idle					= pm_idle
+anm_idle_empty				= pm_idle
+anm_idle_jammed				= pm_idle
+anm_idle_slow				= pm_idle
+anm_idle_crouch				= pm_idle
+anm_idle_crouch_slow			= pm_idle
+anm_idle_slow_empty			= pm_idle
+anm_idle_crouch_empty			= pm_idle
+anm_idle_crouch_slow_empty		= pm_idle
+anm_idle_slow_jammed			= pm_idle
+anm_idle_crouch_jammed			= pm_idle
+anm_idle_crouch_slow_jammed		= pm_idle
+
+;Прицеливание/Aim idle
+anm_idle_aim_start			= pm_aim_start
+anm_idle_aim_start_empty		= pm_aim_start
+anm_idle_aim_start_jammed		= pm_aim_start
+anm_idle_aim				= pm_aim
+anm_idle_aim_empty			= pm_aim
+anm_idle_aim_jammed			= pm_aim
+anm_idle_aim_end			= pm_aim_end
+anm_idle_aim_end_empty			= pm_aim_end
+anm_idle_aim_end_jammed			= pm_aim_end
+
+;Ходьба/Walking
+anm_idle_moving				= pm_walk
+anm_idle_moving_jammed			= pm_walk
+anm_idle_moving_empty			= pm_walk
+anm_idle_moving_slow			= pm_slow
+anm_idle_moving_slow_jammed		= pm_slow
+anm_idle_moving_slow_empty		= pm_slow
+anm_idle_moving_crouch			= pm_slow_down
+anm_idle_moving_crouch_jammed		= pm_slow_down
+anm_idle_moving_crouch_empty		= pm_slow_down
+anm_idle_moving_crouch_slow		= pm_slow_super
+anm_idle_moving_crouch_slow_jammed	= pm_slow_super
+anm_idle_moving_crouch_slow_empty	= pm_slow_super
+
+;Ходьба в прицеливании, все направления
+anm_idle_aim_moving_forward		= pm_slow_aim
+anm_idle_aim_moving_forward_empty	= pm_slow_aim
+anm_idle_aim_moving_forward_jammed	= pm_slow_aim
+anm_idle_aim_moving_back		= pm_slow_aim_back
+anm_idle_aim_moving_back_empty		= pm_slow_aim_back
+anm_idle_aim_moving_back_jammed	= pm_slow_aim_back
+anm_idle_aim_moving_left		= pm_slow_aim_left
+anm_idle_aim_moving_left_empty		= pm_slow_aim_left
+anm_idle_aim_moving_left_jammed	= pm_slow_aim_left
+anm_idle_aim_moving_right		= pm_slow_aim_right
+anm_idle_aim_moving_right_empty	= pm_slow_aim_right
+anm_idle_aim_moving_right_jammed	= pm_slow_aim_right
+anm_idle_aim_moving_forward_left	= pm_slow_aim_left
+anm_idle_aim_moving_forward_left_empty	= pm_slow_aim_left
+anm_idle_aim_moving_forward_left_jammed = pm_slow_aim_left
+anm_idle_aim_moving_forward_right	= pm_slow_aim_right
+anm_idle_aim_moving_forward_right_empty = pm_slow_aim_right
+anm_idle_aim_moving_forward_right_jammed = pm_slow_aim_right
+anm_idle_aim_moving_back_left		= pm_slow_aim_left
+anm_idle_aim_moving_back_left_empty	= pm_slow_aim_left
+anm_idle_aim_moving_back_left_jammed	= pm_slow_aim_left
+anm_idle_aim_moving_back_right		= pm_slow_aim_right
+anm_idle_aim_moving_back_right_empty	= pm_slow_aim_right
+anm_idle_aim_moving_back_right_jammed	= pm_slow_aim_right
+
+;Бег/Sprint
+lock_time_anm_idle_sprint_start = 0.15
+lock_time_anm_idle_sprint_start_empty = 0.15
+lock_time_anm_idle_sprint_start_jammed = 0.15
+anm_idle_sprint_start			= pm_sprint_start
+anm_idle_sprint_start_empty		= pm_sprint_start
+anm_idle_sprint_start_jammed		= pm_sprint_start
+
+anm_idle_sprint				= pm_sprint
+anm_idle_sprint_empty			= pm_sprint
+anm_idle_sprint_jammed			= pm_sprint
+
+lock_time_anm_idle_sprint_end = 0.4
+lock_time_anm_idle_sprint_end_empty = 0.4
+lock_time_anm_idle_sprint_end_jammed = 0.4
+anm_idle_sprint_end			= pm_sprint_end
+anm_idle_sprint_end_empty		= pm_sprint_end
+anm_idle_sprint_end_jammed		= pm_sprint_end
+
+;Скука/Bore
+anm_bore				= pm_bore
+anm_bore_empty				= pm_bore
+anm_bore_jammed				= pm_bore
+
+;Выстрелы/Shooting
+anm_shoot				= pm_shoot
+anm_shoot_sil				= pm_shoot
+anm_shoot_jammed			= pm_shoot
+anm_shoot_jammed_sil			= pm_shoot
+anm_shoot_last				= pm_shoot_empty
+anm_shoot_last_sil			= pm_shoot_empty
+anm_shoot_aim				= pm_aim_shoot
+anm_shoot_aim_sil			= pm_aim_shoot
+anm_shoot_aim_jammed			= pm_aim_shoot
+anm_shoot_aim_jammed_sil		= pm_aim_shoot
+anm_shoot_aim_last			= pm_aim_shoot_empty
+anm_shoot_aim_last_sil			= pm_aim_shoot_empty
+
+;Осечка/Misfire dry-click
+anm_fakeshoot_empty			= pm_dry_empty
+anm_fakeshoot_aim_empty		= pm_aim_dry
+anm_fakeshoot_jammed			= pm_dry
+anm_fakeshoot_aim_jammed		= pm_aim_dry
+
+;Перезарядка/Reload
+; Reverted the TT-33 overlay attempt - it neither showed a magazine (the
+; model's "reload" motion isn't a magazine-only sub-animation, it's a
+; whole-mesh motion from Rearmed's non-separated-hands system) nor blended
+; cleanly with the hand-rig motion. Back to hand-rig-only for a clean reload;
+; no visible magazine, but no glitch either.
+anm_reload				= pm_reload
+anm_reload_empty			= pm_reload_full
+anm_reload_detector			= pm_reload
+anm_reload_empty_detector		= pm_reload_full
+anm_reload_jammed			= pm_revival
+anm_reload_jammed_last			= pm_revival_last
+anm_reload_ammochange			= pm_reload
+anm_reload_empty_ammochange		= pm_reload_full
+anm_reload_ammochange_detector		= pm_reload
+anm_reload_empty_ammochange_detector	= pm_reload_full
+anm_reload_jammed_detector		= pm_revival
+use_jammed_detector_snd = true
+anm_reload_jammed_last_detector	= pm_revival_last
+use_jammed_last_detector_snd = true
+
+;Налобник/Headlamp toggle
+anm_headlamp_on				= pm_headflash
+lock_time_start_anm_headlamp_on = 0.58
+lock_time_end_anm_headlamp_on = 0.5
+anm_headlamp_on_empty			= pm_headflash
+lock_time_start_anm_headlamp_on_empty = 0.58
+lock_time_end_anm_headlamp_on_empty = 0.5
+anm_headlamp_on_jammed			= pm_headflash
+lock_time_start_anm_headlamp_on_jammed = 0.58
+lock_time_end_anm_headlamp_on_jammed = 0.5
+
+anm_headlamp_off			= pm_headflash
+lock_time_start_anm_headlamp_off = 0.58
+lock_time_end_anm_headlamp_off = 0.5
+anm_headlamp_off_empty			= pm_headflash
+lock_time_start_anm_headlamp_off_empty = 0.58
+lock_time_end_anm_headlamp_off_empty = 0.5
+anm_headlamp_off_jammed			= pm_headflash
+lock_time_start_anm_headlamp_off_jammed = 0.58
+lock_time_end_anm_headlamp_off_jammed = 0.5
+
+;ПНВ/NVG toggle
+anm_nv_on				= pm_nv_on
+anm_nv_on_empty				= pm_nv_on
+anm_nv_on_jammed			= pm_nv_on
+anm_nv_off				= pm_nv_off
+anm_nv_off_empty			= pm_nv_off
+anm_nv_off_jammed			= pm_nv_off

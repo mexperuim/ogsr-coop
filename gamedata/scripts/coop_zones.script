@@ -1109,8 +1109,19 @@ end
 -- test hook (-coop_test_lua aimreact, host, each second): the host's player draws its gun and "aims" at the nearest
 -- neutral stalker (its meet manager is told it is targeted) - its meet logic must switch to the weapon warning
 local ar_step, ar_npc, ar_calls, ar_updates, ar_seen_warning = 0, nil, 0, 0, false
+local ar_gave_gun = false
 function test_aimreact()
 	ar_step = ar_step + 1
+	if ar_step == 1 and not db.actor:item_in_slot(2) then
+		-- (a save where the host carries no rifle: it gets one, then the test starts over)
+		if not ar_gave_gun then
+			ar_gave_gun = true
+			alife():create("wpn_ak74", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+			log1("* COOP: test aimreact: the host has no rifle - it gets a [wpn_ak74]")
+		end
+		ar_step = 0
+		return false
+	end
 	if ar_step == 1 then
 		local best, bd
 		for id = 1, 65534 do
@@ -1118,7 +1129,7 @@ function test_aimreact()
 			if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:relation(db.actor) == game_object.neutral then
 				local d = o:position():distance_to(db.actor:position())
 				local st = db.storage[o:id()]
-				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and o:name() ~= "sidr_guard33598" and (not bd or d < bd) then best, bd = o, d end
+				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and not string.find(o:name(), "^sidr_guard") and (not bd or d < bd) then best, bd = o, d end
 			end
 		end
 		if not best then log1("* COOP: test aimreact: FAIL no neutral stalker with a meet scheme") return true end
@@ -1126,6 +1137,7 @@ function test_aimreact()
 		-- stand 6 m in front of it (it reacts only to a player it sees)
 		local p = best:position():add(best:direction():mul(6))
 		db.actor:set_actor_position(p)
+		db.actor:set_actor_direction(-best:direction():getH())
 		db.actor:activate_slot(2)
 		local mm = db.storage[ar_npc].meet.meet_manager
 		mm.actor_targets_npc = function() return true end
@@ -1142,8 +1154,11 @@ function test_aimreact()
 	if not npc then log1("* COOP: test aimreact: FAIL npc gone") return true end
 	local mm = db.storage[ar_npc].meet.meet_manager
 	-- it walks on: stay 6 m in front of it (the test failed when it walked off and never saw the player again)
-	if npc:position():distance_to(db.actor:position()) > 8 or not npc:see(db.actor) then
+	-- (only when it is far: moving the player every second while it was not seen yet kept it from ever seeing it -
+	-- sight builds up over a second or two of looking)
+	if npc:position():distance_to(db.actor:position()) > 12 then
 		db.actor:set_actor_position(npc:position():add(npc:direction():mul(6)))
+		db.actor:set_actor_direction(-npc:direction():getH())
 	end
 	-- the guest out of the way (a stalker meets the nearest player it sees: the accepted limitation)
 	if coop.guest_count() > 0 then
@@ -1159,7 +1174,7 @@ function test_aimreact()
 		it and it:section() or "-", tostring(npc:see(db.actor)), tostring(mm.wpn_meet), tostring(mm.state), tostring(mm.sound), mm.dist or -1))
 	log1(string.format("* COOP: test aimreact: meets [%s] relation %s weapon %s precond %s talking %s",
 		mm.subj and mm.subj:name() or "-", tostring(npc:relation(db.actor)), tostring(it and it:is_weapon()), tostring(db.storage[ar_npc].meet.precond), tostring(npc:is_talking())))
-	if ar_step >= 12 or ar_seen_warning then
+	if ar_step >= 20 or ar_seen_warning then
 		log1("* COOP: test aimreact: " .. (ar_seen_warning and "PASS" or "FAIL") .. " weapon warning " .. tostring(ar_seen_warning) .. " (step " .. ar_step .. ")")
 		return true
 	end
@@ -1177,7 +1192,7 @@ function test_aimguest()
 	-- first a weapon in the guest's hands (its harness side runs -coop_test_draw): a pistol if it has none
 	if not ag_npc then
 		local it = g:active_item()
-		if not (it and it:is_weapon()) then
+		if not (it and it:is_weapon_magazined()) then -- (a knife doesn't count: stalkers warn about guns)
 			if ag_step == 1 and not g:item_in_slot(1) and not g:item_in_slot(2) then
 				coop.spawn_for_guest(g:id(), "wpn_pm", 1, 8, -1, 0)
 				log1("* COOP: test aimguest: gave the guest a pistol")
@@ -1194,15 +1209,16 @@ function test_aimguest()
 			if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:id() ~= g:id() and o:relation(db.actor) == game_object.neutral then
 				local d = o:position():distance_to(db.actor:position())
 				local st = db.storage[o:id()]
-				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and o:name() ~= "sidr_guard33598" and (not bd or d < bd) then best, bd = o, d end
+				if st and st.meet and st.meet.meet_manager and st.meet.meet_set == true and st.meet.precond == "visibility" and not string.find(o:name(), "^sidr_guard") and (not bd or d < bd) then best, bd = o, d end
 			end
 		end
 		if not best then log1("* COOP: test aimguest: FAIL no neutral stalker with a meet scheme") return true end
 		ag_npc = best:id()
 		local p = best:position():add(best:direction():mul(6))
-		coop.teleport_guest(g:id(), p, -best:direction():getH())
-		-- the host: 60 m behind the stalker (out of its sight and meet range)
+		-- the host first: 60 m behind the stalker (out of its sight and meet range) - moving the host brings a guest
+		-- next to it along (story teleports), which pulled the guest back when it went second
 		db.actor:set_actor_position(best:position():add(best:direction():mul(-60)))
+		coop.teleport_guest(g:id(), p, -best:direction():getH())
 		db.storage[ag_npc].meet.meet_manager.actor_targets_npc = function() return true end
 		log1(string.format("* COOP: test aimguest: [%s], guest sent 6 m in front of it", best:name()))
 		return false
@@ -1211,16 +1227,19 @@ function test_aimguest()
 	if not npc then log1("* COOP: test aimguest: FAIL npc gone") return true end
 	local mm = db.storage[ag_npc].meet.meet_manager
 	-- it walks on: keep the guest 6 m in front of it and the host 60 m behind it
-	if npc:position():distance_to(g:position()) > 8 or not npc:see(g) then
-		coop.teleport_guest(g:id(), npc:position():add(npc:direction():mul(6)), -npc:direction():getH())
+	if npc:position():distance_to(g:position()) > 12 then
 		db.actor:set_actor_position(npc:position():add(npc:direction():mul(-60)))
+		coop.teleport_guest(g:id(), npc:position():add(npc:direction():mul(6)), -npc:direction():getH())
 	end
 	local it = g:active_item()
 	local subj = mm.subj and (mm.subj:id() == g:id() and "guest" or (mm.subj:id() == db.actor:id() and "host" or "?")) or "-"
-	log1(string.format("* COOP: test aimguest: step %d guest holds [%s] npc sees guest %s, meets [%s] wpn_meet %s state %s dist %.0f",
-		ag_step, it and it:section() or "-", tostring(npc:see(g)), subj, tostring(mm.wpn_meet), tostring(mm.state), mm.dist or -1))
+	local to_g = vector():set(g:position().x - npc:position().x, 0, g:position().z - npc:position().z)
+	log1(string.format("* COOP: test aimguest: step %d guest holds [%s] npc sees guest %s, meets [%s] wpn_meet %s state %s dist %.0f; guest %.1f m away, %.0f deg off its facing, host %.0f m",
+		ag_step, it and it:section() or "-", tostring(npc:see(g)), subj, tostring(mm.wpn_meet), tostring(mm.state), mm.dist or -1,
+		npc:position():distance_to(g:position()), math.deg(math.acos(math.max(-1, math.min(1, to_g:normalize():dotproduct(vector():set(npc:direction().x, 0, npc:direction().z):normalize()))))),
+		npc:position():distance_to(db.actor:position())))
 	ag_ok = ag_ok or (subj == "guest" and mm.wpn_meet == true)
-	if ag_step >= 14 or ag_ok then
+	if ag_step >= 20 or ag_ok then
 		local ok = ag_ok
 		log1("* COOP: test aimguest: " .. (ok and "PASS" or "FAIL") .. " meets " .. subj .. ", weapon warning " .. tostring(mm.wpn_meet))
 		return true

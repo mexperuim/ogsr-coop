@@ -1,0 +1,398 @@
+[wpn_gungauss]:identity_immunities,base_wpn_zoom
+GroupControlSection			= spawn_group
+$spawn                   	= "weapons\gungauss"
+$npc			 			= on
+$prefetch 					= 8
+scheduled            		= off
+cform                    	= skeleton
+class                    	= WP_PM
+description		            = gunsl_wpn_gauss_pistol_descr
+
+ef_main_weapon_type			= 0
+ef_weapon_type		        = 5
+
+; wpn_gauss_p_hud.ogf has the same Rearmed baked-in hand/arm skeleton
+; pattern as TT-33 (confirmed via bone-name scan) - must hide it so it
+; doesn't double-render alongside GA's separated-hands rig. wpn_scope is
+; NOT hidden - it turned out the "solid black" look was a missing-texture
+; fallback, not a fundamental limitation: the model references real lens/
+; glass textures (swmt\upgrade\lens_scope\collimator_marka, glass_default)
+; that Rearmed ships but we hadn't copied over. Now copied in.
+hidden_bones = l_clavicle_bi02, l_upperarm_bi02, l_forearm_bi02, l_forearm_twist_bi02, l_hand_bi02, bip02_l_finger1, bip02_l_finger11, bip02_l_finger2, bip02_l_finger21, bip02_l_finger3, bip02_l_finger31, bip02_l_finger4, bip02_l_finger41, l_finger0_bi02, l_finger01_bi02, r_clavicle_bi02, r_upperarm_bi02, r_forearm_bi02, r_forearm_twist_bi02, r_hand_bi02, bip02_r_finger1, bip02_r_finger11, bip02_r_finger2, bip02_r_finger21, bip02_r_finger3, bip02_r_finger31, bip02_r_finger4, bip02_r_finger41, r_finger0_bi02, r_finger01_bi02
+
+;-----------------------------------------------------------------------------------
+holder_range_modifier	    = 1.0
+holder_fov_modifier	        = 1.0
+;-----------------------------------------------------------------------------------
+
+cost					 = 250000
+inv_weight				= 3
+
+;-TTX-----------------------------------------------------------------------------
+hit_power           		= 2.0, 2.0, 2.0, 2.0
+hit_impulse	 		 		= 120
+hit_type 				= fire_wound
+fire_distance       = 300
+bullet_speed		= 600
+rpm                 = 30
+rpm_empty_click 	 	= 120
+
+use_aim_bullet				= false
+time_to_aim					= 1.0
+
+misfire_probability        = 0.001
+misfire_start_condition		= 0.6
+misfire_end_condition		= 0.1
+misfire_start_prob	     	= 0.005
+misfire_end_prob	     	= 0.05
+condition_shot_dec      	= 0.001
+condition_queue_shot_dec	= 0.001
+
+use_light_misfire = true
+light_misfire_start_condition = 0.6
+light_misfire_end_condition = 0.1
+light_misfire_start_probability = 0.8
+light_misfire_end_probability = 0.4
+
+fire_dispersion_condition_factor = 3
+
+ammo_limit		 		= 999
+ammo_current		 		= 90
+ammo_elapsed		 		= 12
+ammo_mag_size		 		= 3
+ammo_class				= ammo_gauss
+fire_modes				= 1
+
+hand_dependence		 		= 1
+single_handed				= 1
+
+;---дисперсия---------------------------------------------------------------------------
+fire_dispersion_base		= 0.1
+control_inertion_factor		= 1.15
+crosshair_inertion		= 3
+
+cam_return				= 0
+cam_relax_speed         	= 10
+cam_relax_speed_ai        	= 120.75
+cam_dispersion          	= 0.35
+cam_dispersion_inc		= 0.0
+cam_dispersion_frac		= 1.0
+cam_max_angle			= 20.0
+cam_max_angle_horz		= 10.0
+cam_step_angle_horz		= 0.7
+detector_disp_factor            = 3
+
+PDM_disp_base 		= 1.0
+PDM_disp_vel_factor = 0.6
+PDM_disp_accel_factor 		= 0.6
+PDM_disp_crouch	 		= 1.0
+PDM_disp_crouch_no_acc 	= 1.0
+
+zoom_cam_relax_speed        = 10
+zoom_cam_relax_speed_ai     = 120.75
+zoom_cam_dispersion         = 0.3
+zoom_cam_dispersion_inc     = 0.75
+zoom_cam_dispersion_frac    = 0.7
+zoom_cam_max_angle          = 15.0
+zoom_cam_max_angle_horz     = 10.0
+zoom_cam_step_angle_horz    = 1.5
+;-------------------------------------------------------------------------------
+
+min_radius               	= 0
+max_radius               	= 100
+
+hit_probability_gd_novice	= 0.80
+hit_probability_gd_stalker	= 0.80
+hit_probability_gd_veteran	= 0.80
+hit_probability_gd_master	= 0.80
+
+;-------------------------------------------------------------------------------
+slot 			 			= 1, 2, 4
+animation_slot		 		= 1
+
+inv_name				= gunsl_wpn_gauss_pistol
+inv_name_short				= gunsl_wpn_gauss_pistol
+
+inv_grid_width     = 2
+inv_grid_height    = 2
+; Placed in the same new row we added to ui_icon_equipment.dds for TT-33
+; (row 41), one slot over from TT-33's icon at column 0.
+inv_grid_x         = 2
+inv_grid_y         = 41
+
+kill_msg_x	= 104
+kill_msg_y	= 178
+kill_msg_width	= 28
+kill_msg_height	= 21
+
+;-------------------------------------------------------------------------------
+position                 	= -0.021,-0.084,-0.015
+orientation              	= 0, 0, 0
+
+direction           	    	= 0, 0, 1
+fire_point               		= 0.0, 0.130, 0.16
+
+flame_particles		   	= weapons\generic_weapon_gauss
+smoke_particles		   	= weapons\generic_weapon07
+
+shell_point		 	= 0.05, 0.148, 0.053
+shell_dir		 		= 0.0, 0.0, 0.4
+
+startup_ammo             	= 90
+visual                   		= swmt\gauss\wpn_gauss_p.ogf
+
+light_color		 = 1.3,1.5,2
+light_range		 = 3.0
+light_var_color		 = 0.05
+light_var_range		 = 0.5
+light_time 		 = 0.5
+
+ph_mass			 = 3
+
+;addons
+scope_status		= 0
+silencer_status		= 0
+grenade_launcher_status	= 0
+
+zoom_enabled		= true
+zoom_rotate_time		= 0.25
+scope_zoom_factor	    	= 1.05
+
+silencer_name  			= wpn_addon_silencer
+silencer_x 			= 72
+silencer_y 			= 11
+
+silencer_smoke_particles 	= weapons\generic_shoot_00
+silencer_light_color	= 1.3,1.5,2
+silencer_light_range	= 0.01
+silencer_light_var_color	= 0.05
+silencer_light_var_range	= 0.5
+silencer_light_time 	= 0.2
+
+hud                      	= wpn_gungauss_hud
+
+;;;;;;;;;;;;;;;;;;;sounds;;;;;;;;;;;;;;;;;;;;;
+snd_draw				= weapons\gauss_pistol\gauss_pistol_draw
+snd_holster				= weapons\gauss_pistol\gauss_pistol_holster
+snd_shoot				= weapons\gauss_pistol\gauss_pistol_shoot
+snd_empty				= weapons\gauss_pistol\gauss_pistol_empty
+snd_reload				= weapons\gauss_pistol\gauss_pistol_reload
+snd_reload_empty        = weapons\gauss_pistol\gauss_pistol_reload
+snd_close				= weapons\gauss_pistol\gauss_pistol_close
+snd_silncer_shot			= weapons\pb_shoot, 0.4
+snd_bore                = weapons\usp\p99_draw
+snd_jamned              = weapons\glock17\glock17_revival
+snd_jamned_last         = weapons\glock17\glock17_revival_last
+
+
+[wpn_gungauss_hud]:hud_base
+zoom_hide_crosshair			= true
+zoom_dof_near = 0.48
+zoom_dof_focus = 0.53
+
+hands_position				= 0.0,-0.13,0.03
+hands_orientation			= 0.0,0.0,0.0
+hands_position_16x9			= 0.0,-0.13,0.03
+hands_orientation_16x9			= 0.0,0.0,0.0
+
+; Not yet live-tuned - copied from USP as a starting point. Use
+; hud_adjust_mode 1/2/3/4 in-game to dial these (and item_position/
+; item_orientation below) in for this model's actual pivot, same process
+; used for TT-33.
+aim_hud_offset_pos = 0.0,0.0,0.0
+aim_hud_offset_rot = 0.0,0.0,0.0
+aim_hud_offset_pos_16x9 = 0.0,0.0,0.0
+aim_hud_offset_rot_16x9 = 0.0,0.0,0.0
+
+; Live-tuned via hud_adjust_mode 3 in-game.
+item_position			= -0.155395,0.170773,-0.688798
+item_orientation		= 0.0,0.0,0.0
+
+item_visual             	= swmt\gauss\wpn_gauss_p_hud.ogf
+attach_place_idx		= 0
+
+shell_point			= 0.02,0.060,-1.09
+shell_dir		 	= 0.0, 1.0, 0.0
+shell_bone              	= wpn_body
+
+fire_point			= -0.002,-0.006,-0.309
+fire_bone               	= wpn_body
+
+zoom_offset		= -0.152900,0.035090,0.096800
+zoom_rotate_x		= 0.003600
+zoom_rotate_y		= -0.004300
+zoom_rotate_time		= 0.23
+rotate_time		= 0.23
+
+;=================================================================================
+; Animation map. Uses USP's hand-rig motion names (usp_*) instead of PM's -
+; same mechanism as TT-33 (base name is checked against the shared
+; animation_slot=1 hand rig, not this model's own .ogf). Single-value only,
+; no comma-pair overlay - TT-33 testing showed the weapon's own baked motion
+; doesn't blend cleanly with the hand-rig motion.
+;=================================================================================
+
+;Показ/Draw
+anm_show				= usp_draw
+anm_show_empty				= usp_draw
+anm_show_jammed				= usp_draw
+
+;Скрытие/Holster
+anm_hide				= usp_hide
+anm_hide_empty				= usp_hide
+anm_hide_jammed				= usp_hide
+
+;Бездействие/Idle
+anm_idle					= usp_idle
+anm_idle_empty				= usp_idle
+anm_idle_jammed				= usp_idle
+anm_idle_slow				= usp_idle
+anm_idle_crouch				= usp_idle
+anm_idle_crouch_slow			= usp_idle
+anm_idle_slow_empty			= usp_idle
+anm_idle_crouch_empty			= usp_idle
+anm_idle_crouch_slow_empty		= usp_idle
+anm_idle_slow_jammed			= usp_idle
+anm_idle_crouch_jammed			= usp_idle
+anm_idle_crouch_slow_jammed		= usp_idle
+
+;Прицеливание/Aim idle
+anm_idle_aim_start			= usp_aim_start
+anm_idle_aim_start_empty		= usp_aim_start
+anm_idle_aim_start_jammed		= usp_aim_start
+anm_idle_aim				= usp_aim
+anm_idle_aim_empty			= usp_aim
+anm_idle_aim_jammed			= usp_aim
+anm_idle_aim_end			= usp_aim_end
+anm_idle_aim_end_empty			= usp_aim_end
+anm_idle_aim_end_jammed			= usp_aim_end
+
+;Ходьба/Walking
+anm_idle_moving				= usp_walk
+anm_idle_moving_jammed			= usp_walk
+anm_idle_moving_empty			= usp_walk
+anm_idle_moving_slow			= usp_slow
+anm_idle_moving_slow_jammed		= usp_slow
+anm_idle_moving_slow_empty		= usp_slow
+anm_idle_moving_crouch			= usp_slow_down
+anm_idle_moving_crouch_jammed		= usp_slow_down
+anm_idle_moving_crouch_empty		= usp_slow_down
+anm_idle_moving_crouch_slow		= usp_slow_super
+anm_idle_moving_crouch_slow_jammed	= usp_slow_super
+anm_idle_moving_crouch_slow_empty	= usp_slow_super
+
+;Ходьба в прицеливании, все направления (USP has real per-direction motions,
+;unlike PM which reused forward for the diagonals)
+anm_idle_aim_moving_forward		= usp_aim_walk
+anm_idle_aim_moving_forward_empty	= usp_aim_walk
+anm_idle_aim_moving_forward_jammed	= usp_aim_walk
+anm_idle_aim_moving_back		= usp_aim_walk_back
+anm_idle_aim_moving_back_empty		= usp_aim_walk_back
+anm_idle_aim_moving_back_jammed	= usp_aim_walk_back
+anm_idle_aim_moving_left		= usp_aim_walk_left
+anm_idle_aim_moving_left_empty		= usp_aim_walk_left
+anm_idle_aim_moving_left_jammed	= usp_aim_walk_left
+anm_idle_aim_moving_right		= usp_aim_walk_right
+anm_idle_aim_moving_right_empty	= usp_aim_walk_right
+anm_idle_aim_moving_right_jammed	= usp_aim_walk_right
+anm_idle_aim_moving_forward_left	= usp_aim_walk_left
+anm_idle_aim_moving_forward_left_empty	= usp_aim_walk_left
+anm_idle_aim_moving_forward_left_jammed = usp_aim_walk_left
+anm_idle_aim_moving_forward_right	= usp_aim_walk_right
+anm_idle_aim_moving_forward_right_empty = usp_aim_walk_right
+anm_idle_aim_moving_forward_right_jammed = usp_aim_walk_right
+anm_idle_aim_moving_back_left		= usp_aim_walk_left
+anm_idle_aim_moving_back_left_empty	= usp_aim_walk_left
+anm_idle_aim_moving_back_left_jammed	= usp_aim_walk_left
+anm_idle_aim_moving_back_right		= usp_aim_walk_right
+anm_idle_aim_moving_back_right_empty	= usp_aim_walk_right
+anm_idle_aim_moving_back_right_jammed	= usp_aim_walk_right
+
+;Бег/Sprint
+lock_time_anm_idle_sprint_start = 0.15
+lock_time_anm_idle_sprint_start_empty = 0.15
+lock_time_anm_idle_sprint_start_jammed = 0.15
+anm_idle_sprint_start			= usp_sprint_start
+anm_idle_sprint_start_empty		= usp_sprint_start
+anm_idle_sprint_start_jammed		= usp_sprint_start
+
+anm_idle_sprint				= usp_sprint
+anm_idle_sprint_empty			= usp_sprint
+anm_idle_sprint_jammed			= usp_sprint
+
+lock_time_anm_idle_sprint_end = 0.4
+lock_time_anm_idle_sprint_end_empty = 0.4
+lock_time_anm_idle_sprint_end_jammed = 0.4
+anm_idle_sprint_end			= usp_sprint_end
+anm_idle_sprint_end_empty		= usp_sprint_end
+anm_idle_sprint_end_jammed		= usp_sprint_end
+
+;Скука/Bore
+anm_bore				= usp_bore
+anm_bore_empty				= usp_bore
+anm_bore_jammed				= usp_bore
+
+;Выстрелы/Shooting
+anm_shoot				= usp_shoot
+anm_shoot_sil				= usp_shoot
+anm_shoot_jammed			= usp_shoot
+anm_shoot_jammed_sil			= usp_shoot
+anm_shoot_last				= usp_shoot_empty
+anm_shoot_last_sil			= usp_shoot_empty
+anm_shoot_aim				= usp_aim_shoot
+anm_shoot_aim_sil			= usp_aim_shoot
+anm_shoot_aim_jammed			= usp_aim_shoot
+anm_shoot_aim_jammed_sil		= usp_aim_shoot
+anm_shoot_aim_last			= usp_aim_shoot_empty
+anm_shoot_aim_last_sil			= usp_aim_shoot_empty
+
+;Осечка/Misfire dry-click
+anm_fakeshoot_empty			= usp_dry_empty
+anm_fakeshoot_aim_empty		= usp_aim_dry
+anm_fakeshoot_jammed			= usp_dry
+anm_fakeshoot_aim_jammed		= usp_aim_dry
+
+;Перезарядка/Reload
+anm_reload				= usp_reload
+anm_reload_empty			= usp_reload_full_short
+anm_reload_detector			= usp_reload
+anm_reload_empty_detector		= usp_reload_full_short
+anm_reload_jammed			= usp_revival
+anm_reload_jammed_last			= usp_revival_last
+anm_reload_ammochange			= usp_reload
+anm_reload_empty_ammochange		= usp_reload_full_short
+anm_reload_ammochange_detector		= usp_reload
+anm_reload_empty_ammochange_detector	= usp_reload_full_short
+anm_reload_jammed_detector		= usp_revival
+use_jammed_detector_snd = true
+anm_reload_jammed_last_detector	= usp_revival_last
+use_jammed_last_detector_snd = true
+
+;Налобник/Headlamp toggle
+anm_headlamp_on				= usp_headflash
+lock_time_start_anm_headlamp_on = 0.58
+lock_time_end_anm_headlamp_on = 0.5
+anm_headlamp_on_empty			= usp_headflash
+lock_time_start_anm_headlamp_on_empty = 0.58
+lock_time_end_anm_headlamp_on_empty = 0.5
+anm_headlamp_on_jammed			= usp_headflash
+lock_time_start_anm_headlamp_on_jammed = 0.58
+lock_time_end_anm_headlamp_on_jammed = 0.5
+
+anm_headlamp_off			= usp_headflash
+lock_time_start_anm_headlamp_off = 0.58
+lock_time_end_anm_headlamp_off = 0.5
+anm_headlamp_off_empty			= usp_headflash
+lock_time_start_anm_headlamp_off_empty = 0.58
+lock_time_end_anm_headlamp_off_empty = 0.5
+anm_headlamp_off_jammed			= usp_headflash
+lock_time_start_anm_headlamp_off_jammed = 0.58
+lock_time_end_anm_headlamp_off_jammed = 0.5
+
+;ПНВ/NVG toggle
+anm_nv_on				= usp_nv_on
+anm_nv_on_empty				= usp_nv_on
+anm_nv_on_jammed			= usp_nv_on
+anm_nv_off				= usp_nv_off
+anm_nv_off_empty			= usp_nv_off
+anm_nv_off_jammed			= usp_nv_off
