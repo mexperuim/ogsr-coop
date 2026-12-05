@@ -480,15 +480,15 @@ end
 -- CO-OP FEATURE: Monolith martyrdom (host). A Monolith soldier shot down to his wounded mark (12% health) plays
 -- dead in a third of the cases (MARTYR_CHANCE): he lies still and silent (the game's lying "sleep" pose, no groans, no
 -- medkit) instead of the usual wounded writhing. When a player - the host's or a guest's - comes within 2.2 m (to loot
--- or finish him), he cries "Monolith!", a second later pulls the pin (the grenade's pin sound) and 3 s after that his
+-- or finish him), he cries "Monolith!" and pulls the pin (both in the one sound, ~1 s) and 3 s after that his
 -- F-1 goes off - time enough to run clear of the blast, as in the original game. The cry is a 3D sound (sounds\coop\monolith_cry.ogg:
 -- the original game's cry, from the user's MENACE Monolith mod), relayed to guests like any.
 MARTYR_CHANCE = 33 -- percent of the Monolith soldiers that play dead when wounded
 mm_fake = {} -- [npc id] = true: plays dead (decided once per soldier)
-MARTYR_PIN_MS = 1000  -- the cry -> the pin
+MARTYR_PIN_MS = 1000  -- the cry -> the pin (the end of the cry sound)
 MARTYR_FUSE_MS = 3000 -- the pin -> the blast
 local mm = {} -- [npc id] = { grenade = id, pin = time of the pin sound, at = time to explode }
-local mm_cry, mm_pin
+local mm_cry
 
 -- wraps xr_wounded.init_wounded (dsh_monster_attack.attach calls this once): the soldiers chosen to play dead get the
 -- lying pose without a sound and no medkit, on the same 12% mark
@@ -516,12 +516,7 @@ function monolith_martyr_update()
 	for npc_id, st in pairs(mm) do
 		if st.pin and time_global() >= st.pin then
 			st.pin = nil
-			local gr = level.object_by_id(st.grenade)
-			if gr then
-				mm_pin = mm_pin or sound_object([[weapons\grenade\grenade_throw_start]])
-				mm_pin:play_at_pos(gr, gr:position(), 0)
-				log1(string.format("* COOP: monolith martyr [%d]: the pin is out", npc_id))
-			end
+			log1(string.format("* COOP: monolith martyr [%d]: the pin is out", npc_id)) -- (the cry ends with the pin sound)
 		end
 		if st.grenade and st.at and time_global() >= st.at then
 			local gr = level.object_by_id(st.grenade)
