@@ -533,7 +533,7 @@ local exo_step, exo_at = 0, nil
 -- test hook (-coop_test_invuse, guest): open the inventory window, drink something from it (the user's crash: the
 -- exo button module had no window yet), close it; PASS when we are still running a few seconds later
 local iu_on = string.find(command_line(), "-coop_test_invuse", 1, true) ~= nil
-local iu_step, iu_at = 0, nil
+local iu_step, iu_at, iu_drink, iu_anim, iu_t1 = 0, nil, nil, false, nil
 function invuse_test_update()
 	if not iu_on or iu_step >= 9 or not db.actor then return end
 	local now = time_global()
@@ -551,11 +551,16 @@ function invuse_test_update()
 		end
 		if not drink then log1("* COOP: test invuse: FAIL nothing to drink") iu_step = 9 return end
 		log1("* COOP: test invuse: drinking [" .. drink:section() .. "] with the inventory open (shown " .. tostring(wnd:IsShown()) .. ")")
-		db.actor:eat(drink)
-		iu_step, iu_at = 2, now + 3000
+		iu_drink = drink:section()
+		db.actor:eat(drink) -- (the same inventory Eat the window's Use event runs)
+		iu_step, iu_at, iu_t1 = 2, now + 300, now + 6000
 	elseif iu_step == 2 then
+		-- the item animation (ogsr_items_anims) closes the window, locks to move keys and shows static_anim
+		iu_anim = iu_anim or level.only_movekeys_allowed() or get_hud():GetCustomStatic("static_anim") ~= nil
+		if not iu_anim and now < iu_t1 then return end
 		if wnd:IsShown() then level.start_stop_menu(wnd, true) end
-		log1("* COOP: test invuse: PASS (still running after drinking from the open inventory)")
+		log1(string.format("* COOP: test invuse: %s (still running after using [%s] from the open inventory; animation %s)",
+			iu_anim and "PASS" or "FAIL", iu_drink, tostring(iu_anim)))
 		iu_step = 9
 	end
 end

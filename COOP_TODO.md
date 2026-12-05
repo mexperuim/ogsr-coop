@@ -47,6 +47,8 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
+- [ ] **Smoking animation (co-op feature)**: the base game has none for cigarettes; add a use animation (like the
+      drink/medkit ones in ogsr_items_anims) that both players see.
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). Also: Wolf's rescue quest step "wear the bandit jacket" (xr_conditions.actor_wears_bandit_outfit)
