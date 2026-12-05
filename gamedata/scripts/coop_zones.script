@@ -938,6 +938,20 @@ function test_hostaway()
 			end
 		end
 	end
+	-- (none online that far - on this save: a stalker that isn't loaded, as hostjump picks)
+	local my_lv = game_graph():vertex(db.actor:game_vertex_id()):level_id()
+	for id = 1, 65534 do
+		local se = alife():object(id)
+		if se and not se.online and IsStalker(nil, se:clsid()) and se.m_game_vertex_id and
+			game_graph():vertex(se.m_game_vertex_id):level_id() == my_lv then
+			local d = se.position:distance_to(g:position())
+			if d > 180 and d < 400 then
+				db.actor:set_actor_position(level.vertex_position(se.m_level_vertex_id))
+				log1(string.format("* COOP: test hostaway: PASS the host went %.0f m from the guest (to offline [%s])", d, se:name()))
+				return true
+			end
+		end
+	end
 	log1("* COOP: test hostaway: FAIL no spot 180-400 m from the guest")
 	return true
 end
