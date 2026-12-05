@@ -132,6 +132,7 @@ $Tests = @($Tests | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim(
 foreach ($t in $Tests) { if (-not $AllParts.Contains($t)) { throw "unknown test part '$t' (parts: $($AllParts.Keys -join ', '))" } }
 $saveArgs += @("-coop_trace"); $tileGuest += @("-coop_trace")
 foreach ($t in $Tests) { $saveArgs += $AllParts[$t].Host; $tileGuest += $AllParts[$t].Guest }
+if ($Tests.Count) { $saveArgs += "-coop_test_kit" }  # a guest with no gun (the host carries none on this save) gets a pistol + ammo + bread once
 if ($GuestName) { $tileGuest += @("-coop_name", $GuestName) }
 $saveArgs += $HostExtra; $tileGuest += $GuestExtra
 Write-Host "[autotest] parts     : $(if ($Tests.Count) { $Tests -join ', ' } else { 'none' })"

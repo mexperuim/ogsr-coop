@@ -20,6 +20,7 @@
 #include "coop_party.h"
 #include "coop_marks.h"
 #include "Weapon.h"
+#include "WeaponKnife.h"
 #include "Inventory.h"
 #include "xr_level_controller.h"
 #include "entity_alive.h"
@@ -876,6 +877,38 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test fixture (-coop_test_kit, host): a guest that joins with no gun (a save where the host carries none - the
+    // guest's starting kit copies the host's weapons) gets a rifle, its ammo and some food once, so the tests that need
+    // something to shoot, switch rounds on, take apart or put in a backpack have it on any save.
+    {
+        static const bool test_kit = !!strstr(Core.Params, "-coop_test_kit");
+        extern bool g_coop_guest_live;
+        static bool given = false;
+        static u32 kit_at = 0;
+        if (test_kit && !given && !m_bCoopRemote && Actor() && g_coop_guest_live)
+        {
+            if (!kit_at)
+                kit_at = Device.dwTimeGlobal + 2000; // (its starting kit spawns with it)
+            else if (Device.dwTimeGlobal >= kit_at)
+                for (u32 i = 0; i < Objects.o_count() && !given; ++i)
+                    if (CActor* other = smart_cast<CActor*>(Objects.o_get_by_iterator(i)); other && other != Actor() && !other->getDestroy())
+                    {
+                        given = true;
+                        bool gun = false;
+                        for (PIItem I : other->inventory().m_all)
+                            if (CWeapon* W = smart_cast<CWeapon*>(I); W && !smart_cast<CWeaponKnife*>(W))
+                                gun = true;
+                        if (gun)
+                            break;
+                        // (an ak74: worth more than an outfit, for the "pay by taking a weapon apart" test)
+                        for (LPCSTR sect : {"wpn_ak74", "ammo_5.45x39_fmj", "ammo_5.45x39_ap", "bread"})
+                            if (pSettings->section_exist(sect))
+                                spawn_item(sect, other->Position(), other->ai_location().level_vertex_id(), other->ID());
+                        Msg("* COOP: test kit: the guest has no gun - the host hands it a [wpn_ak74], its ammo and bread");
+                    }
+        }
+    }
+
     // COOP test hook (-coop_test_ammo): the host hands the guest a box of a second round type for one of its weapons;
     // the guest takes that weapon in hand and switches ammo (Y / kWPN_NEXT). The host must see the reload and end up
     // with the new round type in its copy of the weapon.
@@ -912,7 +945,7 @@ void CLevel::OnFrame()
                     for (u32 i = 0; i < Objects.o_count() && wpn == 0xffff; ++i)
                     {
                         CWeapon* W = smart_cast<CWeapon*>(Objects.o_get_by_iterator(i));
-                        if (W && W->H_Parent() == other && W->m_ammoTypes.size() > 1)
+                        if (W && W->H_Parent() == other && W->m_ammoTypes.size() > 1 && !smart_cast<CWeaponKnife*>(W))
                         {
                             wpn = W->ID();
                             const shared_str& sect = W->m_ammoTypes[(W->m_ammoType + 1) % W->m_ammoTypes.size()];
@@ -921,10 +954,22 @@ void CLevel::OnFrame()
                                 W->m_ammoTypes[W->m_ammoType].c_str());
                         }
                     }
-                    if (wpn == 0xffff)
-                        Msg("! COOP: test ammo: the guest has no weapon with two round types");
-                    stage = 2;
-                    at = Device.dwTimeGlobal + 1500;
+                    static bool gave_gun = false;
+                    if (wpn == 0xffff && !gave_gun && pSettings->section_exist("wpn_pm"))
+                    {
+                        // (a save where the host carries no gun: the guest's starting copy has none either)
+                        gave_gun = true;
+                        spawn_item("wpn_pm", other->Position(), other->ai_location().level_vertex_id(), other->ID());
+                        Msg("* COOP: test ammo: the guest has no gun - the host hands it a [wpn_pm]");
+                        at = Device.dwTimeGlobal + 3000;
+                    }
+                    else
+                    {
+                        if (wpn == 0xffff)
+                            Msg("! COOP: test ammo: the guest has no weapon with two round types");
+                        stage = 2;
+                        at = Device.dwTimeGlobal + 1500;
+                    }
                 }
                 else if (stage == 2 && Device.dwTimeGlobal >= at)
                 {
@@ -957,7 +1002,7 @@ void CLevel::OnFrame()
                     for (u32 i = 0; i < Objects.o_count() && stage == 0; ++i)
                     {
                         CWeapon* W = smart_cast<CWeapon*>(Objects.o_get_by_iterator(i));
-                        if (!W || W->H_Parent() != Actor() || W->m_ammoTypes.size() < 2)
+                        if (!W || W->H_Parent() != Actor() || W->m_ammoTypes.size() < 2 || smart_cast<CWeaponKnife*>(W))
                             continue;
                         const shared_str& next = W->m_ammoTypes[(W->m_ammoType + 1) % W->m_ammoTypes.size()];
                         for (u32 j = 0; j < Objects.o_count(); ++j)
@@ -1020,12 +1065,12 @@ void CLevel::OnFrame()
             }
             if (!m_bCoopRemote) // host
             {
-                if (stage == 0)
+                if (stage == 0 && Device.dwTimeGlobal >= at)
                 {
                     for (u32 i = 0; i < Objects.o_count() && wpn == 0xffff; ++i)
                     {
                         CWeapon* W = smart_cast<CWeapon*>(Objects.o_get_by_iterator(i));
-                        if (W && W->H_Parent() == Actor() && W->m_ammoTypes.size() > 1 && W->GetSlot() != NO_ACTIVE_SLOT)
+                        if (W && W->H_Parent() == Actor() && W->m_ammoTypes.size() > 1 && W->GetSlot() != NO_ACTIVE_SLOT && !smart_cast<CWeaponKnife*>(W))
                         {
                             wpn = W->ID();
                             const shared_str& sect = W->m_ammoTypes[(W->m_ammoType + 1) % W->m_ammoTypes.size()];
@@ -1035,10 +1080,21 @@ void CLevel::OnFrame()
                                 W->m_ammoTypes[W->m_ammoType].c_str());
                         }
                     }
-                    if (wpn == 0xffff)
-                        Msg("! COOP: test hostammo: the host has no weapon with two round types");
-                    stage = wpn == 0xffff ? 9 : 1;
-                    at = Device.dwTimeGlobal + 3000;
+                    static bool gave_gun = false;
+                    if (wpn == 0xffff && !gave_gun && pSettings->section_exist("wpn_pm"))
+                    {
+                        gave_gun = true; // (a save where the host carries no gun)
+                        spawn_item("wpn_pm", Actor()->Position(), Actor()->ai_location().level_vertex_id(), Actor()->ID());
+                        Msg("* COOP: test hostammo: the host has no gun - it gets a [wpn_pm]");
+                        at = Device.dwTimeGlobal + 2000;
+                    }
+                    else
+                    {
+                        if (wpn == 0xffff)
+                            Msg("! COOP: test hostammo: the host has no weapon with two round types");
+                        stage = wpn == 0xffff ? 9 : 1;
+                        at = Device.dwTimeGlobal + 3000;
+                    }
                 }
                 else if (stage == 1 && Device.dwTimeGlobal >= at)
                 {

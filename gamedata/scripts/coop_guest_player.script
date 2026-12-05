@@ -343,10 +343,11 @@ function guest_actor_binder:test_update()
 	local am = self.am
 	if test_step == 0 and now > test_t0 + 3000 then
 		-- its own medkit (other test parts use the kit's items), got the player scripts' own way: the host spawns it
-		if count_of("medkit") > 0 and test_asked then test_sect = "medkit" end
+		-- (the host's medkit, not the request's short-lived local one: still there a few seconds after asking)
+		if count_of("medkit") > 0 and test_asked and now > test_asked + 3000 then test_sect = "medkit" end
 		if not test_sect then
 			if not test_asked then
-				test_asked = true
+				test_asked = now
 				log1("* COOP: test guest player: asking for a medkit")
 				alife():create("medkit", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
 			elseif now > test_t0 + 12000 then
