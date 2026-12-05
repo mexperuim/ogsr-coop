@@ -42,6 +42,18 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Bin = Join-Path $Root "bin_x64_coop"
 $Exe = Join-Path $Bin "xrEngine.exe"
+# guest profile (own saves/logs/settings): the engine makes it on the first join from the Co-op panel; a fresh install
+# has none yet - make it the same way (fsgame.ltx with _appdata_\ -> _appdata_guest_\, player settings copied once)
+$fsGuest = Join-Path $Root "fsgame_guest.ltx"
+if (-not (Test-Path $fsGuest)) {
+    $t = [IO.File]::ReadAllText((Join-Path $Root "fsgame.ltx"), [Text.Encoding]::Default)
+    [IO.File]::WriteAllText($fsGuest, $t.Replace('_appdata_\', '_appdata_guest_\'), [Text.Encoding]::Default)
+}
+$udGuest = Join-Path $Root "_appdata_guest_\user.ltx"
+if (-not (Test-Path $udGuest) -and (Test-Path (Join-Path $Root "_appdata_\user.ltx"))) {
+    New-Item -ItemType Directory -Force (Join-Path $Root "_appdata_guest_") | Out-Null
+    Copy-Item (Join-Path $Root "_appdata_\user.ltx") $udGuest
+}
 $HostLogDir = Join-Path $Root "_appdata_\logs"
 $GuestLogDir = Join-Path $Root "_appdata_guest_\logs"
 $ReportFile = Join-Path $Root "_appdata_\coop_autotest_last.txt"
