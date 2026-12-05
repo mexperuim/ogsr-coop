@@ -39,6 +39,25 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
 - Join checks re-run 2026-12-05: right password joins; wrong password and `-coop_test_files_differ` are refused with
   the right message.
 
+## Added later 2026-12-05 (all committed + pushed)
+- Level sweep: all 23 campaign levels join, jump and soak clean (one level per run, never repeated).
+- `coop_regroup` console command: the guest is moved 2 m from the host (the guest asks the host via ctLuaAsk).
+- Weather: per-frame wind/sun rays and the sky frames go in M_COOP_ENV (no reset glitch); wind gusts are host-rolled
+  and relayed (eCoopFxAmbient); the guest's loading screen waits for the host's weather (10 s watchdog).
+- Guest gets a detector on join (no detector = no radiation HUD; radiation itself always worked).
+- Pistols fit the knife slot (engine rule in inventory_item.cpp Load; weapon mods can't undo it). Test `knifeslot`.
+- Monolith martyrdom (coop_zones.script, from dsh_monster_attack.attach): 33% of wounded Monolith soldiers play dead;
+  a player within 2.2 m -> sounds\coop\monolith_cry.ogg (the user's original cry, pin included), F-1 blows 3 s after
+  the cry starts. Tests `martyr` (stay: hurt) and `martyrrun` (run 15 m at the pin: unhurt). User tests in game.
+- Guest-led dialogs: `actor:object(section)` looks in the talking guest's bag first (medkit for a wounded stalker,
+  turn-ins), then the host's, then any player's. Test `medkit` PASS (guest 1 -> 0, host unchanged); user also gave a
+  medkit by hand. Dialog item rewards ("in") are copied to every player (not quest items), e.g. Petruha's bandit
+  jacket (Wolf's rescue quest, negotiation) -> both get one.
+- QUEST_AUDIT.md (static read): high-risk quests are deferred by the user - they need custom patches. Note: the
+  "wear the bandit jacket" step (xr_conditions.actor_wears_bandit_outfit) checks the host's outfit only.
+- README.md for GitHub; showcase/ (weapons sheet + one picture per weapon via tools/make_weapon_showcase.py; weapons
+  use icon_group 2 = textures\ui\ui_icon_equipment_2.dds; screenshots picked from earlier sessions).
+
 ## Known, not fixed
 - The fire bot shoots the nearest NPC: on the Cordon save Sidorovich's guards fight back and can kill both players
   (then a combined run's kit check sees the dropped gun). Run `fire` alone there.

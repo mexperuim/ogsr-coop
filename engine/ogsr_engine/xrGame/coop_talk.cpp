@@ -631,6 +631,11 @@ void coop_talk_test_update()
                 if (!n || !isdigit((unsigned char)nm[n - 1]) || strstr(nm, "guard"))
                     continue;
             }
+            if (strstr(Core.Params, "-coop_test_talk_medkit")) // the wounded stalker the host's test part spawned
+            {
+                if (!strstr(O->cName().c_str(), "respawn"))
+                    continue;
+            }
             const float d = O->Position().distance_to(Actor()->Position());
             if ((trader && !best_trader) || (trader == best_trader && d < best_d))
                 best = O, best_d = d, best_trader = trader;
@@ -665,7 +670,7 @@ void coop_talk_test_update()
     }
     break;
     case 1:
-        if (!N)
+        if (!N || g_open) // (a retry waits for the last window to close)
             return;
         if (smart_cast<CObject*>(N)->Position().distance_to(Actor()->Position()) > 2.5f)
             return;
@@ -706,7 +711,13 @@ void coop_talk_test_update()
             return;
         }
         if (!g_open || g_choices.empty())
+        {
+            // -coop_test_talk_medkit: the wounded man's script may end the talk at once - ask again (60 frames on)
+            static u32 waited = 0;
+            if (strstr(Core.Params, "-coop_test_talk_medkit") && stage == 2 && ++waited > 60)
+                waited = 0, stage = 1;
             return;
+        }
         if (stage == 2)
         {
             Msg("* COOP: test talk: window open, %u choices", u32(g_choices.size()));
@@ -728,13 +739,39 @@ void coop_talk_test_update()
             return;
         }
         auto pick = g_choices.front();
+        bool medkit = false;
+        if (strstr(Core.Params, "-coop_test_talk_medkit")) // the choice that gives him a medkit
+            for (auto& c : g_choices)
+            {
+                xr_string t = xr_string(sz(c.first)) + " " + sz(c.second);
+                for (char& ch : t)
+                    ch = (char)tolower((unsigned char)ch);
+                if (strstr(t.c_str(), "medkit") || strstr(t.c_str(), "first aid"))
+                {
+                    pick = c, medkit = true;
+                    break;
+                }
+            }
+        if (strstr(Core.Params, "-coop_test_talk_medkit") && !medkit) // not wounded yet (no medkit choice): ask again
+        {
+            Msg("* COOP: test talk: no medkit choice yet - closing, will ask again");
+            if (sp && sp->TalkMenu)
+                Game().StartStopMenu(sp->TalkMenu, true);
+            picks = 0;
+            stage = 1;
+            return;
+        }
         for (auto& c : g_choices)
-            if (!strstr(sz(c.second), "break") && !strstr(sz(c.second), "exit") && !strstr(sz(c.second), "bye"))
+            if (medkit)
+                break;
+            else if (!strstr(sz(c.second), "break") && !strstr(sz(c.second), "exit") && !strstr(sz(c.second), "bye"))
             {
                 pick = c;
                 break;
             }
         ++picks;
+        if (medkit)
+            picks = 3; // one medkit, then close
         Msg("* COOP: test talk: pick %d [%s] [%s]", picks, sz(pick.second), sz(pick.first));
         coop_talk_guest_pick(pick.second);
     }

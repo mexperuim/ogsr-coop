@@ -8,6 +8,7 @@
 
 #include "stdafx.h"
 #include "coop_party.h"
+u16 coop_talk_acting_guest();
 #include "Actor.h"
 #include "script_game_object.h"
 #include "ai_space.h"
@@ -707,6 +708,13 @@ CScriptGameObject* CScriptGameObject::GetObjectByName(LPCSTR caObjectName) const
     CInventoryOwner* l_tpInventoryOwner = smart_cast<CInventoryOwner*>(&object());
     if (l_tpInventoryOwner)
     {
+        // COOP: a guest's dialog asks "the actor" for an item: the talking guest's own comes first (a medkit for a
+        // wounded stalker, a turn-in), then the host's, then any other player's (below)
+        if (g_pGameLevel && Actor() && &object() == Actor())
+            if (const u16 g = coop_talk_acting_guest(); g != 0xffff)
+                if (CActor* G = smart_cast<CActor*>(Level().Objects.net_Find(g)))
+                    if (CInventoryItem* I = G->inventory().GetItemFromInventory(caObjectName))
+                        return I->object().lua_game_object();
         CInventoryItem* l_tpInventoryItem = l_tpInventoryOwner->inventory().GetItemFromInventory(caObjectName);
         CGameObject* l_tpGameObject = smart_cast<CGameObject*>(l_tpInventoryItem);
         if (!l_tpGameObject)

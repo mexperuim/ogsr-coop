@@ -554,6 +554,60 @@ end
 -- cry and his grenade explode (the explosion log), the guest is hurt by it
 local mt_step, mt_npc, mt_hp, mt_run = 0, nil, nil, false
 -- test part martyrrun: the same, but the guest runs 15 m away when the pin is pulled: he must come out unhurt
+-- test part medkit (-coop_test_lua medkit, host, each second; the guest runs -coop_test_talk -coop_test_talk_medkit):
+-- a loner is spawned 5 m from the guest and shot down to wounded; the guest gets a medkit, talks to him and gives it
+-- (the wounded dialog). PASS when one medkit left the GUEST's bag and none the host's
+local mk_step, mk_npc, mk_g0, mk_h0, mk_done = 0, nil, nil, nil, 0
+local function count_medkits(o)
+	local n = 0
+	o:iterate_inventory(function(_, it) if it:section() == "medkit" then n = n + 1 end end, o)
+	return n
+end
+function test_medkit()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	mk_step = mk_step + 1
+	if mk_step == 1 then
+		local p = g:position()
+		mk_npc = alife():create("esc_stalker_respawn_1", vector():set(p.x + 5, p.y, p.z), g:level_vertex_id(), g:game_vertex_id()).id
+		coop.spawn_for_guest(g:id(), "medkit", 1, -1, 0, 0)
+		log1("* COOP: test medkit: a loner spawned 5 m from the guest; the guest gets a medkit")
+		return false
+	end
+	local npc = mk_npc and level.object_by_id(mk_npc)
+	if not npc then return mk_step > 20 end
+	if not mk_g0 then
+		local own = {} -- his own medkits go (he'd heal himself)
+		npc:iterate_inventory(function(_, it) if string.find(it:section(), "medkit") then table.insert(own, it:id()) end end, npc)
+		for _, id in ipairs(own) do local se = alife():object(id) if se then alife():release(se, true) end end
+		mk_g0, mk_h0 = count_medkits(g), count_medkits(db.actor)
+		log1(string.format("* COOP: test medkit: medkits - guest %d, host %d", mk_g0, mk_h0))
+	end
+	if not npc:wounded() and npc.health > 0.2 and mk_step < 30 then
+		npc.health = 0.08 - npc.health
+		local h = hit()
+		h.type = hit.wound
+		h.power = 0.001
+		h.impulse = 0
+		h.draftsman = db.actor
+		h.direction = vector():set(0, 0, 1)
+		h:bone("bip01_spine")
+		npc:hit(h)
+		return false
+	end
+	local has = npc:object("medkit") ~= nil
+	local g1_ = count_medkits(g) if g1_ < mk_g0 then mk_done = (mk_done or 0) + 1 end -- (3 s more: no second medkit may go)
+	local g1, h1 = count_medkits(g), count_medkits(db.actor)
+	if g1 < mk_g0 and (mk_done or 0) >= 3 or mk_step > 60 then
+		local ok = g1 < mk_g0 and h1 >= mk_h0
+		log1(string.format("* COOP: test medkit: %s (he holds a medkit %s, wounded %s; guest medkits %d -> %d, host %d -> %d)",
+			ok and "PASS" or "FAIL", tostring(has), tostring(npc:wounded()), mk_g0, g1, mk_h0, h1))
+		return true
+	end
+	return false
+end
+
 function test_martyrrun()
 	mt_run = true
 	return test_martyr()
