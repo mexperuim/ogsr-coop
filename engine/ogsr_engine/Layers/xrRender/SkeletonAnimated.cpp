@@ -723,6 +723,16 @@ void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
         }
     }
 
+    // COOP: player/stalker models get co-op's extra animations (item use seen by the other player), when installed
+    {
+        bool stalker_set = false;
+        for (const auto& s : omfs)
+            stalker_set = stalker_set || !_stricmp(s.c_str(), "actors\\stalker_animation.omf");
+        string_path fn_;
+        if (stalker_set && FS.exist(fn_, fsgame::game_meshes, "actors\\coop_use_animation.omf"))
+            add_omf("actors\\coop_use_animation");
+    }
+
     if (const auto omf_override_ini = RImplementation.Models->omf_override_ini)
     {
         for (const auto& pair : omf_override_ini->sections())

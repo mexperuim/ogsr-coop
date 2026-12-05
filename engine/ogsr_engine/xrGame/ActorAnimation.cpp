@@ -340,7 +340,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
         }
     // medicine with no NPC prop (medkits, pills...): the item's own model, held like the bottle
     LPCSTR own_visual = nullptr;
-    if (!prop && kind == 5 && pSettings->line_exist(section, "visual"))
+    if (!prop && (kind == 5 || kind == 6) && pSettings->line_exist(section, "visual"))
         prop = "vodka_a", own_visual = pSettings->r_string(section, "visual");
     const shared_str vis_key = own_visual ? shared_str(own_visual) : shared_str(prop);
     if (!prop || m_coop_use_vis_sect != vis_key)
@@ -389,7 +389,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
                     Msg("* COOP motions slot %u: %s", sl, line.c_str());
             }
         }
-    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 6 ? "sci_wash_hands_0" : kind == 3 ? "item_3_attack_0" : "item_4_attack_0").valid();
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 6 ? "coop_bandage_0" : kind == 5 ? "coop_medkit_0" : kind == 3 ? "item_3_attack_0" : "item_4_attack_0").valid();
     Msg("* COOP: player model torso part %u", u32(smart_cast<IKinematicsAnimated*>(Visual()) ? smart_cast<IKinematicsAnimated*>(Visual())->LL_PartID("torso") : BI_NONE));
     Msg("* COOP: player [%u] uses [%s]: item_%u on the upper body (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
 }
@@ -672,11 +672,18 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
         LPCSTR stage = t < 700 ? "draw_0" : (t + 700 < total ? "attack_0" : (m_coop_use_kind == 3 ? "drop_0" : "holster_0"));
         string64 nm;
-        if (m_coop_use_kind == 6) // a bandage: both hands wrap it (the scientists' hand wash)
-            xr_strcpy(nm, "sci_wash_hands_0");
-        else
-            xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
-        const MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
+        // co-op's own standing animations (meshesctors\coop_use_animation.omf): a medkit jab to the neck, a bandage
+        // wrapped round the forearm. Older stand-ins if that file is missing.
+        IKinematicsAnimated* KA_ = smart_cast<IKinematicsAnimated*>(Visual());
+        MotionID mid = m_coop_use_kind == 5 ? KA_->ID_Cycle_Safe("coop_medkit_0") : m_coop_use_kind == 6 ? KA_->ID_Cycle_Safe("coop_bandage_0") : MotionID();
+        if (!mid.valid())
+        {
+            if (m_coop_use_kind == 6) // a bandage: both hands wrap it (the scientists' hand wash)
+                xr_strcpy(nm, "sci_wash_hands_0");
+            else
+                xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
+            mid = KA_->ID_Cycle_Safe(nm);
+        }
         if (mid.valid())
             M_torso = mid, coop_use_torso_part = true;
     }

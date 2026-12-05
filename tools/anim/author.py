@@ -1,0 +1,139 @@
+DBG=False
+import sys; sys.path.insert(0,"C:/Dev/anim_work")
+from common import *
+from mathutils import Vector, Matrix
+import math
+arm=load(); arm.animation_data_create()
+P=arm.pose.bones
+BASE='norm_torso_0_idle_0'
+sc=bpy.context.scene
+def wpos(b): return arm.matrix_world@P[b].head
+
+def empty(n,loc):
+    e=bpy.data.objects.new(n,None); sc.collection.objects.link(e); e.location=loc; return e
+
+def rot_about(b, R):
+    pb=P[b]; h=pb.head.copy()
+    pb.matrix=Matrix.Translation(h)@R.to_matrix().to_4x4()@Matrix.Translation(-h)@pb.matrix
+    bpy.context.view_layer.update()
+def solve(side, T, pole, w):
+    if w<=0: return
+    ua,fa,ha=f'bip01_{side}_upperarm',f'bip01_{side}_forearm',f'bip01_{side}_hand'
+    S=P[ua].head.copy(); E=P[fa].head.copy(); W=P[ha].head.copy()
+    T=W.lerp(T,w)
+    a=(E-S).length; b=(W-E).length
+    d=min(max((T-S).length,abs(a-b)+1e-3),a+b-1e-3)
+    u=(T-S).normalized(); T=S+u*d
+    x=(a*a-b*b+d*d)/(2*d); h=math.sqrt(max(a*a-x*x,0))
+    v=(pole-S); v=(v-u*v.dot(u)).normalized()
+    E2=S+u*x+v*h
+    rot_about(ua,(E-S).rotation_difference(E2-S))
+    E=P[fa].head.copy(); W=P[ha].head.copy()
+    rot_about(fa,(W-E).rotation_difference(T-E))
+def smooth(x): x=max(0,min(1,x)); return x*x*(3-2*x)
+def keys(kf,f):
+    # kf: list of (frame, value) piecewise smooth-interp; value Vector or float or None (=idle)
+    for i in range(len(kf)-1):
+        f0,v0=kf[i]; f1,v1=kf[i+1]
+        if f0<=f<=f1:
+            t=smooth((f-f0)/(f1-f0) if f1>f0 else 1)
+            return v0,v1,t
+    return kf[-1][1],kf[-1][1],1
+
+def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None):
+    """rplan/lplan(f, idle_hand_pos, ctx) -> (target Vector, weight)"""
+    use(arm,BASE,0)
+    rec=[]
+    for f in range(N):
+        use(arm,BASE,f)
+        ctx={'f':f,'rh':wpos('bip01_r_hand').copy(),'lh':wpos('bip01_l_hand').copy(),
+             'sp':wpos('bip01_spine2').copy(),'hd':wpos('bip01_head').copy(),
+             'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy()}
+        rt,rw=rplan(f,ctx); lt,lw=lplan(f,ctx)
+        solve('r',rt,rpole(ctx),rw); solve('l',lt,lpole(ctx),lw)
+        rec.append({b:P[b].matrix.copy() for b in ('bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')})
+    # bake
+    if DBG: print('DBG')
+    src=bpy.data.actions[BASE]
+    act=bpy.data.actions.new(name); act.use_fake_user=True
+    basis=[]
+    for f in range(N):
+        use(arm,BASE,f)
+        b={pb.name:pb.matrix_basis.copy() for pb in P}
+        for bn in ('bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm'):
+            P[bn].matrix=rec[f][bn]; bpy.context.view_layer.update()
+            b[bn]=P[bn].matrix_basis.copy()
+        if rfingers: rfingers(f,b)
+        if extra: extra(f,b)
+        basis.append(b)
+    arm.animation_data.action=act
+    if len(act.slots)==0: act.slots.new(id_type='OBJECT', name=arm.name)
+    arm.animation_data.action_slot=act.slots[0]
+    for f in range(N):
+        for pb in P:
+            pb.matrix_basis=basis[f][pb.name]
+            pb.keyframe_insert('location',frame=f); pb.keyframe_insert('rotation_euler',frame=f)
+    act.xray.fps=30.0; act.xray.speed=1.0; act.xray.flags=src.xray.flags
+    return act
+
+# finger grip borrowed from item_5_attack_0 (holding the medkit item)
+def grab_fingers(src, frame, side='r'):
+    use(arm,src,frame)
+    return {pb.name:pb.matrix_basis.copy() for pb in P if pb.name.startswith(f'bip01_{side}_finger')}
+GRIP=grab_fingers('item_5_attack_0',40)
+def gripf(w_of_f):
+    def fn(f,b):
+        w=w_of_f(f)
+        for n,m in GRIP.items():
+            b[n]=b[n].lerp(m,w) if hasattr(b[n],'lerp') else m
+    return fn
+
+FWD=Vector((0,1,0)); UP=Vector((0,0,1)); RIGHT=Vector((1,0,0))
+def wcurve(pts):
+    def w(f):
+        a,bv,t=keys(pts,f); return a+(bv-a)*t
+    return w
+def vcurve(pts):
+    def v(f,ctx):
+        a,bv,t=keys(pts,f)
+        a=a(ctx) if callable(a) else a; bv=bv(ctx) if callable(bv) else bv
+        return a.lerp(bv,t)
+    return v
+
+# ---------- MEDKIT (syringe into the left upper arm) ----------
+N=108
+chest=lambda c: c['sp']+FWD*0.30+UP*(-0.18)
+r_med=vcurve([(0,lambda c:c['rh']),(14,lambda c:chest(c)+RIGHT*0.10),(26,lambda c:chest(c)+RIGHT*0.16+UP*0.02),
+              (38,lambda c:chest(c)+RIGHT*0.10+UP*0.12),
+              (50,lambda c:c['hd']+RIGHT*(-0.02)+FWD*0.22+UP*(-0.10)),(56,lambda c:c['hd']+RIGHT*(-0.05)+FWD*0.11+UP*(-0.08)),
+              (78,lambda c:c['hd']+RIGHT*(-0.05)+FWD*0.11+UP*(-0.08)),(86,lambda c:c['hd']+RIGHT*0.06+FWD*0.25+UP*(-0.12)),
+              (96,lambda c:chest(c)+RIGHT*0.18+UP*(-0.10)),(107,lambda c:c['rh'])])
+rw_med=wcurve([(0,0.0),(10,1.0),(98,1.0),(107,0.0)])
+l_med=vcurve([(0,lambda c:c['lh']),(14,lambda c:chest(c)+RIGHT*(-0.06)+UP*(-0.03)),(26,lambda c:chest(c)+RIGHT*(-0.18)+UP*(-0.06)),
+              (40,lambda c:c['lh']+RIGHT*(-0.06)+FWD*0.06),(84,lambda c:c['lh']+RIGHT*(-0.06)+FWD*0.06),(107,lambda c:c['lh'])])
+lw_med=wcurve([(0,0.0),(10,1.0),(30,1.0),(40,0.0),(107,0.0)])
+rpole=lambda c:c['sp']+RIGHT*0.6+UP*(-0.5)+FWD*(-0.3)
+lpole=lambda c:c['sp']+RIGHT*(-0.6)+UP*(-0.5)+FWD*(-0.3)
+build('coop_medkit_0',N,lambda f,c:(r_med(f,c),rw_med(f)),lambda f,c:(l_med(f,c),lw_med(f)),rpole,lpole,
+      rfingers=gripf(wcurve([(0,0.0),(8,1.0),(98,1.0),(107,0.0)])))
+
+# ---------- BANDAGE (wrap the left forearm) ----------
+N=108
+lfore=lambda c: c['sp']+FWD*0.27+UP*(-0.24)+RIGHT*0.08
+def r_band(f,c):
+    w0=wcurve([(0,0.0),(16,1.0),(92,1.0),(107,0.0)])(f)
+    centre=lfore(c)+RIGHT*(-0.13)   # mid forearm (wrist sits at lfore)
+    if 18<=f<=84:
+        a=(f-18)/66*3*2*math.pi    # three wraps
+        p=centre+UP*(0.075*math.cos(a))+FWD*(0.075*math.sin(a))+RIGHT*(0.02*math.sin(a*0.5))
+    else:
+        p=centre+UP*0.075 if f<18 else centre+UP*0.075+RIGHT*0.05
+    return c['rh'].lerp(p,w0),1.0 if 6<f<101 else w0
+def l_band(f,c):
+    w0=wcurve([(0,0.0),(14,1.0),(94,1.0),(107,0.0)])(f)
+    return c['lh'].lerp(lfore(c),w0),w0 if w0<1 else 1.0
+lpole_b=lambda c:c['sp']+RIGHT*(-0.7)+UP*(-0.3)+FWD*0.0
+build('coop_bandage_0',N,r_band,l_band,rpole,lpole_b,rfingers=gripf(wcurve([(0,0.0),(12,0.6),(96,0.6),(107,0.0)])))
+
+bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
+print("AUTHORED OK")

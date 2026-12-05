@@ -19,7 +19,8 @@ own character, inventory and health. The normal single-player game is untouched 
   NPCs and its kills count for quests. Story teleports take a nearby guest along, and `coop_regroup` in the console
   brings the guest to the host if it ever gets left behind.
 - **Players see each other fully.** Model, outfit, held weapon and its addons, aim pose, fire, reloads, flashlight,
-  and riding in cars together.
+  riding in cars together, and using items: eating, drinking, a medkit jab and wrapping a bandage, with the item in
+  hand.
 - **The world is the same for both.** NPCs and their fights, corpses, loot, doors, physics objects, explosions,
   anomalies, blowouts and the psy fields hit both players. Weather, wind, gusts and sun rays match, and the guest's
   loading screen waits for the host's weather.
