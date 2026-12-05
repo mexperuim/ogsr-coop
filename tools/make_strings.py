@@ -116,7 +116,7 @@ assert len(ids) == len(set(ids)), "duplicate id"
 for r in S:  # every language keeps the same %s count
     assert r[1].count("%s") == r[2].count("%s") == r[3].count("%s"), r[0]
 
-root = r'C:\Games\OGSR Gunslinger Addon\gamedata\config\text'
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gamedata', 'config', 'text')  # the repo's copy (tools/deploy.sh installs it)
 # The game reads its text as single bytes: Russian/Ukrainian files must be windows-1251 like the game's own (UTF-8
 # shows as garbage). English is plain ASCII either way.
 def write(path, col, note, enc='windows-1251'):
