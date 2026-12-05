@@ -953,7 +953,7 @@ if ($Tests -contains "grenade") {
 # script-only parts: coop_zones.test_<name> logs "* COOP: test <name>: PASS ..." or "FAIL ..."
 $LuaParts = @("hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
 # parts whose result is what the GUEST's log shows after the host's "test <name>:" line
-$LuaGuestCheck = @{ autodoc = '(?s)(?=.*COOP autodoc: ogse_autodoc_ad_healing_msg_text)(?=.*COOP autodoc: bleeding stopped)(?=.*COOP autodoc: ogse_autodoc_rad_long_exposure_2_text)'; loopfx = '(?s)looped particle \[[^\]]+\] #\d+ plays here.*looped particle #\d+ stopped here'; ambient = 'world sound \[ambient\\fire2\] once' }
+$LuaGuestCheck = @{ autodoc = '(?s)\A(?=.*COOP autodoc: ogse_autodoc_ad_healing_msg_text)(?=.*COOP autodoc: bleeding stopped)(?=.*COOP autodoc: ogse_autodoc_rad_long_exposure_2_text)'; loopfx = '(?s)looped particle \[[^\]]+\] #\d+ plays here.*looped particle #\d+ stopped here'; ambient = 'world sound \[ambient\\fire2\] once' }
 $luaRes = [ordered]@{}
 foreach ($lp in $LuaParts) {
     if ($Tests -notcontains $lp) { continue }
