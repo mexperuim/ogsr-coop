@@ -99,7 +99,7 @@ $AllParts = [ordered]@{
     grenade = @{ Host = @("-coop_test_lua", "grenade", "-coop_test_throw", "-coop_trace"); Guest = @("-coop_test_throw") } # both players throw a grenade and fire a launcher; read the explosion lines in both logs (also sends a PDA message)
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
     martyr = @{ Host = @("-coop_test_lua", "martyr"); Guest = @() } # a wounded Monolith soldier cries "Monolith!" and blows his grenade when the guest walks up
-    invuse = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_invuse") } # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
+    invuse = @{ Host = @("-coop_test_lua", "invuse", "-coop_dump_motions"); Guest = @("-coop_test_invuse") } # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
     exofit = @{ Host = @("-coop_test_lua", "exofit"); Guest = @("-coop_test_exofit") } # the guest fits an exoskeleton onto its outfit (its own player scripts)
     medkit = @{ Host = @("-coop_test_lua", "medkit"); Guest = @("-coop_test_talk", "-coop_test_talk_medkit") } # the guest gives a wounded loner a medkit from its own bag
     martyrrun = @{ Host = @("-coop_test_lua", "martyrrun"); Guest = @() } # the same, but the guest runs off when the pin is pulled: unhurt

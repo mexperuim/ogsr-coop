@@ -327,14 +327,27 @@ void CActor::coop_use_anim_start(LPCSTR section)
             kind = k.kind;
             break;
         }
-    const u32 len = kind == 3 ? 6000 : 3800;
+    const u32 len = kind == 3 ? 8000 : 2600;
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;
     m_coop_use_end = Device.dwTimeGlobal + len;
-    string64 nm;
-    xr_sprintf(nm, "item_%u_attack_0", u32(kind));
-    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm).valid();
-    Msg("* COOP: player [%u] uses [%s]: body animation item_%u (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
+    // -coop_dump_motions: once, every animation this player model has (to pick gestures from)
+    static bool dumped = false;
+    if (!dumped && strstr(Core.Params, "-coop_dump_motions"))
+        if (IKinematicsAnimated* KA = smart_cast<IKinematicsAnimated*>(Visual()))
+        {
+            dumped = true;
+            for (u16 sl = 0; sl < KA->LL_MotionsSlotCount(); ++sl)
+            {
+                shared_motions& sm = const_cast<shared_motions&>(KA->LL_MotionsSlot(sl));
+                xr_string line;
+                for (const auto& it : *sm.cycle())
+                    line += xr_string(it.first.c_str()) + " ";
+                Msg("* COOP motions slot %u (%u): %s", sl, u32(sm.cycle()->size()), line.c_str());
+            }
+        }
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 3 ? "kurit_1" : "drink_stand_0").valid();
+    Msg("* COOP: player [%u] uses [%s]: %s gesture (%s)", ID(), section, kind == 3 ? "smoking" : "hand-to-mouth", has ? "found" : "MISSING on this model");
 }
 
 void CActor::g_SetAnimation(u32 mstate_rl)
@@ -607,14 +620,17 @@ void CActor::g_SetAnimation(u32 mstate_rl)
             M_torso = ST->m_torso_idle;
     }
 
-    // COOP: another player using an item - its torso plays the NPC item animation (take out, use, put away)
+    // COOP: another player using an item - a quick standing gesture: one hand-to-mouth drag of the NPCs' standing
+    // smoke (stoya_kurit_1) for food, drinks and medicine; the whole standing smoke for a cigarette
     if (this != Actor() && m_coop_use_end && Device.dwTimeGlobal < m_coop_use_end)
     {
-        const u32 t = Device.dwTimeGlobal - m_coop_use_start, total = m_coop_use_end - m_coop_use_start;
-        LPCSTR stage = t < 800 ? "draw_0" : (t + 900 < total ? "attack_0" : (m_coop_use_kind == 3 ? "drop_0" : "holster_0"));
-        string64 nm;
-        xr_sprintf(nm, "item_%u_%s", u32(m_coop_use_kind), stage);
-        const MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
+        const u32 t = Device.dwTimeGlobal - m_coop_use_start;
+        LPCSTR nm = "drink_stand_0"; // the player model's standing drink (hand to mouth)
+        if (m_coop_use_kind == 3)
+            nm = (t / 2600) % 2 ? "kurit_2" : "kurit_1";
+        MotionID mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(nm);
+        if (!mid.valid())
+            mid = smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe("drink_stand_0");
         if (mid.valid())
             M_torso = mid;
     }
