@@ -49,6 +49,8 @@ single-player game is not changed.
  - Both players need the same co-op version (1.4). English and Russian games
    can play together.
  - Mods that change the same scripts as co-op (see Uninstall) will conflict.
+ - Guest left behind or stuck (after a story teleport or a cutscene)? Either
+   player opens the console (~) and types: coop_regroup
  - Problems: send the log from the game folder's _appdata_\logs (host) or
    _appdata_guest_\logs (guest).
 

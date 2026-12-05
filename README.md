@@ -52,6 +52,12 @@ Download the zip from **[Releases](../../releases/latest)** and follow `README-C
 3. Both players run `Play Co-op.bat` and click **Co-op** in the main menu. One hosts, the other joins with the host's
    address.
 
+## Console commands
+
+| Command | What it does |
+|---|---|
+| `coop_regroup` | Moves the guest to the host's side (2 m away, on walkable ground). Use it when a story teleport, a cutscene or a fall left the guest behind or stuck. Either player can type it: open the console with `~`, type `coop_regroup`, press Enter. |
+
 ## Community
 
 OGSR Gunslinger Addon itself (downloads, updates, support) lives on the official **[OGSR Discord](https://discord.com/servers/ogsr-508530704674455562)**.
