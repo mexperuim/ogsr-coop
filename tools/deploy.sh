@@ -1,0 +1,20 @@
+#!/bin/sh
+# Deploy the built co-op engine + co-op game files INTO a game install. Only built/shipped files go there - the source
+# and the git repo stay in this repo (a game installer once wiped a repo kept inside the game folder).
+# Usage (repo root): sh tools/deploy.sh "/c/Games/OGSR Gunslinger Addon"
+set -e
+GAME="${1:-/c/Games/OGSR Gunslinger Addon}"
+[ -f "$GAME/bin_x64/xrEngine.exe" ] || { echo "not a game folder: $GAME"; exit 1; }
+if tasklist 2>/dev/null | grep -qi xrEngine.exe; then echo "xrEngine is running - close it first"; exit 1; fi
+mkdir -p "$GAME/bin_x64_coop"
+cp engine/bin_x64/xrEngine.exe engine/bin_x64/xrEngine.pdb "$GAME/bin_x64_coop/"
+for f in OpenAL32.dll dbghelp.dll discord-rpc.dll ffx_fsr2_api_dx11_x64.dll ffx_fsr2_api_x64.dll nvngx_dlss.dll splash.png; do
+    [ -f "$GAME/bin_x64/$f" ] && cp "$GAME/bin_x64/$f" "$GAME/bin_x64_coop/"
+done
+(cd gamedata && find . -type f) | while read -r f; do
+    mkdir -p "$GAME/gamedata/$(dirname "$f")"
+    cp "gamedata/$f" "$GAME/gamedata/$f"
+done
+cp "release_src/Play Co-op.bat" "$GAME/"
+cp Coop-AutoTest.ps1 "$GAME/"          # dev test harness (not shipped)
+echo "deployed to $GAME"
