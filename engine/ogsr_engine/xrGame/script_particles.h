@@ -41,6 +41,7 @@ private:
     Fmatrix m_transform;
     u32 m_coop_id = 0; // COOP: a looped effect relayed to guests under this id (0 = not)
     void coop_loop_started();
+    void coop_loop_stopped();
 
 public:
     CScriptParticlesCustom* m_particles;

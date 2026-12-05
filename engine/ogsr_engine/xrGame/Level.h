@@ -121,6 +121,14 @@ public:
     void coop_clear_cse();
     void coop_apply_env(NET_Packet& P);
     void coop_apply_fx(NET_Packet& P);
+    void coop_send_physics(); // host, main thread
+    void coop_apply_physics(NET_Packet& P);
+    void coop_guest_check_connection(); // guest: lost the host mid-game -> reconnect (follows it to its level)
+    CSE_Abstract* coop_cse(u16 id) const // guest: the host's server entity for an object (nullptr = none)
+    {
+        auto it = m_coop_cse_map.find(id);
+        return it == m_coop_cse_map.end() ? nullptr : it->second;
+    }
 
 private:
     XRNetClient m_coop_client;
@@ -131,6 +139,9 @@ private:
     // COOP guest: the host weather effect last applied here, and whether any host weather has arrived yet
     shared_str m_coop_env_fx;
     bool m_coop_env_synced{false};
+    // COOP physics sync: host = objects sent as moving last tick; guest = (id, host rest pos, check time) to trace
+    xr_set<u16> m_coop_phys_moving;
+    xr_vector<std::pair<u16, std::pair<Fvector, u32>>> m_coop_phys_rest_checks;
 
 public:
 
@@ -429,7 +440,9 @@ enum ECoopFxOp : u8
     eCoopFxSndVolume, // name: the game volume factor ("%.3f"), "" = back to normal (psy zones mute the world)
 };
 void coop_fx_to(u16 actor, u8 op, LPCSTR name, int id, bool cyclic); // COOP host: one effect for one guest's screen
+bool coop_host_live(); // host with a guest in the game
 bool coop_host_blowout_active();
 struct GAME_NEWS_DATA;
 void coop_relay_news(const GAME_NEWS_DATA& news);
+struct GAME_NEWS_DATA;
 void coop_relay_fx(ECoopFxOp op, LPCSTR name, int id, bool cyclic);

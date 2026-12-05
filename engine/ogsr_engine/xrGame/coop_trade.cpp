@@ -54,6 +54,7 @@
 
 extern bool g_coop_guest_live;
 extern xr_set<u16> g_coop_guest_owned;
+bool g_coop_news_local_only = false; // read by coop_relay_news: a co-op notice for this machine's player only
 static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out);
 static xr_map<u16, u16> g_held; // other players' hands: actor -> item (coop_held_apply)
 u16 coop_guest_held(u16 actor)
@@ -257,7 +258,9 @@ void coop_notice(LPCSTR raw)
     news.texture_name = "ui\\ui_iconsTotal";
     news.tex_rect.set(498.f, 235.f, 83.f, 47.f);
     news.show_time = 5000;
+    g_coop_news_local_only = true;
     Actor()->AddGameNews(news);
+    g_coop_news_local_only = false;
 }
 
 static CUICoopTradeWnd* coop_trade_wnd()

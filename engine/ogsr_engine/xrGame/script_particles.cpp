@@ -94,6 +94,7 @@ CScriptParticles::CScriptParticles(LPCSTR caParticlesName)
 
 CScriptParticles::~CScriptParticles()
 {
+    coop_loop_stopped();
     if (m_particles)
     {
         // destroy particles
@@ -111,6 +112,26 @@ void CScriptParticles::Play(bool bHudMode) const
     VERIFY(m_particles);
 
     m_particles->Play(bHudMode);
+    if (!bHudMode)
+        const_cast<CScriptParticles*>(this)->coop_loop_started();
+}
+
+// COOP: a looped effect a script starts plays on every guest too (one-shots go by coop_npc_particle)
+void CScriptParticles::coop_loop_started()
+{
+    if (!m_particles || !m_particles->IsLooped())
+        return;
+    if (m_coop_id)
+        coop_loop_ps_move(m_coop_id, m_transform);
+    else
+        m_coop_id = coop_loop_ps_start(m_particles->Name().c_str(), m_transform);
+}
+
+void CScriptParticles::coop_loop_stopped()
+{
+    if (m_coop_id)
+        coop_loop_ps_stop(m_coop_id);
+    m_coop_id = 0;
 }
 
 void CScriptParticles::PlayAtPos(const Fvector& position, bool bHudMode)
@@ -125,18 +146,22 @@ void CScriptParticles::PlayAtPos(const Fvector& position, bool bHudMode)
     m_particles->UpdateParent(m_transform, {});
     if (!bHudMode && !m_particles->IsLooped()) // COOP: a one-shot effect a script plays at a spot - guests see it too
         coop_npc_particle(nullptr, m_particles->Name().c_str(), m_transform);
+    else if (!bHudMode)
+        coop_loop_started();
 }
 
 void CScriptParticles::Stop() const
 {
     VERIFY(m_particles);
     m_particles->Stop(FALSE);
+    const_cast<CScriptParticles*>(this)->coop_loop_stopped();
 }
 
 void CScriptParticles::StopDeffered() const
 {
     VERIFY(m_particles);
     m_particles->Stop(TRUE);
+    const_cast<CScriptParticles*>(this)->coop_loop_stopped();
 }
 
 void CScriptParticles::MoveTo(const Fvector& pos, const Fvector& vel)
@@ -144,6 +169,7 @@ void CScriptParticles::MoveTo(const Fvector& pos, const Fvector& vel)
     VERIFY(m_particles);
     m_transform.translate_over(pos);
     m_particles->UpdateParent(m_transform, vel);
+    coop_loop_ps_move(m_coop_id, m_transform);
 }
 
 void CScriptParticles::XFORMMoveTo(const Fvector& pos)
@@ -151,6 +177,7 @@ void CScriptParticles::XFORMMoveTo(const Fvector& pos)
     VERIFY(m_particles);
     m_transform.translate_over(pos);
     m_particles->SetXFORM(m_transform);
+    coop_loop_ps_move(m_coop_id, m_transform);
 }
 
 void CScriptParticles::SetDirection(const Fvector& dir)
@@ -162,6 +189,7 @@ void CScriptParticles::SetDirection(const Fvector& dir)
     matrix.translate_over(m_transform.c);
     m_transform.set(matrix);
     m_particles->UpdateParent(matrix, {});
+    coop_loop_ps_move(m_coop_id, m_transform);
 }
 
 void CScriptParticles::SetOrientation(float yaw, float pitch, float roll)
@@ -171,6 +199,7 @@ void CScriptParticles::SetOrientation(float yaw, float pitch, float roll)
     matrix.translate_over(m_transform.c);
     m_transform.set(matrix);
     m_particles->UpdateParent(matrix, {});
+    coop_loop_ps_move(m_coop_id, m_transform);
 }
 
 bool CScriptParticles::IsPlaying() const

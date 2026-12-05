@@ -168,6 +168,17 @@ void CLevel::ClientReceive()
                 coop_apply_fx(*P);
         }
         break;
+        case M_COOP_PHYS: {
+            if (m_bCoopRemote)
+                coop_apply_physics(*P);
+        }
+        break;
+        case M_COOP_TRADE: {
+            extern void coop_trade_client_receive(NET_Packet & P);
+            if (m_bCoopRemote)
+                coop_trade_client_receive(*P);
+        }
+        break;
         default: break;
         }
         // integrity (co-op guest): a host message read past its end came out as zeros there - log it

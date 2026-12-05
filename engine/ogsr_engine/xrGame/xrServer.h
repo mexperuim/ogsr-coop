@@ -87,8 +87,12 @@ public:
     void coop_send_env();
     // COOP: send a packet to every remote (guest) client that is in the game; false if there was none
     bool coop_send_to_guests(NET_Packet& P);
-    // COOP: send a packet to every remote (guest) client that is in the game; false if there was none
-    bool coop_send_to_guests(NET_Packet& P);
+    // COOP: send a packet to the remote client that plays this actor; false if none
+    bool coop_send_to_actor(u16 actor_id, NET_Packet& P);
+    // COOP: call fn(actor entity, client name) for every remote guest that has an actor
+    void coop_for_each_guest(const std::function<void(CSE_Abstract*, LPCSTR)>& fn);
+    // COOP: the remote client that plays this actor (nullptr if none)
+    xrClientData* coop_client_of_actor(u16 actor_id);
 
 private:
 

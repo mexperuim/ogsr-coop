@@ -170,50 +170,6 @@ void CStalkerAnimationManager::coop_update_remote()
 {
     m_skeleton_animated->UpdateTracks();
     const MotionID* c = m_coop_ids;
-    auto play_head = [&]() {
-        head().animation(c[2] ? c[2] : assign_head_animation());
-        head().play(m_skeleton_animated, head_play_callback, &object(), false);
-    };
-    if (c[0])
-    {
-        global().reset();
-        torso().reset();
-        legs().reset();
-        script().animation(c[0]);
-        script().play(m_skeleton_animated, script_play_callback, &object(), false, false, m_script_bone_part_mask);
-        play_head();
-        return;
-    }
-    script().reset();
-    if (c[1])
-    {
-        torso().reset();
-        legs().reset();
-        global().animation(c[1]);
-        global().play(m_skeleton_animated, global_play_callback, &object(), false, false, m_script_bone_part_mask);
-        play_head();
-        return;
-    }
-    global().reset();
-    play_head();
-    if (c[3])
-    {
-        torso().animation(c[3]);
-        torso().play(m_skeleton_animated, torso_play_callback, &object(), false);
-    }
-    if (c[4])
-    {
-        legs().animation(c[4]);
-        legs().play(m_skeleton_animated, legs_play_callback, &object(), false, false);
-    }
-    if (c[3] && c[4])
-        torso().synchronize(m_skeleton_animated, m_legs);
-}
-
-void CStalkerAnimationManager::coop_update_remote()
-{
-    m_skeleton_animated->UpdateTracks();
-    const MotionID* c = m_coop_ids;
     auto play_head_layer = [&]() {
         head().animation(c[2] ? c[2] : assign_head_animation());
         head().play(m_skeleton_animated, head_play_callback, &object(), false);
@@ -258,12 +214,6 @@ void CStalkerAnimationManager::update_impl()
 {
     if (!object().g_Alive())
         return;
-
-    if (m_coop_remote)
-    {
-        coop_update_remote();
-        return;
-    }
 
     if (m_coop_remote)
     {

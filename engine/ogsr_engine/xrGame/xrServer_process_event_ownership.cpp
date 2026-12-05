@@ -37,7 +37,10 @@ void xrServer::Process_event_ownership(NET_Packet& P, ClientID sender, u32 time,
     xrClientData* c_parent = e_parent->owner;
     xrClientData* c_from = ID_to_client(sender);
 
-    if ((GetServerClient() != c_from) && (c_parent != c_from))
+    // COOP: stashes and bodies belong to the host's client, but a guest may put items into them too
+    const bool shared_container = smart_cast<CSE_InventoryBox*>(e_parent) ||
+        (smart_cast<CSE_ALifeCreatureAbstract*>(e_parent) && !smart_cast<CSE_ALifeCreatureAbstract*>(e_parent)->g_Alive());
+    if ((GetServerClient() != c_from) && (c_parent != c_from) && !shared_container)
     {
         // trust only ServerClient or new_ownerClient
         return;

@@ -41,7 +41,9 @@ enum
 
     M_COOP_ENV, // COOP host->guest: weather cycle + running weather effect
     M_COOP_FX, // COOP host->guest: a camera/post-process effector or 2D sound the host's blowout script played
-    M_COOP_FX, // COOP host->guest: a camera/post-process effector or 2D sound the host's blowout script played
+    M_COOP_NEWS, // host PDA news/tips -> guests (coop_relay_news)
+    M_COOP_PHYS, // COOP host->guest: physics state of loose items / physics objects that are moving or just stopped
+    M_COOP_TRADE, // COOP both ways: give items/money, player-to-player trade window (coop_trade.h)
 };
 
 enum

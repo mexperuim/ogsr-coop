@@ -513,6 +513,24 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
         VERIFY(verify_entities());
     }
     break;
+    case M_COOP_TRADE: {
+        // COOP: a guest's give/trade request. Moving items runs ownership events + A-Life -> main thread.
+        if (CL && !CL->flags.bLocal && !m_coop_main_thread_pass)
+        {
+            NET_Packet copy = P;
+            copy.r_pos = 0;
+            m_coop_net_cs.Enter();
+            m_coop_pending_main_msgs.emplace_back(sender, copy);
+            m_coop_net_cs.Leave();
+            break;
+        }
+        if (CL && CL->owner)
+        {
+            extern void coop_trade_host_receive(NET_Packet & P, u16 from_actor);
+            coop_trade_host_receive(P, CL->owner->ID);
+        }
+    }
+    break;
     case M_SAVE_GAME: {
         game->save_game(P, sender);
         VERIFY(verify_entities());
@@ -735,6 +753,8 @@ void xrServer::ProceedCoopNetEvents()
                 if (CSE_Abstract* A = D->owner; A && A->ID_Parent == 0xffff && ID_to_entity(A->ID) == A)
                 {
                     Msg("* COOP: guest [%s] left - removing its actor id[%u] and %u item(s)", CL->name.c_str(), A->ID, u32(A->children.size()));
+                    extern void coop_kit_capture(CSE_Abstract * guest_actor, LPCSTR name);
+                    coop_kit_capture(A, CL->name.c_str()); // recorded first: they come back when the guest does
                     D->owner = nullptr;
                     Perform_destroy(A, net_flags(TRUE, TRUE));
                 }
@@ -922,6 +942,48 @@ void xrServer::coop_send_env()
     last_cycle = cycle;
     last_fx = fx;
     next_send = Device.dwTimeGlobal + 1000;
+}
+
+void xrServer::coop_for_each_guest(const std::function<void(CSE_Abstract*, LPCSTR)>& fn)
+{
+    csPlayers.Enter();
+    for (u32 i = 0; i < net_Players.size(); ++i)
+    {
+        xrClientData* CL = (xrClientData*)net_Players[i];
+        if (!CL->flags.bLocal && CL->owner && ID_to_entity(CL->owner->ID) == CL->owner)
+            fn(CL->owner, CL->name.c_str());
+    }
+    csPlayers.Leave();
+}
+
+xrClientData* xrServer::coop_client_of_actor(u16 actor_id)
+{
+    xrClientData* found = nullptr;
+    csPlayers.Enter();
+    for (u32 i = 0; i < net_Players.size() && !found; ++i)
+    {
+        xrClientData* CL = (xrClientData*)net_Players[i];
+        if (!CL->flags.bLocal && CL->owner && CL->owner->ID == actor_id)
+            found = CL;
+    }
+    csPlayers.Leave();
+    return found;
+}
+
+bool xrServer::coop_send_to_actor(u16 actor_id, NET_Packet& P)
+{
+    bool sent = false;
+    csPlayers.Enter();
+    for (u32 i = 0; i < net_Players.size(); ++i)
+    {
+        xrClientData* CL = (xrClientData*)net_Players[i];
+        if (CL->flags.bLocal || !CL->net_Ready || !CL->owner || CL->owner->ID != actor_id)
+            continue;
+        SendTo(CL->ID, P, net_flags(TRUE, TRUE));
+        sent = true;
+    }
+    csPlayers.Leave();
+    return sent;
 }
 
 bool xrServer::coop_send_to_guests(NET_Packet& P)

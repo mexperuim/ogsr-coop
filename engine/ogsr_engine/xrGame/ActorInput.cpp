@@ -39,11 +39,26 @@
 bool g_bAutoClearCrouch = true;
 extern int g_bHudAdjustMode;
 
-// COOP: a guest in a car is its passenger: only the car's view keys reach it (the host drives)
-static bool coop_passenger_blocks(CHolderCustom* holder, int cmd)
+// COOP: a guest's car runs on the host: only the view keys reach the guest's copy. A passenger's other keys do
+// nothing; the driver's drive keys go to the host (press / release; holding needs nothing more)
+static bool coop_guest_car_key(CHolderCustom* holder, int cmd, int how) // how: 1 press, 0 release, 2 hold
 {
-    return xrnet_is_guest() && smart_cast<CCar*>(holder) && cmd != kCAM_1 && cmd != kCAM_2 && cmd != kCAM_3;
+    CCar* car = smart_cast<CCar*>(holder);
+    if (car && !xrnet_is_guest() && !car->coop_host_passenger())
+        car = nullptr; // the host drives its own car
+    if (!car || cmd == kCAM_1 || cmd == kCAM_2 || cmd == kCAM_3)
+        return false;
+    if (how == 2 && (cmd == kUP || cmd == kDOWN || cmd == kLEFT || cmd == kRIGHT)) // looking around
+        return false;
+    if (car->m_coop_guest_drives && how != 2 && CCar::coop_drive_key(cmd))
+    {
+        coop_send_drive_key(car->ID(), cmd, how == 1);
+        if (Actor() && (cmd == kL_STRAFE || cmd == kR_STRAFE)) // our hands on the wheel
+            Actor()->steer_Vehicle(how == 1 ? (cmd == kR_STRAFE ? 1 : -1) : 0);
+    }
+    return true;
 }
+static bool coop_passenger_blocks(CHolderCustom* holder, int cmd) { return coop_guest_car_key(holder, cmd, 2); }
 
 void CActor::IR_OnKeyboardPress(int cmd)
 {
@@ -80,7 +95,7 @@ void CActor::IR_OnKeyboardPress(int cmd)
 
     if (m_holder && kUSE != cmd)
     {
-        if (coop_passenger_blocks(m_holder, cmd))
+        if (coop_guest_car_key(m_holder, cmd, 1))
             return;
         m_holder->OnKeyboardPress(cmd);
         if (m_holder->allowWeapon() && inventory().Action(cmd, CMD_START))
@@ -216,7 +231,7 @@ void CActor::IR_OnKeyboardRelease(int cmd)
 
         if (m_holder)
         {
-            if (coop_passenger_blocks(m_holder, cmd))
+            if (coop_guest_car_key(m_holder, cmd, 0))
                 return;
             m_holder->OnKeyboardRelease(cmd);
 

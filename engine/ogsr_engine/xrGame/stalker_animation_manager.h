@@ -172,15 +172,6 @@ public:
 private:
     void coop_update_remote();
 
-public:
-    // COOP: a guest runs no scripts for NPCs (scripts pick sitting/camp/scripted animations, and its own AI picks from
-    // a body that seems to stand still): the host sends what each layer plays, the guest plays exactly that
-    bool m_coop_remote = false;
-    MotionID m_coop_ids[5]; // script, global, head, torso, legs
-
-private:
-    void coop_update_remote();
-
 #ifdef DEBUG
 private:
     void add_animation_stats(const ANIMATION_ID& animation_id, const BLEND_ID* blend_id, bool just_started);

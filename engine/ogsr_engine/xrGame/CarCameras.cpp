@@ -27,7 +27,7 @@ void CCar::cam_Update(float dt, float fov)
     // bool							owner = !!Owner();
 
     Fvector cam_pos = m_camera_position;
-    if (xrnet_is_guest()) // COOP: the guest's view from the passenger seat
+    if (xrnet_is_guest() ? !m_coop_guest_drives : m_coop_driver != u16(-1)) // COOP: the view from the passenger seat
         cam_pos.x = -cam_pos.x;
     XFORM().transform_tiny(P, cam_pos);
 

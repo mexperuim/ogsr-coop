@@ -35,7 +35,10 @@ enum ECoopTradeOp : u8
     ctSleepAsk, // guest used a sleeping bag: game time is shared, so the host is asked to sleep (it decides)
     ctSpawnItem, // guest: stringZ section, float condition - its player scripts give it an item (a consumable back, or one paid for by
                  // items it just destroyed: exoskeleton on/off, repair-kit parts; host checks and spawns it)
-    ctRide, // guest: u16 car (0xffff = got out) - it rides as a car's passenger (the host seats its character)
+    ctRide, // guest: u16 car (0xffff = got out), vec3 pos - it gets into a car (the host seats its character, and
+            // makes it the driver when nobody drives: ctRideRole)
+    ctTraderAsk, // guest: u16 trader - ours has no animation yet: the host answers with ctTraderAnim
+    ctDriveKey, // guest: u16 car, u8 key (EGameActions), u8 pressed - the driving guest's keys; the host runs the car
     ctLuaAsk, // guest: stringZ op, stringZ args - its player scripts ask the host's coop_zones.guest_ask (a fixed list of ops)
     // host -> player
     ctOpen = 128, // u16 partner (host -> player ops start here: 1..127 are free for player -> host requests)
@@ -73,7 +76,9 @@ enum ECoopTradeOp : u8
     ctZones, // u16 n, n x {u16 zone, u8 enabled}: anomaly zones (campfire flames too) the host's scripts switched
     ctLamps, // u16 n, n x {u16 lamp, u8 on}: lamps the host's scripts switched (and all of them for a new guest)
     ctNpcParticle, // u16 object, stringZ particle, vec3 pos, vec3 dir, vec3 up: a script plays a one-shot effect on an NPC (host)
-    ctLoopParticle, // u8 sub (0 start: u32 id, stringZ name, vec3 pos/dir/up; 1 move: u32 id, vec3 pos/dir/up; 2 stop: u32 id): looped scripted effects (host)
+    ctRideFwd, // u16 rider, u16 car (0xffff = got out), vec3 where it stands, u8 driver: another player in a car (host)
+    ctNpcHeld, // u16 n, n x {u16 stalker, u16 item (0xffff = empty hands)}: what NPCs hold on the host
+    ctRideRole, // u16 car, u8 driver: the host's answer to ctRide - this guest drives the car (1) or rides along (0)
     ctLoopParticle, // u8 sub (0 start: u32 id, stringZ name, vec3 pos/dir/up; 1 move: u32 id, vec3 pos/dir/up; 2 stop: u32 id): looped scripted effects (host)
     ctMissileThrow, // u16 missile, matrix xform, vec3 direction, float force, u16 thrower: a hand grenade/bolt leaves a hand (either way; the host forwards)
     ctLauncherShot, // u16 rocket, matrix xform, vec3 velocity, u16 shooter, stringZ grenade ammo: a player fired an under-barrel grenade (either way; the host forwards)
@@ -163,12 +168,11 @@ void coop_lua_guest_item_spawn(LPCSTR section, float condition); // guest player
 void coop_lua_guest_item_release(u16 id); // guest player scripts: alife():release of one of our own items
 void coop_lua_spawn_for_guest(u16 guest, LPCSTR sect, float cond, int rounds, int addons, int ammo_type); // host scripts
 void coop_send_ride(u16 car, const Fvector& pos); // guest: in / out of a car as its passenger (pos: where it stands now)
+void coop_send_drive_key(u16 car, int cmd, bool pressed); // guest driver: a drive key to the host
+void coop_host_ride(u16 car, bool driver); // host: our player in a car (0xffff = got out) -> every guest sees it seated
 void coop_lua_guest_ask(LPCSTR op, LPCSTR args); // guest player scripts -> host coop_zones.guest_ask
 void coop_lua_answer_guest(u16 guest, LPCSTR op, LPCSTR args); // host script -> that guest's coop_guest_player.host_answer
 void coop_npc_particle(CObject* who, LPCSTR name, const Fmatrix& at); // host: a script's one-shot particle on an NPC
-u32 coop_loop_ps_start(LPCSTR name, const Fmatrix& at); // host: a script's looped effect starts -> its relay id (0 = not relayed)
-void coop_loop_ps_move(u32 id, const Fmatrix& at);
-void coop_loop_ps_stop(u32 id);
 u32 coop_loop_ps_start(LPCSTR name, const Fmatrix& at); // host: a script's looped effect starts -> its relay id (0 = not relayed)
 void coop_loop_ps_move(u32 id, const Fmatrix& at);
 void coop_loop_ps_stop(u32 id);

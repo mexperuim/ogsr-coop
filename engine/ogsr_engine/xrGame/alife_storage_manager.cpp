@@ -83,6 +83,8 @@ void CALifeStorageManager::save(LPCSTR save_name, bool update_name)
     writer->w(dest_data, dest_count);
     xr_free(dest_data);
     FS.w_close(writer);
+    extern void coop_kit_on_save(LPCSTR sav_path);
+    coop_kit_on_save(temp); // COOP: the guests' kits, next to the save
 #ifdef DEBUG
     Msg("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)", m_save_name, temp, source_count, dest_count + 4);
 #else // DEBUG
@@ -144,6 +146,8 @@ bool CALifeStorageManager::load(LPCSTR save_name)
 
     string_path file_name;
     FS.update_path(file_name, "$game_saves$", m_save_name);
+    extern void coop_kit_on_load(LPCSTR sav_path);
+    coop_kit_on_load(file_name); // COOP: the guests' kits recorded with this save (none = none)
 
     IReader* stream;
     stream = FS.r_open(file_name);

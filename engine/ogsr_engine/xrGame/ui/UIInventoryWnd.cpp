@@ -397,6 +397,11 @@ void CUIInventoryWnd::AttachAddon(PIItem item_to_upgrade)
     PlaySnd(eInvAttachAddon);
     R_ASSERT(item_to_upgrade);
 
+    if (coop_guest_addon_request(item_to_upgrade, CurrentIItem(), nullptr)) // COOP guest: the host does it
+    {
+        SetCurrentItem(nullptr);
+        return;
+    }
     item_to_upgrade->Attach(CurrentIItem(), true);
 
     SetCurrentItem(nullptr);
@@ -406,6 +411,8 @@ void CUIInventoryWnd::DetachAddon(const char* addon_name)
 {
     PlaySnd(eInvDetachAddon);
 
+    if (coop_guest_addon_request(CurrentIItem(), nullptr, addon_name)) // COOP guest: the host does it
+        return;
     CurrentIItem()->Detach(addon_name, true);
 }
 

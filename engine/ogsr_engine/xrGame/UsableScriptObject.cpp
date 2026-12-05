@@ -4,6 +4,8 @@
 #include "script_game_object.h"
 #include "script_callback_ex.h"
 #include "game_object_space.h"
+#include "coop_trade.h"
+#include "Actor.h"
 
 using namespace luabind;
 
@@ -20,6 +22,10 @@ bool CUsableScriptObject::use(CGameObject* who_use)
     VERIFY(who_use);
     CGameObject* pThis = smart_cast<CGameObject*>(this);
     VERIFY(pThis);
+
+    // COOP guest: no scripts here - the host runs this object's use (a door opens there and syncs back)
+    if (who_use == smart_cast<CGameObject*>(Actor()) && coop_guest_use(pThis->ID()))
+        return true;
 
     pThis->callback(GameObject::eUseObject)(pThis->lua_game_object(), who_use->lua_game_object());
 

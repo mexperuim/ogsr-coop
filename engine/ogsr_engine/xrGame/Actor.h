@@ -565,7 +565,8 @@ public:
     void coop_net_ImportCSE(CSE_ALifeCreatureActor* A);
     // COOP: another player riding as a passenger in a car (its own machine has it in the seat): sit it there
     u16 m_coop_ride_car{u16(-1)};
-    void coop_set_ride(u16 car_id, const Fvector& out_pos);
+    bool m_coop_ride_driver{false}; // ... at the wheel (else the mirrored passenger seat)
+    void coop_set_ride(u16 car_id, const Fvector& out_pos, bool driver = false);
     void coop_ride_update();
     // test hooks: step beside the car and get in the way the Use key does - the get-in event, which the server sends
     // to every player (the direct attach the tests used before skipped that, and missed the host's get-in seating its
