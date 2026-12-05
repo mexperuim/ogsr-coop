@@ -526,6 +526,23 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_knifeslot, host): once the player carries a wpn_pm outside the knife slot and that slot
+    // is empty, put the PM there the way the inventory screen does (select the slot, then move it) - once
+    {
+        static const bool test_ks = !!strstr(Core.Params, "-coop_test_knifeslot");
+        static bool done = false;
+        if (test_ks && !done && Server && Actor() && !Actor()->inventory().m_slots[KNIFE_SLOT].m_pIItem)
+            for (PIItem it : Actor()->inventory().m_all)
+                if (it && it->object().cNameSect() == "wpn_pm")
+                {
+                    done = true;
+                    it->SetSlot(KNIFE_SLOT);
+                    const bool ok = it->GetSlot() == KNIFE_SLOT && Actor()->inventory().Slot(it);
+                    Msg("* COOP: test knifeslot: PM into the knife slot: %s", ok ? "ok" : "refused");
+                    break;
+                }
+    }
+
     // COOP test hook (-coop_test_regroup, guest): once the host's player is over 50 m away, type coop_regroup (once)
     {
         static const bool test_regroup = !!strstr(Core.Params, "-coop_test_regroup");

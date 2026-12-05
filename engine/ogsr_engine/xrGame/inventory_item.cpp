@@ -111,6 +111,10 @@ void CInventoryItem::Load(LPCSTR section)
             SetSlot(m_slots[0]);
     }
 
+    // COOP build: a pistol (an item for the pistol slot only) also fits the knife slot - in the engine rather than in
+    // each pistol's config, so weapon mods that replace the pistol configs keep it (user's old knife-slot mod)
+    const bool coop_pistol = GetSlotsCount() == 1 && m_slots[0] == FIRST_WEAPON_SLOT;
+
     if (Core.Features.test(xrCore::Feature::forcibly_equivalent_slots))
     {
         // В OGSR, первый и второй оружейные слоты принудительно
@@ -125,6 +129,8 @@ void CInventoryItem::Load(LPCSTR section)
                 m_slots.push_back(FIRST_WEAPON_SLOT);
         }
     }
+    if (coop_pistol && !IsPlaceable(KNIFE_SLOT, KNIFE_SLOT))
+        m_slots.push_back(KNIFE_SLOT);
 
     // Description
     if (pSettings->line_exist(section, "description"))

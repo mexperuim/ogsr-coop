@@ -1299,8 +1299,8 @@ function test_knifeslot()
 	end
 	local pm = ks_id and level.object_by_id(ks_id)
 	if not pm then return ks_step > 10 end
-	if ks_step == 3 then db.actor:move_to_slot(pm, 0) end
-	if ks_step >= 4 then
+	-- (the engine hook -coop_test_knifeslot moves it into slot 0 the way the inventory screen does)
+	if ks_step >= 6 then
 		local s0 = db.actor:item_in_slot(0)
 		log1("* COOP: test knifeslot: " .. ((s0 and s0:id() == ks_id) and "PASS the PM sits in the knife slot" or ("FAIL slot 0 holds [" .. (s0 and s0:section() or "-") .. "]")))
 		return true
