@@ -327,6 +327,35 @@ void CActor::coop_use_anim_start(LPCSTR section)
             kind = k.kind;
             break;
         }
+    // the prop: the item's own NPC prop section ("<item>_a"), else the kind's (bottle, bread, sausage, cigarette)
+    string128 own;
+    xr_sprintf(own, "%s_a", section);
+    LPCSTR byk = kind == 4 ? "vodka_a" : kind == 2 ? "bread_a" : kind == 1 ? "kolbasa_a" : kind == 3 ? "sigaret" : nullptr;
+    LPCSTR prop = nullptr;
+    for (LPCSTR c : {(LPCSTR)own, byk})
+        if (c && pSettings->section_exist(c) && pSettings->line_exist(c, "visual") && pSettings->line_exist(c, "attach_bone_name"))
+        {
+            prop = c;
+            break;
+        }
+    if (!prop || m_coop_use_vis_sect != prop)
+    {
+        if (m_coop_use_vis)
+            ::Render->model_Delete(m_coop_use_vis);
+        m_coop_use_vis = nullptr;
+        m_coop_use_vis_sect = prop;
+        m_coop_use_bone = u16(-1);
+        if (prop)
+        {
+            m_coop_use_vis = ::Render->model_Create(pSettings->r_string(prop, "visual"));
+            Fvector ang = pSettings->r_fvector3(prop, "attach_angle_offset");
+            m_coop_use_ofs.setHPB(ang.x, ang.y, ang.z);
+            m_coop_use_ofs.c = pSettings->r_fvector3(prop, "attach_position_offset");
+            if (IKinematics* K = smart_cast<IKinematics*>(Visual()))
+                m_coop_use_bone = K->LL_BoneID(pSettings->r_string(prop, "attach_bone_name"));
+        }
+    }
+    Msg("* COOP: player [%u] holds prop [%s] (bone %u)", ID(), prop ? prop : "none", u32(m_coop_use_bone));
     const u32 len = kind == 3 ? 7000 : 3600;
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;

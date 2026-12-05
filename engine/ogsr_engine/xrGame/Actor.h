@@ -328,6 +328,11 @@ public:
     u32 m_coop_use_start = 0, m_coop_use_end = 0;
     u8 m_coop_use_kind = 0;
     void coop_use_anim_start(LPCSTR section);
+    // ... and holds the item: the NPCs' prop model (vodka_a, bread_a...) in its right hand
+    IRenderVisual* m_coop_use_vis = nullptr;
+    shared_str m_coop_use_vis_sect;
+    Fmatrix m_coop_use_ofs;
+    u16 m_coop_use_bone = u16(-1);
 
     // callback на анимации модели актера
     void SetCallbacks();
