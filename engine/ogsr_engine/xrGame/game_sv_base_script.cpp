@@ -22,8 +22,11 @@ using namespace luabind;
 CUISequencer* g_tutorial = NULL;
 CUISequencer* g_tutorial2 = NULL;
 
+bool coop_scene_tutorial(LPCSTR name); // coop_trade.cpp
 void start_tutorial(LPCSTR name)
 {
+    if (g_pGameLevel && coop_scene_tutorial(name)) // COOP: story scenes play on the guests too
+        return;
     if (g_tutorial)
     {
         VERIFY(!g_tutorial2);
@@ -38,6 +41,8 @@ void start_tutorial(LPCSTR name)
 
 void stop_tutorial()
 {
+    if (g_pGameLevel)
+        coop_scene_tutorial(nullptr);
     if (g_tutorial)
         g_tutorial->Stop();
 }

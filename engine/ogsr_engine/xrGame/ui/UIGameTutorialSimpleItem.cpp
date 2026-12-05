@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UIGameTutorial.h"
+#include "../Level.h"
 #include "UIWindow.h"
 #include "UIStatic.h"
 #include "UIXmlInit.h"
@@ -297,7 +298,8 @@ void CUISequenceSimpleItem::OnKeyboardPress(int dik)
         if (is_binded(itm.m_action, dik))
         {
             luabind::functor<void> functor_to_call;
-            const bool functor_exists = ai().script_engine().functor(itm.m_functor.c_str(), functor_to_call);
+            // COOP guest: the host runs the scene's scripts
+            const bool functor_exists = !(g_pGameLevel && Level().CoopRemote()) && ai().script_engine().functor(itm.m_functor.c_str(), functor_to_call);
             ASSERT_FMT_DBG(functor_exists, "!![%s] Cannot find script function described in tutorial item [%s]", __FUNCTION__, itm.m_functor.c_str());
             if (functor_exists)
                 functor_to_call();

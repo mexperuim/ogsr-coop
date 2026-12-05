@@ -451,6 +451,8 @@ CScriptGameObject* GetTargetObj()
 
 void hide_indicators()
 {
+    if (coop_scene_hud(true)) // COOP: a guest's dialog hides the talking guest's HUD only
+        return;
     HUD().GetUI()->UIGame()->HideShownDialogs();
 
     HUD().GetUI()->HideGameIndicators();
@@ -459,6 +461,7 @@ void hide_indicators()
 
 void show_indicators()
 {
+    coop_scene_hud(false);
     HUD().GetUI()->ShowGameIndicators();
     HUD().GetUI()->ShowCrosshair();
 }
@@ -538,12 +541,15 @@ extern bool g_bDisableAllInput;
 
 void disable_input()
 {
+    if (coop_scene_input(true)) // COOP: a guest's dialog locks the talking guest only
+        return;
     g_bDisableAllInput = true;
     if (Actor())
         Actor()->PickupModeOff();
 }
 void enable_input()
 {
+    coop_scene_input(false);
     g_bDisableAllInput = false;
 
     Fvector2 pos = GetUICursor()->GetCursorPosition();

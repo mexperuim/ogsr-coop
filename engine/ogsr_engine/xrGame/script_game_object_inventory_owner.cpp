@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "coop_trade.h"
 #include "script_game_object.h"
 #include "InventoryOwner.h"
 #include "coop_party.h"
@@ -881,9 +882,18 @@ bool CScriptGameObject::attachable_item_enabled() const
     return (attachable_item->enabled());
 }
 
-void CScriptGameObject::RestoreWeapon() { Actor()->SetWeaponHideState(INV_STATE_BLOCK_ALL, false); }
+void CScriptGameObject::RestoreWeapon()
+{
+    coop_scene_weapon(false); // COOP: guests get theirs back too
+    Actor()->SetWeaponHideState(INV_STATE_BLOCK_ALL, false);
+}
 
-void CScriptGameObject::HideWeapon() { Actor()->SetWeaponHideState(INV_STATE_BLOCK_ALL, true); }
+void CScriptGameObject::HideWeapon()
+{
+    if (coop_scene_weapon(true)) // COOP: a story scene hides the guests' weapons too; a guest's dialog only its own
+        return;
+    Actor()->SetWeaponHideState(INV_STATE_BLOCK_ALL, true);
+}
 
 int CScriptGameObject::animation_slot() const
 {

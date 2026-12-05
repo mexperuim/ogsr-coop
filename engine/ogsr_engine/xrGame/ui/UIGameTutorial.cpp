@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UIGameTutorial.h"
+#include "../Level.h"
 #include "UIWindow.h"
 #include "UIStatic.h"
 #include "UIXmlInit.h"
@@ -23,7 +24,9 @@ void CUISequenceItem::Load(CUIXml* xml, int idx)
     LPCSTR str;
     bool functor_exists;
     int j;
-    int f_num = xml->GetNodesNum(xml->GetLocalRoot(), "function_on_start");
+    // COOP guest: the host runs the scripts of a story scene; ours only shows it
+    const bool coop_guest = g_pGameLevel && Level().CoopRemote();
+    int f_num = coop_guest ? 0 : xml->GetNodesNum(xml->GetLocalRoot(), "function_on_start");
     m_start_lua_functions.resize(f_num);
     for (j = 0; j < f_num; ++j)
     {
@@ -32,7 +35,7 @@ void CUISequenceItem::Load(CUIXml* xml, int idx)
         THROW3(functor_exists, "Cannot find script function described in tutorial item ", str);
     }
 
-    f_num = xml->GetNodesNum(xml->GetLocalRoot(), "function_on_stop");
+    f_num = coop_guest ? 0 : xml->GetNodesNum(xml->GetLocalRoot(), "function_on_stop");
     m_stop_lua_functions.resize(f_num);
     for (j = 0; j < f_num; ++j)
     {
