@@ -1261,6 +1261,69 @@ function test_aimguest()
 	return false
 end
 
+-- test part blowout (-coop_test_lua blowout, host, each second): starts a blowout now (the weather manager's next
+-- surge time set to now), keeps both players outside any hideout, logs the stages; PASS once the deadly stage has hurt
+-- the guest through the host (its health drops while it stands outside)
+local bo_step, bo_hp, bo_try, bo_stages = 0, nil, 0, {}
+function test_blowout()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	bo_step = bo_step + 1
+	local wm = dsh_cop_weather.get_weather_mgr()
+	if bo_step == 1 then
+		if has_alife_info("pre_blowout") then
+			log1("* COOP: test blowout: a blowout is already on")
+		else
+			wm.next_surge_time = game.get_game_time() + seconds2ctime(10)
+			for _, fc in pairs(wm.forecasts) do
+				fc.surge_frame_assigned = false
+				for _, pt in ipairs(fc.forecast) do pt.surge_start = nil end
+			end
+			wm:update_forecast()
+			wm.next_update = nil
+			log1("* COOP: test blowout: next surge set to now")
+		end
+	end
+	-- both out in the open: a hideout keeps the hit off (the guest's on the host by the same check)
+	local inside = ogse_hideouts.npc_inside_safe_zone(db.actor) or ogse_hideouts.npc_inside_safe_zone(g)
+	if inside and bo_try < 40 then
+		bo_try = bo_try + 1
+		local base = db.actor:position()
+		local a, r = math.rad(bo_try * 47), 25 + (bo_try % 5) * 15
+		local v = level.vertex_id(vector():set(base.x + r * math.cos(a), base.y, base.z + r * math.sin(a)))
+		if v and v < 4294967295 then
+			local p = level.vertex_position(v)
+			db.actor:set_actor_position(p)
+			coop.teleport_guest(g:id(), vector():set(p.x + 4, p.y, p.z), -1000)
+		end
+	end
+	for _, info in ipairs({"pre_blowout", "pre_blowout2", "blowout", "first_blowout"}) do
+		if has_alife_info(info) and not bo_stages[info] then
+			bo_stages[info] = true
+			log1(string.format("* COOP: test blowout: stage [%s] at step %d", info, bo_step))
+		end
+	end
+	local deadly = has_alife_info("blowout") and ogse_surge_mgr.is_surge_started
+	if deadly and not bo_hp then bo_hp = g.health end
+	-- nobody dies of the test
+	if db.actor.health < 0.5 then db.actor.health = 1 end
+	if bo_step % 5 == 0 then
+		log1(string.format("* COOP: test blowout: step %d surge %s deadly %s, host %s hp %.2f, guest %s hp %.2f",
+			bo_step, tostring(ogse_surge_mgr.is_surge_started), tostring(deadly), inside and "inside?" or "outside",
+			db.actor.health, ogse_hideouts.npc_inside_safe_zone(g) and "inside" or "outside", g.health))
+	end
+	if bo_hp and g.health < bo_hp - 0.02 then
+		log1(string.format("* COOP: test blowout: PASS the guest was hurt outside (hp %.2f -> %.2f)", bo_hp, g.health))
+		return true
+	end
+	if bo_step >= 300 then
+		log1("* COOP: test blowout: FAIL " .. (bo_stages.blowout and "the guest was never hurt" or "no deadly stage in 300 s"))
+		return true
+	end
+	return false
+end
+
 -- test part grenade (host, each second): both players get a hand grenade, an AK-74 with a grenade launcher and VOGs;
 -- both sides run -coop_test_throw (throw, then launcher) and -coop_trace logs every explosion
 local gren_given, gren_moved = false, false

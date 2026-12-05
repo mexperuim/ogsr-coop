@@ -927,15 +927,15 @@ void xrServer::coop_send_env()
 
     NET_Packet P;
     P.w_begin(M_COOP_ENV);
-    P.w_stringZ(cycle.c_str());
+    P.w_stringZ(cycle.size() ? cycle.c_str() : ""); // (an empty shared_str has no c_str)
     P.w_u8(wfx ? 1 : 0);
     if (wfx)
     {
-        P.w_stringZ(fx.c_str());
+        P.w_stringZ(fx.size() ? fx.c_str() : "");
         P.w_float(env.GetWeatherFXElapsed());
     }
-    P.w_stringZ(first.c_str()); // the weathers of the two sky frames the blend runs between (empty while an effect plays)
-    P.w_stringZ(next.c_str());
+    P.w_stringZ(first.size() ? first.c_str() : ""); // the weathers of the two sky frames the blend runs between (empty while an effect plays)
+    P.w_stringZ(next.size() ? next.c_str() : "");
 
     if (!coop_send_to_guests(P))
         return;

@@ -149,7 +149,7 @@ public:
         w_dir(C);
         w_float(mag);
     }
-    IC void w_stringZ(LPCSTR S) { w(S, (u32)xr_strlen(S) + 1); }
+    IC void w_stringZ(LPCSTR S) { if (!S) S = ""; w(S, (u32)xr_strlen(S) + 1); } // COOP: an empty shared_str's c_str() is null
     IC void w_stringZ(shared_str& p)
     {
         if (*p)

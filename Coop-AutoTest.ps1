@@ -98,6 +98,7 @@ $AllParts = [ordered]@{
     hostawayold = @{ Host = @("-coop_test_lua", "hostaway", "-coop_no_viewer_sched"); Guest = @() } # same, with the old scheduling (to compare; expected to show jumps)
     grenade = @{ Host = @("-coop_test_lua", "grenade", "-coop_test_throw", "-coop_trace"); Guest = @("-coop_test_throw") } # both players throw a grenade and fire a launcher; read the explosion lines in both logs (also sends a PDA message)
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
+    blowout = @{ Host = @("-coop_test_lua", "blowout"); Guest = @() } # host: a blowout starts now; both players stand outside; the guest must be hurt (fx relay counted in the report)
     hostaway = @{ Host = @("-coop_test_lua", "hostaway"); Guest = @() } # host goes 180-400 m away: NPCs near the guest must still move smoothly there (no jumps over 0.5 m per update)
     story  = @{ Host = @("-coop_test_lua", "story"); Guest = @() } # host: a guest's kill/hit counts as the player's, NPC "sees/near the actor" counts the guest
     zonehit = @{ Host = @("-coop_test_zonehit"); Guest = @() } # host: zone helper script hurts the guest every 5 s (guest hp drops)
@@ -925,6 +926,18 @@ if (($Tests -contains "hostaway" -or $Tests -contains "hostawayold") -and $G.Log
     Write-Host "[autotest] hostaway  : $($result.HostAway)"
 }
 
+# blowout: a forced blowout's deadly stage hurts the guest outside (host's lua verdict) and its effects reached the guest
+$result.Blowout = "n/a"
+if ($Tests -contains "blowout" -and $H.Log) {
+    $hT = Read-Shared $H.Log.FullName; $gT = if ($G.Log) { Read-Shared $G.Log.FullName } else { "" }
+    $hits = ([regex]::Matches($hT, 'blowout hit -> guest')).Count
+    $fx = "fx sent $(([regex]::Matches($hT, 'COOP: fx -> guest')).Count) / got $(([regex]::Matches($gT, 'COOP: fx <- host')).Count)"
+    $m = [regex]::Match($hT, 'test blowout: (PASS|FAIL)[^
+]*')
+    $result.Blowout = $(if (-not $m.Success) { "NOT RUN" } elseif ($m.Groups[1].Value -eq "PASS" -and $hits -gt 0) { "OK" } else { "BROKEN" }) + " ($($m.Value); hits on guest $hits; $fx)"
+    Write-Host "[autotest] blowout   : $($result.Blowout)"
+}
+
 # grenade: both players' hand grenade and launcher grenade (4) explode on the host (damage) and at the same spot on
 # the guest (for show), each at least 10 m from where it left; neither player dies
 $result.Grenade = "n/a"
@@ -974,7 +987,7 @@ foreach ($lp in $LuaParts) {
 $luaBroken = @($luaRes.Values | Where-Object { $_ -match '^(BROKEN|NOT RUN)' }).Count -gt 0
 
 # parts that didn't run are reported as skipped and never fail the run
-$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
+$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
 foreach ($k in $partResult.Keys) { if ($Tests -notcontains $k) { $result[$partResult[$k]] = "skipped" } }
 if ($Tests -notcontains "trade") { $result.Kit = $(if ($result.Kit -match '^OK') { $result.Kit } else { "skipped" }) }
 $pass = ($result.Host -eq "OK" -and $result.Guest -eq "OK" -and $result.Soak -eq "OK" -and $result.SaveLoad -in "OK", "skipped" -and $result.NpcSync -notmatch '^(FROZEN|DRIFT)' -and $result.GuestFire -notmatch '^NOT' -and $result.Combat -notmatch '^(DEATH MISMATCH|BODIES)' -and $result.Reconnect -in "OK", "skipped" -and $result.Jump -notmatch 'CRASH|TIMEOUT' -and $result.Env -notmatch '^MISMATCH' -and $result.Phys -notmatch '^(NOT SYNCED|DRIFT)' -and $result.Rules -notmatch '^BROKEN' -and $result.Pickup -notmatch '^BROKEN' -and $result.Trade -notmatch '^BROKEN' -and $result.Kit -notmatch '^MISMATCH' -and $result.Ammo -notmatch '^BROKEN' -and $result.HostAmmo -notmatch '^BROKEN' -and $result.Gear -notmatch '^BROKEN' -and $result.Cond -notmatch '^BROKEN' -and $result.Quest -notmatch '^BROKEN' -and $result.Talk -notmatch '^BROKEN' -and $result.Reward -notmatch '^BROKEN' -and $result.NpcTrade -notmatch '^BROKEN' -and $result.Marks -notmatch '^BROKEN' -and $result.Names -notmatch '^BROKEN' -and $result.Outfit -notmatch '^BROKEN' -and $result.Suicide -notmatch '^BROKEN' -and $result.Relations -notmatch '^BROKEN' -and $result.Lamps -notmatch '^BROKEN' -and $result.GuestPlayer -notmatch '^BROKEN' -and $result.Stash -notmatch '^BROKEN' -and $result.Car -notmatch '^BROKEN' -and $result.Ride -notmatch '^BROKEN' -and $result.Drive -notmatch '^BROKEN' -and $result.HostRide -notmatch '^BROKEN' -and $result.HostFirst -notmatch '^BROKEN' -and $result.HostDrive -notmatch '^BROKEN' -and $result.NpcView -notmatch '^BROKEN' -and $result.HostAway -notmatch '^BROKEN' -and $result.Integrity -notmatch '^BROKEN' -and $result.Lang -notmatch '^BROKEN' -and $result.Grenade -notmatch '^BROKEN' -and -not $luaBroken)

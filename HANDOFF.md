@@ -32,6 +32,13 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
 - The "test on an unmodded GA install" item is done: the game was reinstalled fresh after the wipe and all of the
   above ran on it.
 
+- Blowout test part `blowout` (host `-coop_test_lua blowout`): sets the weather manager's next surge to now; the
+  surge starts ~2 min later, deadly stage ~4 min; both players kept outside; PASS when the guest is hurt. Run with
+  `-SoakSec 300`. PASS 2026-12-05 (77 hits on the guest, fx 28/28). It found a host CRASH: coop_send_env wrote a null
+  string while the blowout's weather effect played (empty shared_str c_str) - fixed there and in NET_Packet::w_stringZ.
+- Join checks re-run 2026-12-05: right password joins; wrong password and `-coop_test_files_differ` are refused with
+  the right message.
+
 ## Known, not fixed
 - The fire bot shoots the nearest NPC: on the Cordon save Sidorovich's guards fight back and can kill both players
   (then a combined run's kit check sees the dropped gun). Run `fire` alone there.
