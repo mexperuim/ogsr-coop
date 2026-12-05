@@ -1,5 +1,5 @@
 ================================================================================
- OGSR GUNSLINGER ADDON - CO-OP 1.4
+ OGSR GUNSLINGER ADDON - CO-OP 1.5
 ================================================================================
 
 Play the OGSR Gunslinger Addon campaign with a friend over the internet:
@@ -46,7 +46,7 @@ single-player game is not changed.
  - Both players travel together; the game doesn't pause in co-op.
  - Quests, map markers and rewards are shared. Trade with the other player:
    look at them and press Use.
- - Both players need the same co-op version (1.4). English and Russian games
+ - Both players need the same co-op version (1.5). English and Russian games
    can play together.
  - Mods that change the same scripts as co-op (see Uninstall) will conflict.
  - Guest left behind or stuck (after a story teleport or a cutscene)? Either
@@ -72,6 +72,7 @@ single-player game is not changed.
    scripts\ui_ogse_random_reward_choose_item.script,
    scripts\mob_death.script, scripts\sr_sound.script, scripts\xr_conditions.script,
    scripts\xr_death.script, scripts\xr_hit.script, scripts\xr_logic.script,
-   scripts\xr_meet.script, sounds\coop\monolith_cry.ogg
+   scripts\xr_meet.script, sounds\coop\monolith_cry.ogg,
+   meshes\actors\coop_use_animation.omf, meshes\actors\coop_props\
  Co-op saves still load in single-player.
 ================================================================================
