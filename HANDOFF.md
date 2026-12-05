@@ -1,4 +1,35 @@
-# >>> 2026-12-04 - READ THIS FIRST <<<
+# >>> 2026-12-05 - RESTORED AFTER THE WIPE - READ THIS FIRST <<<
+
+The game folder (and the repo inside it) was wiped 2026-12-04 by an installer. Source now lives in C:\Dev\ogsr-coop
+(private GitHub repo), rebuilt from the session logs; `tools/deploy.sh` installs only built files into the game.
+
+## Verified on the rebuilt engine (2026-12-05, user's saves "day 1. 06-05. cordon" / "...blood stone artifact")
+PASS one by one: fire, fireaimed, phys, rules, pickup, trade, quest, ammo, hostammo, gear, outfit, marks, names,
+integrity, artbelt, teleport, hud, scene, monsterfx, autodoc, devices, zonehit, suicide, relations, lamps, story,
+loopfx, ambient, guestplayer, stash, car, ride, drive, hostride, hostfirst, hostdrive, aimreact, grenade, hostjump,
+hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, talkarmed, npctrade, reward, lang
+(rus + ukr), cond + rejoin, save-load, level jump by host and by guest, Co-op panel host + join on a fresh profile.
+
+## Lost in the replay, restored by hand
+- Story-scene call sites (input lock / HUD hide / tutorials / weapon hide never reached guests): recovery/hand/03_scene.py.
+- Post-1.2 coop_zones.script aim-test edits, newest HANDOFF/TODO/audit, make_strings.py, dev start scripts.
+
+## Fixed while verifying (all committed)
+- A guest's launcher grenade could vanish on reload: another player's weapon copy now replays a reload for show
+  without spending ammo (WeaponMagazined.cpp `coop_replay`). The host's copy used to win the race for the VOG.
+- Truncated guest messages handled on the main thread (trade etc.) are now caught as malformed too.
+- Harness: autodoc regex hang; guest profile created on a fresh install; tests that need a gun get one
+  (`-coop_test_kit`, ammo/aim/gear) - the user's day-1 save has only a knife.
+
+## Known, not fixed
+- aimguest fails before dawn (06:05): stalkers don't see a guest in the dark (the host they do). 1.2 passed only in
+  daylight - same behaviour, never tested at night.
+- Regular (non-co-op) build: the main-menu Co-op button reads `ui_mm_coop` (its string table never loads the co-op
+  text). The message box after clicking it now has plain English.
+- The fire bot shoots the nearest NPC: on the Cordon save Sidorovich's guards fight back and can kill both players
+  (then a combined run's kit check sees the dropped gun). Run `fire` alone there.
+
+# 2026-12-04 - (before the wipe)
 
 ## Where it stands
 - All committed. Release zip `release\OGSR-GA-Coop-1.2.zip` rebuilt 2026-12-04 from 3ca1cc0's engine + current
