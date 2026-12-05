@@ -5,6 +5,8 @@ friend: one host, one guest, over the internet. The world, story and saves are t
 own character, inventory and health. The normal single-player game is untouched (co-op uses its own exe in
 `bin_x64_coop\`).
 
+**Latest version: [1.4](../../releases/latest)** (both players need the same version).
+
 ![Host and guest in Sidorovich's bunker](showcase/screenshots/20261129T1426_both_views_bunker.jpg)
 
 ## What works
@@ -20,11 +22,13 @@ own character, inventory and health. The normal single-player game is untouched 
   anomalies, blowouts and the psy fields hit both players. Weather, wind, gusts and sun rays match, and the guest's
   loading screen waits for the host's weather.
 - **The guest is a full player.** Its own inventory, health, radiation (with a detector), bleeding, food and sleep. It
-  can trade with the other player (look at them and press Use), and its kit is saved with the host's save.
+  can trade with the other player (look at them and press Use), and its kit is saved with the host's save. It can
+  fit an exoskeleton onto its armor, and in its own dialogs its own items are used (e.g. a medkit for a wounded
+  stalker). Dialog rewards go to both players.
 - **Co-op extras:**
   - Pistols fit in the knife slot.
   - **Monolith martyrdom:** a wounded Monolith soldier may play dead, then cry "Monolith!" and blow himself up when
-    you walk up to loot him.
+    you walk up to loot him. You get about 3 s to run.
 - **The connection is safe.** It is encrypted (ECDH + AES-256-GCM), can have an optional password, and checks that
   both players have the same game files. It is direct IP over UDP 5445 and works with Tailscale, ZeroTier or Radmin
   VPN.
@@ -41,7 +45,7 @@ More in [showcase/](showcase/), including every weapon in the game:
 
 ## Install and play
 
-Download the zip from **Releases** and follow `README-COOP.txt` inside it:
+Download the zip from **[Releases](../../releases/latest)** and follow `README-COOP.txt` inside it:
 
 1. Install OGSR Gunslinger Addon and run it once.
 2. Extract the zip into the game folder.
