@@ -918,12 +918,10 @@ void CLevel::coop_apply_env(NET_Packet& P)
     extern shared_str coop_env_cycle_of(CEnvironment & env, const CEnvDescriptor* d);
     if (!wfx && first.size() && next.size() && !env.IsWeatherFXPlaying())
     {
+        // (also when the cycles match: the guest may have stepped to its next frame on its own - the host's may differ)
         const shared_str f0 = coop_env_cycle_of(env, env.Current[0]), f1 = coop_env_cycle_of(env, env.Current[1]);
-        if (f0 != first || f1 != next)
-        {
+        if (env.coop_set_frames(first, next))
             Msg("* COOP: env <- host: sky frames from [%s] -> [%s] (were [%s] -> [%s])", first.c_str(), next.c_str(), f0.c_str(), f1.c_str());
-            env.coop_set_frames(first, next);
-        }
     }
     // the host's per-frame wind and sun rays (its weather script rolls them at random for each frame)
     if (frames && !env.IsWeatherFXPlaying())

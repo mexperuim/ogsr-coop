@@ -920,8 +920,14 @@ void xrServer::coop_send_env()
     const shared_str first = wfx ? shared_str() : coop_env_cycle_of(env, env.Current[0]);
     const shared_str next = wfx ? shared_str() : coop_env_cycle_of(env, env.Current[1]);
     static shared_str last_cycle, last_fx, last_next, last_first;
+    static const CEnvDescriptor *last_d0 = nullptr, *last_d1 = nullptr;
+    static float last_wind[2] = {-1.f, -1.f};
     static u32 next_send = 0;
-    const bool changed = cycle != last_cycle || fx != last_fx || next != last_next || first != last_first;
+    // a new sky frame (or new wind the weather script rolled for one) goes out at once too: the guest picks its next
+    // frame by itself until the host's arrives
+    const bool frames_changed = !wfx && (env.Current[0] != last_d0 || env.Current[1] != last_d1 ||
+                                         (env.Current[0] && env.Current[0]->wind_velocity != last_wind[0]) || (env.Current[1] && env.Current[1]->wind_velocity != last_wind[1]));
+    const bool changed = cycle != last_cycle || fx != last_fx || next != last_next || first != last_first || frames_changed;
     if (!changed && Device.dwTimeGlobal < next_send)
         return;
 
@@ -955,6 +961,10 @@ void xrServer::coop_send_env()
         Msg("* COOP: env -> guest: weather [%s] frames from [%s] -> [%s] wfx [%s]", cycle.c_str(), first.size() ? first.c_str() : "-", next.size() ? next.c_str() : "-", wfx ? fx.c_str() : "-");
     last_next = next;
     last_first = first;
+    last_d0 = env.Current[0];
+    last_d1 = env.Current[1];
+    last_wind[0] = env.Current[0] ? env.Current[0]->wind_velocity : -1.f;
+    last_wind[1] = env.Current[1] ? env.Current[1]->wind_velocity : -1.f;
     last_cycle = cycle;
     last_fx = fx;
     next_send = Device.dwTimeGlobal + 1000;

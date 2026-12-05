@@ -144,6 +144,7 @@ private:
     xr_vector<std::pair<u16, std::pair<Fvector, u32>>> m_coop_phys_rest_checks;
 
 public:
+    bool coop_env_synced() const { return m_coop_env_synced; } // COOP guest: the host's weather has arrived
 
 private:
     CObject* pCurrentControlEntity;

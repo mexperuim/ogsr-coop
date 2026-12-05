@@ -537,7 +537,21 @@ void CGamePersistent::OnFrame()
     if (!m_intro_event.empty() && !load_screen_renderer.b_registered)
         m_intro_event();
 
-    if (Device.dwPrecacheFrame == 0 && load_screen_renderer.b_registered && !GameAutopaused)
+    // COOP guest: the loading screen stays until the host's weather is applied, so the sky doesn't change in view
+    // (watchdog: 10 s, then it goes anyway and the log says so)
+    bool coop_wait_env = false;
+    if (Device.dwPrecacheFrame == 0 && load_screen_renderer.b_registered && !GameAutopaused && g_pGameLevel && Level().CoopRemote() && !Level().coop_env_synced())
+    {
+        static u32 wait_since = 0, waited_for = u32(-1);
+        if (waited_for != Device.dwFrame - 1 && waited_for != Device.dwFrame)
+            wait_since = Device.dwTimeGlobal; // a new wait (a new level load)
+        waited_for = Device.dwFrame;
+        coop_wait_env = Device.dwTimeGlobal - wait_since < 10000;
+        if (!coop_wait_env)
+            Msg("! COOP: no weather from the host 10 s after loading - showing the level anyway");
+    }
+
+    if (Device.dwPrecacheFrame == 0 && load_screen_renderer.b_registered && !GameAutopaused && !coop_wait_env)
     {
         if (psActorFlags.test(AF_KEYPRESS_ON_START))
         {

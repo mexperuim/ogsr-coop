@@ -353,20 +353,27 @@ public:
     const shared_str& GetCycleName() const { return CurrentName; }
     // COOP guest: the two sky frames the blend runs between, from the cycles the host's are from (its weather script
     // sets them apart: the first one can be from an older weather than the current one - the fog differed)
-    void coop_set_frames(const shared_str& c0, const shared_str& c1)
+    bool coop_set_frames(const shared_str& c0, const shared_str& c1) // true: the frames changed
     {
         EnvsMapIt i0 = WeatherCycles.find(c0), i1 = WeatherCycles.find(c1);
         if (i0 == WeatherCycles.end() || i1 == WeatherCycles.end() || b_wfx)
-            return;
+            return false;
         CEnvDescriptor *a = nullptr, *b = nullptr, *n = nullptr;
         SelectEnvs(&i0->second, a, b, fGameTime); // a: the frame of c0 before now
         SelectEnv(&i1->second, n, fGameTime); // n: the frame of c1 after now
+        coop_frames_held = true;
+        if (Current[0] == a && Current[1] == n)
+            return false;
         for (CEnvDescriptor* old : {Current[0], Current[1]})
             if (old && old != a && old != n)
                 old->on_unload();
         Current[0] = a;
         Current[1] = n;
+        return true;
     }
+    // COOP guest: the host chose the sky frames; a small step back of the game clock (time sync) must not make the
+    // engine reset them to the default weather's frames (fog jumped, wind dropped to the config's)
+    bool coop_frames_held = false;
     // COOP trace: where the sky blend stands, and how much the map's fog zones (modifiers) act at the camera
     float coop_blend_weight() { return Current[0] && Current[1] ? TimeWeight(fGameTime, Current[0]->exec_time, Current[1]->exec_time) : 0.f; }
     float coop_modifier_power()

@@ -420,6 +420,8 @@ void CEnvironment::SelectEnvs(float gt)
 
         if (Current[0]->exec_time > gt && Current[1]->exec_time > gt)
         {
+            if (coop_frames_held && Current[0]->exec_time - gt < 600.f) // COOP guest: wait for the clock (10 game min)
+                return;
             SetWeather(CurrentWeatherName, true);
             return;
         }
