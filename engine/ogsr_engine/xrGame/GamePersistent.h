@@ -40,8 +40,11 @@ class CGamePersistent : public IGame_Persistent, public IEventReceiver
 #endif
 
     void WeathersUpdate();
+    void start_ambient_effect(class CEnvAmbient* amb, u32 idx);
 
 public:
+    // COOP guest: the host's weather ambient rolled a wind gust; play the same one here (the guest rolls none)
+    void coop_start_ambient_effect(const shared_str& amb, u32 idx);
     ui_core* m_pUI_core;
     IReader* pDemoFile;
     u32 uTime2Change;

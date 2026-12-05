@@ -29,6 +29,7 @@
 #include "../xr_3da/CameraBase.h"
 #include "Car.h"
 #include "PHSynchronize.h"
+#include "GamePersistent.h" // COOP: host wind gusts on the guest
 
 constexpr int max_objects_size = 2 * 1024;
 constexpr int max_objects_size_in_save = 6 * 1024;
@@ -973,6 +974,21 @@ bool coop_host_blowout_active()
 
 void coop_relay_fx(ECoopFxOp op, LPCSTR name, int id, bool cyclic)
 {
+    // a wind gust the host's weather ambient rolled: every guest plays the same one (guests roll none)
+    if (op == eCoopFxAmbient)
+    {
+        if (!coop_host_live())
+            return;
+        NET_Packet P;
+        P.w_begin(M_COOP_FX);
+        P.w_u8(op);
+        P.w_stringZ(name ? name : "");
+        P.w_s32(id);
+        P.w_u8(0);
+        if (Level().Server->coop_send_to_guests(P))
+            Msg("* COOP: gust -> guest: [%s] #%d", name ? name : "", id);
+        return;
+    }
     // PDA beeps go with the news messages, which the guest gets too (coop_relay_news)
     const bool pda_sound = op == eCoopFxSound2D && name && !_strnicmp(name, "device\\pda\\pda_", 15) && _stricmp(name, "device\\pda\\pda_dead");
     // COOP: a guest's dialog step: its screen effects are that guest's
@@ -1052,6 +1068,7 @@ void CLevel::coop_apply_fx(NET_Packet& P)
         set_pp_effector_factor2(id, float(atof(name.c_str())));
     }
     break;
+    case eCoopFxAmbient: GamePersistent().coop_start_ambient_effect(name, u32(id)); break;
     case eCoopFxSndVolume: {
         extern bool g_coop_snd_muted;
         psSoundVFactor = name.size() ? float(atof(name.c_str())) : 1.f;

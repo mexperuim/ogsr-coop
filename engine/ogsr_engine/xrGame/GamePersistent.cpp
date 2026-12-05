@@ -201,6 +201,45 @@ void CGamePersistent::OnGameEnd()
     xr_delete(g_stalker_velocity_holder);
 }
 
+void CGamePersistent::start_ambient_effect(CEnvAmbient* env_amb, u32 idx)
+{
+    CEnvAmbient::SEffect* eff = idx < env_amb->effects().size() ? env_amb->effects()[idx] : nullptr;
+    if (!eff)
+        return;
+    Environment().wind_gust_factor = eff->wind_gust_factor;
+    ambient_effect_stop_time = Device.dwTimeGlobal + eff->life_time;
+    ambient_effect_wind_start = Device.fTimeGlobal;
+    ambient_effect_wind_in_time = Device.fTimeGlobal + eff->wind_blast_in_time;
+    ambient_effect_wind_end = Device.fTimeGlobal + eff->life_time / 1000.f;
+    ambient_effect_wind_out_time = Device.fTimeGlobal + eff->life_time / 1000.f + eff->wind_blast_out_time;
+    ambient_effect_wind_on = true;
+
+    ambient_particles = CParticlesObject::Create(eff->particles.c_str(), FALSE, false);
+    Fvector pos;
+    pos.add(Device.vCameraPosition, eff->offset);
+    ambient_particles->play_at_pos(pos);
+    if (eff->sound._handle())
+        eff->sound.play_at_pos(0, pos);
+
+    Environment().wind_blast_strength_start_value = Environment().wind_strength_factor;
+    Environment().wind_blast_strength_stop_value = eff->wind_blast_strength;
+
+    if (Environment().wind_blast_strength_start_value == 0.f)
+        Environment().wind_blast_start_time.set(0.f, eff->wind_blast_direction.x, eff->wind_blast_direction.y, eff->wind_blast_direction.z);
+    else
+        Environment().wind_blast_start_time.set(0.f, Environment().wind_blast_direction.x, Environment().wind_blast_direction.y, Environment().wind_blast_direction.z);
+    Environment().wind_blast_stop_time.set(0.f, eff->wind_blast_direction.x, eff->wind_blast_direction.y, eff->wind_blast_direction.z);
+}
+
+// COOP guest: the host's gust (its weather ambient + effect index); not indoors, not over one still playing
+void CGamePersistent::coop_start_ambient_effect(const shared_str& amb, u32 idx)
+{
+    if (!g_pGameLevel || IsActorInHideout() || ambient_particles)
+        return;
+    if (CEnvAmbient* env_amb = Environment().AppendEnvAmb(amb))
+        start_ambient_effect(env_amb, idx);
+}
+
 void CGamePersistent::WeathersUpdate()
 {
     if (g_pGamePersistent->Environment().USED_COP_WEATHER)
@@ -274,41 +313,17 @@ void CGamePersistent::WeathersUpdate()
                                 }
                             }
                 */
-                // start effect
-                if (!bIndoor && !ambient_particles && Device.dwTimeGlobal > ambient_effect_next_time)
+                // start effect (COOP: a guest rolls none - the host sends each gust it rolls, coop_start_ambient_effect)
+                if (Level().CoopRemote())
+                    ;
+                else if (!bIndoor && !ambient_particles && Device.dwTimeGlobal > ambient_effect_next_time)
                 {
-                    CEnvAmbient::SEffect* eff = env_amb->get_rnd_effect();
-                    if (eff)
+                    if (!env_amb->effects().empty())
                     {
-                        Environment().wind_gust_factor = eff->wind_gust_factor;
+                        const u32 idx = Random.randI(env_amb->effects().size());
                         ambient_effect_next_time = Device.dwTimeGlobal + env_amb->get_rnd_effect_time();
-                        ambient_effect_stop_time = Device.dwTimeGlobal + eff->life_time;
-                        ambient_effect_wind_start = Device.fTimeGlobal;
-                        ambient_effect_wind_in_time = Device.fTimeGlobal + eff->wind_blast_in_time;
-                        ambient_effect_wind_end = Device.fTimeGlobal + eff->life_time / 1000.f;
-                        ambient_effect_wind_out_time = Device.fTimeGlobal + eff->life_time / 1000.f + eff->wind_blast_out_time;
-                        ambient_effect_wind_on = true;
-
-                        ambient_particles = CParticlesObject::Create(eff->particles.c_str(), FALSE, false);
-                        Fvector pos;
-                        pos.add(Device.vCameraPosition, eff->offset);
-                        ambient_particles->play_at_pos(pos);
-                        if (eff->sound._handle())
-                            eff->sound.play_at_pos(0, pos);
-
-                        Environment().wind_blast_strength_start_value = Environment().wind_strength_factor;
-                        Environment().wind_blast_strength_stop_value = eff->wind_blast_strength;
-
-                        if (Environment().wind_blast_strength_start_value == 0.f)
-                        {
-                            Environment().wind_blast_start_time.set(0.f, eff->wind_blast_direction.x, eff->wind_blast_direction.y, eff->wind_blast_direction.z);
-                        }
-                        else
-                        {
-                            Environment().wind_blast_start_time.set(0.f, Environment().wind_blast_direction.x, Environment().wind_blast_direction.y,
-                                                                    Environment().wind_blast_direction.z);
-                        }
-                        Environment().wind_blast_stop_time.set(0.f, eff->wind_blast_direction.x, eff->wind_blast_direction.y, eff->wind_blast_direction.z);
+                        start_ambient_effect(env_amb, idx);
+                        coop_relay_fx(eCoopFxAmbient, env_amb->name().c_str(), int(idx), false);
                     }
                 }
                 else if (!ambient_particles && Device.dwTimeGlobal > ambient_effect_next_time)

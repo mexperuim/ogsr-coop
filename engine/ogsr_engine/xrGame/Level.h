@@ -439,6 +439,7 @@ enum ECoopFxOp : u8
     eCoopFxSound2D,
     eCoopFxPPFactor, // name: the factor ("%.3f")
     eCoopFxSndVolume, // name: the game volume factor ("%.3f"), "" = back to normal (psy zones mute the world)
+    eCoopFxAmbient, // name: the weather ambient's section, id: its effect index - a wind gust (leaves, dust, its sound)
 };
 void coop_fx_to(u16 actor, u8 op, LPCSTR name, int id, bool cyclic); // COOP host: one effect for one guest's screen
 bool coop_host_live(); // host with a guest in the game
