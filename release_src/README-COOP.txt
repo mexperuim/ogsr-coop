@@ -1,5 +1,5 @@
 ================================================================================
- OGSR GUNSLINGER ADDON - CO-OP 1.2
+ OGSR GUNSLINGER ADDON - CO-OP 1.3
 ================================================================================
 
 Play the OGSR Gunslinger Addon campaign with a friend over the internet:
@@ -46,7 +46,7 @@ single-player game is not changed.
  - Both players travel together; the game doesn't pause in co-op.
  - Quests, map markers and rewards are shared. Trade with the other player:
    look at them and press Use.
- - Both players need the same co-op version (1.2). English and Russian games
+ - Both players need the same co-op version (1.3). English and Russian games
    can play together.
  - Mods that change the same scripts as co-op (see Uninstall) will conflict.
  - Problems: send the log from the game folder's _appdata_\logs (host) or

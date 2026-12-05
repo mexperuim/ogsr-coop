@@ -30,3 +30,4 @@ engine/_TEMP/
 *.tlog
 *.lastbuildstate
 _build_log.txt
+release/
