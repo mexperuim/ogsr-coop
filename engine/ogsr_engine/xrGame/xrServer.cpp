@@ -679,7 +679,28 @@ void xrServer::ProceedPendingConnects()
             m_coop_main_thread_pass = true;
             OnMessage(msg.second, msg.first);
             m_coop_main_thread_pass = false;
+            coop_check_malformed(msg.second, msg.first.value());
         }
+    }
+}
+
+// integrity: a guest message read past its end (truncated / malformed - another build or a bug). Its values came out as
+// zeros. Logged; a guest that keeps sending them is dropped (it reconnects with a fresh world).
+void xrServer::coop_check_malformed(NET_Packet& P, u32 peer_id)
+{
+    if (!P.r_overflow)
+        return;
+    u16 type = 0;
+    memcpy(&type, P.B.data, sizeof(type));
+    const u32 n = ++m_coop_bad_msgs[peer_id];
+    u16 ev = 0xffff, dest = 0xffff; // M_EVENT: [u16 type][u32 time][u16 event][u16 destination]
+    if (type == M_EVENT && P.B.count >= 10)
+        memcpy(&ev, P.B.data + 6, 2), memcpy(&dest, P.B.data + 8, 2);
+    Msg("! COOP: malformed message from peer [%u]: type %u (event %u to [%u]), %u bytes (%u so far)", peer_id, u32(type), u32(ev), u32(dest), P.B.count, n);
+    if (n == 20)
+    {
+        Msg("! COOP: peer [%u] keeps sending malformed messages - dropping it", peer_id);
+        m_coop_net.Kick(peer_id, 0);
     }
 }
 
@@ -725,23 +746,7 @@ void xrServer::ProceedCoopNetEvents()
         break;
         case SCoopNetEvent::ePacket: {
             OnMessage(e.P, cid);
-            // integrity: a guest message read past its end (truncated / malformed - another build or a bug). Its values
-            // came out as zeros. Logged; a guest that keeps sending them is dropped (it reconnects with a fresh world).
-            if (e.P.r_overflow)
-            {
-                u16 type = 0;
-                memcpy(&type, e.P.B.data, sizeof(type));
-                const u32 n = ++m_coop_bad_msgs[e.peer_id];
-                u16 ev = 0xffff, dest = 0xffff; // M_EVENT: [u16 type][u32 time][u16 event][u16 destination]
-                if (type == M_EVENT && e.P.B.count >= 10)
-                    memcpy(&ev, e.P.B.data + 6, 2), memcpy(&dest, e.P.B.data + 8, 2);
-                Msg("! COOP: malformed message from peer [%u]: type %u (event %u to [%u]), %u bytes (%u so far)", e.peer_id, u32(type), u32(ev), u32(dest), e.P.B.count, n);
-                if (n == 20)
-                {
-                    Msg("! COOP: peer [%u] keeps sending malformed messages - dropping it", e.peer_id);
-                    m_coop_net.Kick(e.peer_id, 0);
-                }
-            }
+            coop_check_malformed(e.P, e.peer_id); // (a message deferred to the main thread is checked there)
         }
         break;
         case SCoopNetEvent::eDisconnect: {

@@ -69,6 +69,7 @@ private:
     xrCriticalSection m_coop_net_cs;
     xr_deque<SCoopNetEvent> m_coop_net_events;
     xr_map<u32, u32> m_coop_bad_msgs; // integrity: malformed messages per guest peer
+    void coop_check_malformed(NET_Packet& P, u32 peer_id); // after a guest message was handled
 public:
     void ProceedCoopNetEvents(); // main thread only (CLevel::OnFrame)
 private:

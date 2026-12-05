@@ -288,13 +288,13 @@ void CLevel::ClientSend()
             }
         }
 
-        // test hook (-coop_test_integrity, guest): 6 s after the weapon is drawn, a truncated message (the host must log it
+        // test hook (-coop_test_integrity, guest): 6 s after the guest is in, a truncated message (the host must log it
         // as malformed and carry on); 3 s later the last reliable message is sent again as captured (a replay: the host
         // must drop the connection, and this guest reconnects on its own). Once per process.
         static const bool test_integrity = !!strstr(Core.Params, "-coop_test_integrity");
         static u32 integ_at = 0;
         static int integ_stage = 0;
-        if (test_integrity && coop_weapon_drawn && integ_stage < 2)
+        if (test_integrity && integ_stage < 2) // (the guest is in: its actor exists - it may carry no gun)
         {
             if (!integ_at)
                 integ_at = Device.dwTimeGlobal + 6000;
@@ -316,11 +316,11 @@ void CLevel::ClientSend()
             }
         }
 
-        // test hook (-coop_test_sleepask, guest): 8 s after the weapon is drawn, run what using a sleeping bag runs
+        // test hook (-coop_test_sleepask, guest): 8 s after the guest is in, run what using a sleeping bag runs
         // (the host must log "asks to sleep")
         static const bool test_sleep = !!strstr(Core.Params, "-coop_test_sleepask");
         static u32 sleep_at = 0;
-        if (test_sleep && coop_weapon_drawn && sleep_at != u32(-1))
+        if (test_sleep && sleep_at != u32(-1)) // (no gun needed)
         {
             if (!sleep_at)
                 sleep_at = Device.dwTimeGlobal + 8000;
