@@ -7,9 +7,14 @@ S = [
 ("coop_title", "Co-op", "Кооператив", "Кооператив"),
 ("ui_mm_coop", "Co-op", "Кооператив", "Кооператив"),
 ("coop_the_host", "The host", "Хост", "Хост"),
+("coop_hud_host", "CO-OP HOST", "КООП: ХОСТ", "КООП: ХОСТ"),
+("coop_hud_guest", "CO-OP GUEST", "КООП: ГОСТЬ", "КООП: ГІСТЬ"),
 ("coop_your_partner", "Your partner", "Ваш напарник", "Ваш напарник"),
 ("coop_a_player", "A player", "Игрок", "Гравець"),
 # giving and trading between players
+("coop_use_host_only", "Only the host can use that.", "Это может использовать только хост.", "Це може використати лише хост."),
+("coop_car_host_only", "A co-op partner is driving this car.", "Этой машиной управляет напарник.", "Цією машиною керує напарник."),
+("coop_stash_busy", "The backpack is not there any more.", "Рюкзака уже нет.", "Рюкзака вже немає."),
 ("coop_too_far_give", "Too far away to give items.", "Слишком далеко, чтобы передать вещи.", "Занадто далеко, щоб передати речі."),
 ("coop_gave_item", "Gave: %s", "Передано: %s", "Передано: %s"),
 ("coop_gave_items", "Gave %s items (%s ...)", "Передано предметов: %s (%s ...)", "Передано предметів: %s (%s ...)"),
@@ -40,6 +45,13 @@ S = [
 ("coop_news_host_here", "%s is here.", "%s здесь.", "%s тут."),
 ("coop_news_player_joined", "%s joined the game.", "%s присоединился к игре.", "%s приєднався до гри."),
 ("coop_news_player_left", "%s left the game.", "%s покинул игру.", "%s покинув гру."),
+# sleep (game time is shared: the host sleeps for everyone)
+("coop_sleep_asked", "Only the host can sleep (game time is shared). The host has been asked.",
+ "Спать может только хост (время в игре общее). Хосту отправлен запрос.",
+ "Спати може лише хост (час у грі спільний). Хосту надіслано запит."),
+("coop_sleep_wants", "%s wants to sleep. Use your sleeping bag to sleep for everyone.",
+ "%s хочет поспать. Используйте спальник, чтобы поспать за всех.",
+ "%s хоче поспати. Використайте спальник, щоб поспати за всіх."),
 # quest rewards shared with the guest
 ("coop_got_money", "Got %s RU", "Получено %s руб.", "Отримано %s руб."),
 ("coop_got_item", "Got: %s", "Получено: %s", "Отримано: %s"),

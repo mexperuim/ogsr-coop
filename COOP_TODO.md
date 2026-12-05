@@ -1,25 +1,60 @@
 # OGSR co-op — to-do
 
+HANDOFF.md is the up-to-date list; this file only tracks the milestones.
+
 ## Now (M3)
 - [x] **Guest can shoot** — loadout copied from host's weapons; guest hits NPCs, host and gets shot (confirmed 2026-11-23)
 - [x] Host sees the guest's shots (weapon state events; auto-tested)
 - [x] NPCs / monsters move on the guest (20 Hz multi-packet world updates + remote interpolation; auto-tested)
-- [ ] Items / physics objects move on the guest
+- [x] Items / physics objects move on the guest (2026-11-28; host-authoritative, rest pose matches exactly - auto-tested)
 - [ ] Shared level transitions (either player exits -> both travel)
-- [ ] No pause anywhere; saves made by the host only
-- [ ] PDA messages sync — news, task updates and NPC messages the host gets also show for the guest
+- [x] No pause anywhere; saves made by the host only (2026-11-28: every pause request is skipped in a co-op level;
+      guest save/load commands are refused with an on-screen message - auto-tested)
+- [x] PDA messages sync (back 2026-12-03): host news/tips/NPC PDA messages and the PDA beep go to guests.
+      Tasks and map marks sync on their own (quest sync).
+- [x] Grenades sync (2026-12-04): thrown and under-barrel, either player; the host explodes them (damage once), both
+      see them at the same spot. Test part `grenade`. Not yet seen in real play.
 
 ## Bugs
+- [ ] (OPEN, user 2026-11-30) **Test on an unmodded OGSR Gunslinger Addon.** The dev install is modded (weapon packs AA12 /
+      Gauss / MP40 / TT33 in loose gamedata, S.G.C. texture archives, mods\ folder, OptiScaler in bin_x64). Every test
+      so far ran on it. Needs a clean GA install (no clean installer or backup on this PC as of 2026-11-30 - only
+      OGSR Pre-GA 1.0.11 and OGSR Rearmed, which are other builds): install GA fresh, extract the release zip, run the
+      full autotest + a manual session.
 - [ ] **Emissions (blowouts) don't sync** (reported 2026-11-23) — blowouts are script-driven on the host; the guest
       runs no scripts, so it never gets the sky/weather change, effects, sounds or the damage. Likely fix: sync the
       host's weather + game time to the guest, and send blowout start/stop + damage as events.
+- [ ] (LIMITATION, user 2026-12-03, accepted) A stalker reacts to one player aiming at it only while the other player
+      is far away. Campfire stalkers never react to aiming (same in single-player).
+- [x] (FIXED 2026-12-03: both sky frames' weathers are synced now) (minor, user 2026-12-03) Fog could differ: the host's dsh_cop_weather script sets fog/wind/sun shafts on top of the
+      weather (e.g. 'veryfoggy' on load); co-op only sends the weather name. Visual only - no effect on sync or AI.
 - [ ] Bodies land in different spots per player (each machine ragdolls on its own; 1.5-3.2 m apart measured).
       Guest now moves a settled body to the host's position — needs a kill-test to confirm (no body was ever removed)
 
 ## Secondary
-- [ ] Guest has a full inventory of its own: pick up items, drop, trade/share items between players
+- [x] Guest picks up and drops world items (2026-11-28, auto-tested; host saves fine while the guest holds one).
+      The guest's kit persists (2026-11-28, auto-tested): when it leaves, its items + money are recorded on the host
+      (per guest name, written next to every host save as <save>.coop) and removed from the world; when it rejoins -
+      same session, after a level change, or another day from that save - the same items come back (condition, rounds
+      in the magazine and boxes, attachments, worn armour). First join = starter loadout. Health/condition: written, untested
+- [x] Ammo type switch (Y) syncs: the other player sees the reload, same round type ends up loaded (auto-tested)
+- [ ] Quest sync (guest task list mirrors host, host picks the active one) + shared editable map markers
+- [x] **Give / trade between players** (2026-11-28, auto-tested): inventory right-click "Give (one / stack) to co-op
+      partner" within 10 m; Use key on the partner = trade request (both ask -> window opens for both). Trade window =
+      your offer (items + typed money) vs the partner's; both Accept, the host swaps atomically; any change clears both
+      accepts; closes past 15 m. Anything but quest items. Guest money is kept with its kit.
+      Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
+- [ ] **Connection security**: encrypt the co-op traffic; a server password the host sets and the guest must enter to join
+- [x] (2026-11-29, HANDOFF 8b) **Integrity checks**: detect corrupt / truncated / out-of-order packets and dropped connections and handle them
+      cleanly (reject the packet, resync, or reconnect) instead of crashing or desyncing
+- [ ] **Custom player name** set before connecting; it is the player's unique ID in saves (the host files each guest's
+      kit under it). Names are claimed: the host remembers every name that has joined (with its saves) and refuses a
+      duplicate, online or not, so nobody can join under another player's name and take their kit. On first join the
+      guest's game makes a random key (kept in a file on that PC) and sends it with the name; from then on the host only
+      accepts that name with that key. Until then the guest is known by its
+      Windows user name, so two guests both called e.g. "User" would share one kit
 - [ ] **Co-op panel** (like the MENACE co-op mod's): in-game UI to host / join (direct IP), a lobby
       showing connected players, and starting or continuing a co-op campaign — replaces the .bat launchers
 

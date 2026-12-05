@@ -1,4 +1,79 @@
-# >>> 2026-12-03: fixes from the user's manual test, all CONFIRMED by the user in play - READ THIS FIRST <<<
+# >>> 2026-12-04 - READ THIS FIRST <<<
+
+## Where it stands
+- All committed. Release zip `release\OGSR-GA-Coop-1.2.zip` rebuilt 2026-12-04 from 3ca1cc0's engine + current
+  gamedata (README lists xr_meet.script for uninstall; username check passed), extracted into C:\Games\_FreshOGSR.
+- User 2026-12-04: grenades visually sync in play.
+- Full regression 2026-12-04 PASS: fire,phys,rules,pickup,trade,quest,suicide,relations,lamps,npcview (save-load +
+  rejoin), aimreact+aimguest, grenade, drive, ride. Run drive and ride SEPARATELY (together both report NOT RUN).
+
+## Test fixes 2026-12-04 (committed)
+- aimreact/aimguest PASS again: the test moved the player in front of the stalker every second while unseen (sight
+  needs a moment - it never built up); and in aimguest it moved the guest before the host, and moving the host drags
+  a nearby guest along (story teleports) - host first now.
+- npc-sync compares only NPCs both sides logged twice+ (each side logs NPCs within 60 m of its own player; parts that
+  move a player away read as FROZEN).
+- env check: a host line within 6 s with the same weather counts (the host's weather can change between the lines).
+- rules test: passes alone; its blank in a combined run came from the level jump in that run.
+
+## Done 2026-12-03/04 (committed)
+1. **PDA messages go to the guest again**: `coop_relay_news` / `CLevel::coop_apply_news` (M_COOP_NEWS), call in
+   `CActor::AddGameNews`, `g_coop_news_local_only` around `coop_notice`, PDA beep (`pda_sound` in `coop_relay_fx`).
+   Text sent as it is (the old "garbled" note was false - user). TESTED: test message + a real Duty message arrived.
+2. **Grenades** - the explosion always belongs to the host (it deals damage once; the guest's copy explodes at the
+   same spot for show, same initiator). Two bugs fixed:
+   - Hand grenades: the thrower's aim/strength never reached the other copies (a guest's grenade, which the host
+     explodes, dropped ~6 m ahead). Now `CMissile::Throw` sends ctMissileThrow (matrix, direction, force, thrower)
+     before the release event; the receiving copy uses it in `activate_physic_shell` (`coop_set_throw`). Guest ->
+     host (forwarded to other guests), host's player and NPCs -> guests.
+   - Launcher (VOG): other copies never got launch params, so the host's copy of a guest's VOG exploded at 0,0,0
+     with no shooter. Now ctLauncherShot (xform, velocity, shooter, ammo) is sent before GE_LAUNCH_ROCKET.
+   - Test part `grenade` (judged automatically): both players moved outside (spot 40+ m from stalkers, 30 m open
+     ground ahead), each throws an RGD-5 and fires a VOG; all 4 must explode at the same spot on both machines,
+     10+ m out, nobody dies. PASS: 25/23 m throws, 51 m VOGs. (npc-sync can say FROZEN in that part: only a far
+     animal is shared out there - not a bug.)
+   - Not checked visually yet: the user should look at a guest's grenade on both screens.
+
+## Next steps
+1. Rebuild the 1.2 zip from the commit.
+2. User: grenades in play (thrown + launcher, both players; NPC grenades on the guest's screen).
+
+# 2026-12-03 END OF DAY (superseded by the section above)
+
+## Where it stands
+- Last commit `48b6101` (cars). Everything below is UNCOMMITTED, built + deployed to `bin_x64_coop` (22:02).
+- Release zip is still a42ae27 - rebuild it from the next commit (add xr_meet.script to the README uninstall list).
+
+## Done today, uncommitted
+1. **PDA messages go to the guest again** (user: duty chat on host not guest). Restored what cae7dfa removed:
+   `coop_relay_news` / `CLevel::coop_apply_news` (Level_network.cpp, M_COOP_NEWS), the call in
+   `CActor::AddGameNews`, `g_coop_news_local_only` around `coop_notice`, and the PDA beep (`pda_sound` in
+   `coop_relay_fx`). Text is sent as it is. The old "garbled text" note was false (user) and is removed everywhere.
+   TESTED: a test message and a real Duty message ("Skilled stalkers wanted...") arrived on the guest.
+2. **Grenade investigation** - new test part `grenade` (Lua `test_grenade` moves both players outdoors, gives each an
+   RGD-5, an AK-74 with launcher and VOGs, sends a PDA message; engine `-coop_test_throw` on both sides: throw, then
+   launcher key -> reload -> fire). `-coop_trace` explosion lines now give position and initiator.
+   `coop.spawn_for_guest` now also accepts the host's own actor id (test use).
+   Findings:
+   - **Hand grenades**: the flying grenade belongs to the HOST once it leaves the hand (also a guest's). The host
+     explodes it and deals the damage once; the guest's copy explodes at the same spot "for show". Initiator is
+     right (guest's grenade credited to the guest).
+   - **User saw: the guest's view of a grenade "did not go off"** although its log says it exploded there for show.
+     Open - check what the guest sees/hears (particles, sound) for a host-owned grenade.
+   - **Launcher (guest fired; user saw it shoot)**: BUG - the VOG ([wpn_fake_missile]) exploded at 0,0,0 on BOTH
+     sides with itself as the initiator, so the real hit spot gets no explosion/damage and no kill credit.
+     The guest's launch is local to it (CWeaponMagazinedWGrenade::SwitchState -> LaunchRocket + GE_LAUNCH_ROCKET); the
+     host's copy of the rocket never gets launch params (compare the heli fix: ctRocketLaunch sends xform + velocity).
+     Likely fix: the same relay, guest -> host, for launcher grenades. Host-fired launcher not tested yet (host died).
+   - Test problems: the chosen outdoor spot put the host in front of a fence, so its grenade bounced back and killed
+     it. Pick a spot with open space ahead (or throw upward) before trusting the part.
+
+## Next steps
+1. Fix the launcher VOG (above), then rerun `-Tests grenade -SoakSec 75 -GuestExtra "-coop_trace"`.
+2. Ask the user to look at grenades on the guest's screen (explosion visible?).
+3. Commit, rebuild the 1.2 zip.
+
+# 2026-12-03 (earlier): fixes from the user's manual test, all CONFIRMED by the user in play
 
 ## Where it stands
 - Last commit `a42ae27`. Release zip `release\OGSR-GA-Coop-1.2.zip` = a42ae27 (NOT the work below). `bin_x64_coop`
@@ -468,7 +543,7 @@ elapsed time ("wait N s then go ahead"). A timer may only be a local watchdog th
    - Another player's aim/fire pose: SMGs (animation_slot 8) and pump shotguns (9) are Gunslinger's first-person
      slots with no proper body poses; another player's body uses the rifle poses (slot 2) for them (ActorAnimation.cpp).
      Trace: -coop_trace logs "remote torso [id] -> [motion]". Not seen in play yet.
-   - Host PDA news is NO LONGER relayed to guests (user, 2026-11-29: removed instead of fixing the garbled text).
+   - Host PDA news is relayed to guests again (2026-12-03, user).
      Co-op's own notices (joined/left, refusals) still show on each machine. M_COOP_NEWS id kept, unused.
    - Guest crash in physics sync (R_ASSERT in CPhysicItem::activate_physic_shell): waking a loose item now builds or
      re-activates its shell in place (coop_phys_wake), not the drop-from-hands path.
