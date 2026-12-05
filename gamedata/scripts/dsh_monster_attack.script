@@ -4,6 +4,11 @@
 function attach( sm )
   sm:subscribe({ signal = "on_monster_spawn",  fun = this.on_monster_spawn })
   sm:subscribe({ signal = "on_monster_death",  fun = this.on_death })
+  -- COOP: Monolith martyrdom (coop_zones.monolith_martyr_update); the co-op build only
+  if rawget(_G, "coop") then
+    coop_zones.install_play_dead()
+    sm:subscribe({ signal = "on_update", fun = coop_zones.monolith_martyr_update, queued = true })
+  end
 end
 
 function on_monster_spawn( obj, binder )

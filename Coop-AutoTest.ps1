@@ -98,6 +98,7 @@ $AllParts = [ordered]@{
     hostawayold = @{ Host = @("-coop_test_lua", "hostaway", "-coop_no_viewer_sched"); Guest = @() } # same, with the old scheduling (to compare; expected to show jumps)
     grenade = @{ Host = @("-coop_test_lua", "grenade", "-coop_test_throw", "-coop_trace"); Guest = @("-coop_test_throw") } # both players throw a grenade and fire a launcher; read the explosion lines in both logs (also sends a PDA message)
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
+    martyr = @{ Host = @("-coop_test_lua", "martyr"); Guest = @() } # a wounded Monolith soldier cries "Monolith!" and blows his grenade when the guest walks up
     knifeslot = @{ Host = @("-coop_test_lua", "knifeslot", "-coop_test_knifeslot"); Guest = @() } # a PM is moved into the knife slot (pistol configs slot = 0, 1)
     regroup = @{ Host = @("-coop_test_lua", "regroup"); Guest = @("-coop_test_regroup") } # guest far away: its coop_regroup, then the host's, bring it back next to the host
     radiation = @{ Host = @("-coop_test_lua", "radiation"); Guest = @() } # host: the guest stands in a radioactive zone; its radiation must rise
