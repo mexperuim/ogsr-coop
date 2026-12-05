@@ -1,5 +1,7 @@
 # OGSR Gunslinger Addon — Co-op
 
+> **This mod was made with AI.** If you have a problem with that, feel free to leave. Otherwise, enjoy!
+
 Play the whole **OGSR Gunslinger Addon** campaign (S.T.A.L.K.E.R.: Shadow of Chernobyl on the OGSR engine) with a
 friend: one host, one guest, over the internet. The world, story and saves are the host's; the guest joins with its
 own character, inventory and health. The normal single-player game is untouched (co-op uses its own exe in
