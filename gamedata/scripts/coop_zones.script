@@ -480,13 +480,15 @@ end
 -- CO-OP FEATURE: Monolith martyrdom (host). A Monolith soldier shot down to his wounded mark (12% health) plays
 -- dead in a third of the cases (MARTYR_CHANCE): he lies still and silent (the game's lying "sleep" pose, no groans, no
 -- medkit) instead of the usual wounded writhing. When a player - the host's or a guest's - comes within 2.2 m (to loot
--- or finish him), he cries "Monolith!" and blows himself up a moment later: the game's own suicider_grenade (the F-1 of
--- the Military Warehouses scene) is spawned at him and exploded. The cry is a 3D sound (sounds\coop\monolith_cry.ogg:
+-- or finish him), he cries "Monolith!", a second later pulls the pin (the grenade's pin sound) and 3 s after that his
+-- F-1 goes off - time enough to run clear of the blast, as in the original game. The cry is a 3D sound (sounds\coop\monolith_cry.ogg:
 -- the original game's cry, from the user's MENACE Monolith mod), relayed to guests like any.
 MARTYR_CHANCE = 33 -- percent of the Monolith soldiers that play dead when wounded
 mm_fake = {} -- [npc id] = true: plays dead (decided once per soldier)
-local mm = {} -- [npc id] = { grenade = id, at = time to explode }
-local mm_cry
+MARTYR_PIN_MS = 1000  -- the cry -> the pin
+MARTYR_FUSE_MS = 3000 -- the pin -> the blast
+local mm = {} -- [npc id] = { grenade = id, pin = time of the pin sound, at = time to explode }
+local mm_cry, mm_pin
 
 -- wraps xr_wounded.init_wounded (dsh_monster_attack.attach calls this once): the soldiers chosen to play dead get the
 -- lying pose without a sound and no medkit, on the same 12% mark
@@ -512,6 +514,15 @@ function monolith_martyr_update()
 	if not db.actor then return end
 	-- pending: each grenade explodes once it is online and the cry has had its moment
 	for npc_id, st in pairs(mm) do
+		if st.pin and time_global() >= st.pin then
+			st.pin = nil
+			local gr = level.object_by_id(st.grenade)
+			if gr then
+				mm_pin = mm_pin or sound_object([[weapons\grenade\grenade_throw_start]])
+				mm_pin:play_at_pos(gr, gr:position(), 0)
+				log1(string.format("* COOP: monolith martyr [%d]: the pin is out", npc_id))
+			end
+		end
 		if st.grenade and st.at and time_global() >= st.at then
 			local gr = level.object_by_id(st.grenade)
 			if gr then
@@ -533,7 +544,7 @@ function monolith_martyr_update()
 						mm_cry = mm_cry or sound_object([[coop\monolith_cry]])
 						mm_cry:play_at_pos(o, vector():set(np.x, np.y + 0.5, np.z), 0)
 						local gr = alife():create("grenade_f1", vector():set(np.x, np.y + 0.3, np.z), o:level_vertex_id(), o:game_vertex_id())
-						mm[id] = { grenade = gr.id, at = time_global() + 900 }
+						mm[id] = { grenade = gr.id, pin = time_global() + MARTYR_PIN_MS, at = time_global() + MARTYR_PIN_MS + MARTYR_FUSE_MS }
 						log1(string.format("* COOP: monolith martyr [%s]: %s came close - \"Monolith!\"", o:name(), p:id() == db.actor:id() and "the host" or "a guest"))
 						break
 					end
@@ -546,7 +557,12 @@ end
 -- test part martyr (-coop_test_lua martyr, host, each second): a Monolith soldier is spawned 6 m from the guest and
 -- shot down to wounded (no harm to the players: both get health back); then the guest is moved next to him: he must
 -- cry and his grenade explode (the explosion log), the guest is hurt by it
-local mt_step, mt_npc, mt_hp = 0, nil, nil
+local mt_step, mt_npc, mt_hp, mt_run = 0, nil, nil, false
+-- test part martyrrun: the same, but the guest runs 15 m away when the pin is pulled: he must come out unhurt
+function test_martyrrun()
+	mt_run = true
+	return test_martyr()
+end
 function test_martyr()
 	if coop.guest_count() < 1 then return false end
 	local g = level.object_by_id(coop.guest_id(1))
@@ -584,8 +600,16 @@ function test_martyr()
 		log1(string.format("* COOP: test martyr: he lies wounded (%.2f) - guest sent next to him", npc.health))
 		return false
 	end
+	if mt_run and mt_hp and mm[mt_npc] and not mm[mt_npc].pin and not mm[mt_npc].ran then
+		mm[mt_npc].ran = true
+		local p = npc:position()
+		coop.teleport_guest(g:id(), vector():set(p.x + 15, p.y, p.z), -1000)
+		log1("* COOP: test martyr: the pin is out - guest runs 15 m away")
+		return false
+	end
 	if mt_hp and (not npc:alive() or mt_step > 40) then
-		log1(string.format("* COOP: test martyr: %s (soldier alive %s, guest hp %.2f -> %.2f)", (not npc:alive() and g.health < mt_hp) and "PASS" or "FAIL", tostring(npc:alive()), mt_hp, g.health))
+		local ok = not npc:alive() and (mt_run and g.health > mt_hp - 0.05 or not mt_run and g.health < mt_hp)
+		log1(string.format("* COOP: test martyr%s: %s (soldier alive %s, guest hp %.2f -> %.2f)", mt_run and "run" or "", ok and "PASS" or "FAIL", tostring(npc:alive()), mt_hp, g.health))
 		if g.health < 0.3 then g.health = 1 end
 		return true
 	end

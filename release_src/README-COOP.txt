@@ -70,6 +70,6 @@ single-player game is not changed.
    scripts\ui_ogse_random_reward_choose_item.script,
    scripts\mob_death.script, scripts\sr_sound.script, scripts\xr_conditions.script,
    scripts\xr_death.script, scripts\xr_hit.script, scripts\xr_logic.script,
-   scripts\xr_meet.script
+   scripts\xr_meet.script, sounds\coop\monolith_cry.ogg
  Co-op saves still load in single-player.
 ================================================================================

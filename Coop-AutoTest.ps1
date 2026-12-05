@@ -99,6 +99,7 @@ $AllParts = [ordered]@{
     grenade = @{ Host = @("-coop_test_lua", "grenade", "-coop_test_throw", "-coop_trace"); Guest = @("-coop_test_throw") } # both players throw a grenade and fire a launcher; read the explosion lines in both logs (also sends a PDA message)
     hostjump = @{ Host = @("-coop_test_lua", "hostjump"); Guest = @() } # the host jumps ~250 m: NPCs there come online on both games (logs "slow spawn here" per spawn over 15 ms)
     martyr = @{ Host = @("-coop_test_lua", "martyr"); Guest = @() } # a wounded Monolith soldier cries "Monolith!" and blows his grenade when the guest walks up
+    martyrrun = @{ Host = @("-coop_test_lua", "martyrrun"); Guest = @() } # the same, but the guest runs off when the pin is pulled: unhurt
     knifeslot = @{ Host = @("-coop_test_lua", "knifeslot", "-coop_test_knifeslot"); Guest = @() } # a PM is moved into the knife slot (pistol configs slot = 0, 1)
     regroup = @{ Host = @("-coop_test_lua", "regroup"); Guest = @("-coop_test_regroup") } # guest far away: its coop_regroup, then the host's, bring it back next to the host
     radiation = @{ Host = @("-coop_test_lua", "radiation"); Guest = @() } # host: the guest stands in a radioactive zone; its radiation must rise
