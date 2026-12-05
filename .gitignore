@@ -9,3 +9,24 @@ tools/recover_*.py
 *.ilk
 *.ipch
 .vs/
+# third-party sources fetched by tools/get_components.sh (pinned there)
+engine/3rd_party/Src/DirectXTex/DirectXTex/
+engine/3rd_party/Src/DirectXMesh/DirectXMesh/
+engine/3rd_party/Src/DirectXMath/DirectXMath/
+engine/3rd_party/Src/concurrentqueue/concurrentqueue/
+engine/3rd_party/Src/libsquashfs/squashfs-tools-ng/
+engine/3rd_party/Src/lz4/lz4/
+engine/3rd_party/Src/zstd/zstd/
+engine/3rd_party/Src/mimalloc/mimalloc/
+engine/3rd_party/Src/NVIDIA_DLSS/DLSS/
+engine/3rd_party/Src/cpputils/cpputils/
+engine/3rd_party/Src/DiscordRPC/DiscordRPC/
+# build output
+_build_tmp/
+engine/bin_x64/
+engine/ogsr_engine/_LIB/
+engine/ogsr_engine/_TEMP/
+engine/_TEMP/
+*.tlog
+*.lastbuildstate
+_build_log.txt
