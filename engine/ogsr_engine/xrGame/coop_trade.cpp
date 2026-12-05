@@ -3522,7 +3522,7 @@ void coop_trade_host_update()
                     if (!M || !M->g_Alive())
                         continue;
                     const xr_string sect = M->cNameSect().c_str();
-                    if (sect.find("controller") == 0)
+                    if (sect.find("controller") != xr_string::npos)
                     {
                         coop_monster_fx(M, G, mfxControlHit);
                         coop_monster_fx(M, G, mfxTubePrepare);
@@ -3550,7 +3550,7 @@ void coop_trade_host_update()
                     if (!M || !M->g_Alive())
                         continue;
                     const xr_string sect = M->cNameSect().c_str();
-                    if (sect.find("controller") == 0)
+                    if (sect.find("controller") != xr_string::npos)
                         coop_monster_fx(M, G, mfxTubeEnd, 1.f);
                     else if (sect.find("burer") != xr_string::npos)
                     {
