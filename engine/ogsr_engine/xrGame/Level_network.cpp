@@ -506,6 +506,13 @@ void CLevel::coop_guest_check_connection()
     if (!m_bCoopRemote || !g_coop_conn_lost)
         return;
     g_coop_conn_lost = false; // once per loss (the next connection starts clean anyway)
+    if (const u32 why = xrnet_kick_reason()) // the host sent us away on purpose (its game ended): don't follow it
+    {
+        Msg("* COOP: the host ended the session: %s", coop_kick_text(why));
+        Engine.Event.Defer("KERNEL:disconnect");
+        coop_guest_back_to_panel(coop_kick_text(why));
+        return;
+    }
     Msg("* COOP: lost the host - reconnecting to follow it");
     if (HUD().GetUI() && HUD().GetUI()->MainInputReceiver())
         HUD().GetUI()->StartStopMenu(HUD().GetUI()->MainInputReceiver(), true);

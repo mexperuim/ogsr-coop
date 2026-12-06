@@ -297,6 +297,7 @@ function aem_state() return aem end
 
 -- a fighter that left the game: its boxed gear goes to the host's player
 function arena_update()
+	ending_update()
 	if arena_fighter and coop and not guest_present(arena_fighter) then
 		local gid = arena_fighter
 		arena_fighter = nil
@@ -369,6 +370,32 @@ local function wrap_ogse_timers()
 	m.coop_wrapped_timers = true
 end
 
+-- an ending that disconnects the host (xr_effects.after_credits): first every guest goes back to its co-op panel
+-- with "the host's game ended" (it would otherwise try to follow the host for minutes); the host's disconnect runs
+-- once no guest is left (arena_update)
+local ending = nil
+local function wrap_endings()
+	local m = _G["xr_effects"]
+	if not m or type(m.after_credits) ~= "function" or m.coop_wrapped_after_credits then return end
+	local orig = m.after_credits
+	m.after_credits = function(actor, npc)
+		if db.gameover_credits_started ~= true or coop.guest_count() == 0 then return orig(actor, npc) end
+		log1(string.format("* COOP: the game ended - sending %d guest(s) back to the co-op panel first", coop.guest_count()))
+		ending = { orig = orig, actor = actor, npc = npc }
+		coop.end_session()
+	end
+	m.coop_wrapped_after_credits = true
+end
+
+function ending_update()
+	if ending and coop.guest_count() == 0 then
+		local e = ending
+		ending = nil
+		log1("* COOP: the game ended - no guest left, the host disconnects")
+		e.orig(e.actor, e.npc)
+	end
+end
+
 function install()
 	if not coop or coop.mode() ~= "host" then return end
 	wrap_fight("pistol")
@@ -377,6 +404,7 @@ function install()
 	wrap_af_ray()
 	wrap_bar_arena()
 	wrap_aem()
+	wrap_endings()
 	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
 	after("jekan_work", "actor_reshetka_perenos")
 	wrap_duty_gear()

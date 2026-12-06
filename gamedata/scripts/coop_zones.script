@@ -2306,6 +2306,23 @@ function test_bararena()
 	return false
 end
 
+-- -coop_test_lua ending (host): an ending that disconnects the host (xr_effects.after_credits after the credits).
+-- The guest must be sent back to its co-op panel with "the host's game ended" (no reconnect attempts), and only then
+-- the host disconnects.
+local en = { step = 0 }
+function test_ending()
+	if coop.guest_count() < 1 and not en.fired then return false end
+	en.step = en.step + 1
+	if en.step == 8 and not en.fired then
+		en.fired = true
+		log1("* COOP: test ending: the credits are over - after_credits")
+		db.gameover_credits_started = true
+		xr_effects.after_credits()
+		return true
+	end
+	return false
+end
+
 -- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
 -- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
 local bc = { step = 0 }

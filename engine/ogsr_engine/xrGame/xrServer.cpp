@@ -982,6 +982,21 @@ void xrServer::coop_for_each_guest(const std::function<void(CSE_Abstract*, LPCST
     csPlayers.Leave();
 }
 
+void xrServer::coop_kick_all(u32 why)
+{
+    csPlayers.Enter();
+    for (u32 i = 0; i < net_Players.size(); ++i)
+    {
+        xrClientData* CL = (xrClientData*)net_Players[i];
+        if (!CL->flags.bLocal)
+        {
+            Msg("* COOP: sending [%s] away (reason %u)", CL->name.c_str(), why);
+            m_coop_net.Kick(CL->ID.value(), why);
+        }
+    }
+    csPlayers.Leave();
+}
+
 xrClientData* xrServer::coop_client_of_actor(u16 actor_id)
 {
     xrClientData* found = nullptr;

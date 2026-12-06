@@ -169,6 +169,9 @@
 	<string id="coop_kick_version">
 		<text>У хоста інша версія кооперативного мода.</text>
 	</string>
+	<string id="coop_kick_game_ended">
+		<text>Гру хоста завершено.</text>
+	</string>
 	<string id="coop_kick_files">
 		<text>Ваші файли гри відрізняються від файлів хоста: %s. В обох гравців мають бути однакові гра, моди та версія кооперативу.</text>
 	</string>
@@ -231,11 +234,5 @@
 	</string>
 	<string id="coop_need_coop_build">
 		<text>Для кооперативу потрібна кооперативна версія гри (bin_x64_coop).</text>
-	</string>
-	<string id="coop_story_item_to_host">
-		<text>Сюжетный предмет (%s) попал в рюкзак хоста: задания проверяют рюкзак хоста.</text>
-	</string>
-	<string id="coop_story_item_from_guest">
-		<text>Напарник подобрал сюжетный предмет (%s): теперь он у вас в рюкзаке.</text>
 	</string>
 </string_table>

@@ -10,6 +10,7 @@ enum ECoopKick : u32
     ckWrongPassword = 4, // = XRNET_KICK_PASSWORD (sent by the network layer)
     ckFilesDiffer = 5, // = XRNET_KICK_FILES, | (mask << 8)
     ckVersion = 6, // = XRNET_KICK_VERSION
+    ckGameEnded = 7, // the host's game ended (an ending): the guest goes back to the panel instead of reconnecting
 };
 
 LPCSTR coop_kick_text(u32 reason);

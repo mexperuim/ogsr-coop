@@ -32,6 +32,7 @@ LPCSTR coop_kick_text(u32 reason)
     case ckBadName: return tr("coop_kick_bad_name");
     case ckWrongPassword: return tr("coop_kick_password");
     case ckVersion: return tr("coop_kick_version");
+    case ckGameEnded: return tr("coop_kick_game_ended");
     case ckFilesDiffer: {
         static string1024 t;
         const u32 m = reason >> 8;
