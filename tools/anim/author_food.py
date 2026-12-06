@@ -45,14 +45,14 @@ def wcurve(pts):
         return pts[-1][1]
     return w
 
-def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0):
-    src_n=int(bpy.data.actions[src].frame_range[1])
-    lw=wcurve([(0,0.0),(16,1.0),(92,1.0),(107,0.0)])
+def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0, s1=None):
+    src_n=int(bpy.data.actions[src].frame_range[1]) if s1 is None else s1
+    lw=wcurve([(0,0.0),(16,1.0),(N-16,1.0),(N-1,0.0)])
     frames=[]
     for f in range(N):
-        if f<a0: sf,w=0,smooth(f/a0)
+        if f<a0: sf,w=s0,smooth(f/a0)
         elif f>a1: sf,w=src_n,smooth((N-1-f)/(N-1-a1))
-        else: sf,w=round((f-a0)/(a1-a0)*src_n),1.0
+        else: sf,w=round(s0+(f-a0)/(a1-a0)*(src_n-s0)),1.0
         use(arm,src,sf); S={n:P[n].matrix_basis.copy() for n in RCHAIN}
         use(arm,BASE,f)
         for n in RCHAIN:
@@ -79,10 +79,88 @@ hip=lambda c: c['lt']+UP*0.13+RIGHT*(-0.07)+FWD*(-0.01)
 hip_pole=lambda c: c['sp2']+RIGHT*(-0.8)+UP*(-0.2)+FWD*(-0.5)
 belly=lambda c: c['sp2']+FWD*0.25+UP*(-0.31)+RIGHT*(-0.03)
 belly_pole=lambda c: c['sp2']+RIGHT*(-0.6)+UP*(-0.6)+FWD*(-0.2)
-for n in ('coop_drink_0','coop_eat_0','coop_bread_0'):
+for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0'):
     if n in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[n])
 make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8)
 make('coop_eat_0','item_1_attack_0',belly,belly_pole,0.7)
 make('coop_bread_0','item_2_attack_0',belly,belly_pole,0.7)
+# smoking: two drags from the campfire smoking loop (item_3_attack_0 236..422), 7 s like the engine's use time
+make('coop_smoke_0','item_3_attack_0',hip,hip_pole,0.8,N=210,a0=14,a1=194,s0=236,s1=422)
+
+# ---------- IK-planned ones (both hands): canned food with a spoon, the repair kit ----------
+def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None):
+    frames=[]
+    for f in range(N):
+        use(arm,BASE,f)
+        c={'f':f,'rh':P['bip01_r_hand'].head.copy(),'lh':P['bip01_l_hand'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'hd':P['bip01_head'].head.copy()}
+        if head:
+            a=head(f)
+            if abs(a)>1e-4:
+                rot_about('bip01_neck',Matrix.Rotation(a*0.45,3,'X').to_quaternion())
+                rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
+        lt,lw_=lplan(f,c); solve('l',lt,lpole(c),lw_)
+        rt,rw_=rplan(f,c); solve('r',rt,rpole(c),rw_)
+        b={pb.name:pb.matrix_basis.copy() for pb in P}
+        for n in LFING: b[n]=blend(b[n],LGRIP[n],lfist(f))
+        for n in RFING: b[n]=blend(b[n],RGRIP[n],rfist(f))
+        frames.append(b)
+    act=bpy.data.actions.new(name); act.use_fake_user=True
+    arm.animation_data.action=act
+    if len(act.slots)==0: act.slots.new(id_type='OBJECT', name=arm.name)
+    arm.animation_data.action_slot=act.slots[0]
+    for f,b in enumerate(frames):
+        for pb in P:
+            pb.matrix_basis=b[pb.name]
+            pb.keyframe_insert('location',frame=f); pb.keyframe_insert('rotation_euler',frame=f)
+    act.xray.fps=30.0; act.xray.speed=1.0; act.xray.flags=bpy.data.actions[BASE].xray.flags
+    print("MADE",name)
+RFING=[pb.name for pb in P if pb.name.startswith('bip01_r_finger')]
+use(arm,'item_5_attack_0',40); RGRIP={n:P[n].matrix_basis.copy() for n in RFING}
+def vcurve(pts):
+    def v(f,c):
+        for (f0,a),(f1,b) in zip(pts,pts[1:]):
+            if f0<=f<=f1:
+                a=a(c) if callable(a) else a; b=b(c) if callable(b) else b
+                return a.lerp(b,smooth((f-f0)/(f1-f0)))
+        b=pts[-1][1]; return b(c) if callable(b) else b
+    return v
+rpole=lambda c:c['sp2']+RIGHT*0.6+UP*(-0.5)+FWD*(-0.3)
+lpole=lambda c:c['sp2']+RIGHT*(-0.6)+UP*(-0.5)+FWD*(-0.3)
+mouth=lambda c: c['hd']+FWD*0.125+UP*0.005
+
+# canned food: the can (the item's own model) in the left hand at the chest, the right hand spoons from it to the mouth 3x
+N=120
+can=lambda c: c['sp2']+FWD*0.30+UP*(-0.26)+RIGHT*(-0.03)
+dip_hi=lambda c: can(c)+RIGHT*0.07+UP*0.13+FWD*0.01
+dip_lo=lambda c: can(c)+RIGHT*0.07+UP*0.07+FWD*0.01
+at_m=lambda c: mouth(c)+FWD*0.09+UP*(-0.06)+RIGHT*0.05
+pts=[(0,lambda c:c['rh']),(16,dip_hi)]
+for k,f0 in enumerate((16,44,72)):
+    pts+=[(f0+5,dip_lo),(f0+9,dip_hi),(f0+18,at_m),(f0+24,at_m),(f0+28,dip_hi)]
+pts+=[(106,dip_hi),(119,lambda c:c['rh'])]
+r_can=vcurve(pts)
+l_can=vcurve([(0,lambda c:c['lh']),(14,can),(106,can),(119,lambda c:c['lh'])])
+wN=wcurve([(0,0.0),(10,1.0),(108,1.0),(119,0.0)])
+look=lambda f: -math.radians(10)*wN(f)
+build_ik('coop_canned_0',N,lambda f,c:(r_can(f,c),wN(f)),lambda f,c:(l_can(f,c),wN(f)),
+         lambda c:c['sp2']+RIGHT*0.35+UP*(-0.9)+FWD*0.05,lpole,
+         wcurve([(0,0.0),(10,0.6),(108,0.6),(119,0.0)]),wcurve([(0,0.0),(10,0.8),(108,0.8),(119,0.0)]),head=look)
+
+# repair kit: the tool box in the left hand at the belt, the right hand works in it (rummages, turns), the head down
+N=150
+box=lambda c: c['sp2']+FWD*0.33+UP*(-0.50)+RIGHT*(-0.06)
+work=lambda c: box(c)+RIGHT*0.12+UP*0.30+FWD*0.02
+pts=[(0,lambda c:c['rh']),(18,work)]
+for i,f0 in enumerate(range(18,126,12)):
+    o=Vector(((-1)**i*0.03,0.02*((i%3)-1),0.0))
+    pts+=[(f0+6,lambda c,o=o: work(c)+o+UP*(-0.06)),(f0+12,lambda c,o=o: work(c)+o*0.5)]
+pts+=[(149,lambda c:c['rh'])]
+r_rep=vcurve(pts)
+l_rep=vcurve([(0,lambda c:c['lh']),(16,box),(134,box),(149,lambda c:c['lh'])])
+wN=wcurve([(0,0.0),(12,1.0),(136,1.0),(149,0.0)])
+build_ik('coop_repair_0',N,lambda f,c:(r_rep(f,c),wN(f)),lambda f,c:(l_rep(f,c),wN(f)),rpole,
+         lambda c:c['sp2']+RIGHT*(-0.5)+UP*(-0.6)+FWD*(-0.4),
+         wcurve([(0,0.0),(12,0.8),(136,0.8),(149,0.0)]),wcurve([(0,0.0),(12,0.9),(136,0.9),(149,0.0)]),
+         head=lambda f:-math.radians(22)*wN(f))
 bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
 print("AUTHORED FOOD OK")

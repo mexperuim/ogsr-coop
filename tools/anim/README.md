@@ -18,7 +18,9 @@ holds `addons/io_scene_xray`, as `blender -b --factory-startup --python <script>
 2b. `author_food.py` (after author.py): `coop_drink_0` / `coop_eat_0` / `coop_bread_0` - the right arm, neck and head
    copied (relative to the chest) from the NPCs' sitting campfire animations item_4 / item_1 / item_2 onto the standing
    idle, the left arm by IK (fist on the hip / food held at the belly); the props keep the game's `vodka_a` /
-   `kolbasa_a` / `bread_a` offsets. `prev_food.py` renders them with the props
+   `kolbasa_a` / `bread_a` offsets. `prev_food.py` renders them with the props. It also makes `coop_smoke_0` (item_3, two drags) and, by IK,
+   `coop_canned_0` (can + the game's spoon `equipments\item_lozhka`) and `coop_repair_0` (the repair kit's box);
+   `props_more.py` prints their prop offsets
 3. `props.py`: places the props in the hands, prints their bone offsets (HPB + position, X-Ray space), renders
    previews to `prev/`. `xform.py` = the Blender <-> X-Ray bone-space conversion (`validate.py` checks it with the
    game's own bottle / bread / sausage props)

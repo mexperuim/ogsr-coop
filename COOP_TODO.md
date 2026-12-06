@@ -52,10 +52,9 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that
       are not food or medicine get no animation (they got the medkit one); standing drink / eat / bread animations
       (coop_drink_0 / coop_eat_0 / coop_bread_0: the campfire arm motion, left fist on the hip or holding the food at
-      the belly instead of hanging). LEFT: canned food, repair kits (needs a hook in the repair screen); new clips of
-      eating (bread / sausage: checked by log + Blender previews only).
-- [ ] **Smoking animation (co-op feature)**: the base game has none for cigarettes; add a use animation (like the
-      drink/medkit ones in ogsr_items_anims) that both players see.
+      the belly instead of hanging); canned food (coop_canned_0: the can in the left hand, a spoon to the mouth); smoking
+      (coop_smoke_0, the game's cigarette "sigaret"); the repair kit (coop_repair_0: the tool box in the left hand, the
+      right hand works in it). LEFT (refine later): clips of eating bread / sausage (checked by log + Blender only).
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each
