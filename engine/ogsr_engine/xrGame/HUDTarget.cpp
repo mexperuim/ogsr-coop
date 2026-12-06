@@ -118,6 +118,13 @@ extern ENGINE_API BOOL g_bRendering;
 
 #include <ai/monsters/poltergeist/poltergeist.h>
 
+// COOP: another player with its own name (CActor::m_coop_player_name)
+static bool coop_named_player(CInventoryOwner* o)
+{
+    CActor* A = smart_cast<CActor*>(o);
+    return A && A != Actor() && A->m_coop_player_name.size();
+}
+
 void CHUDTarget::Render()
 {
     VERIFY(g_bRendering);
@@ -266,12 +273,14 @@ void CHUDTarget::Render()
                             if (psHUD_Flags.test(HUD_INFO_OVERHEAD))
                             {
                                 F->Out(x, y, "%s", others_inv_owner->Name());
-                                F->Out(x, y + F->CurrentHeight_(), "%s", *CStringTable().translate(others_inv_owner->CharacterInfo().Community().id()));
+                                if (!coop_named_player(others_inv_owner)) // (another player: its name only, no faction)
+                                    F->Out(x, y + F->CurrentHeight_(), "%s", *CStringTable().translate(others_inv_owner->CharacterInfo().Community().id()));
                             }
                             else
                             {
                                 F->OutNext("%s", others_inv_owner->Name());
-                                F->OutNext("%s", *CStringTable().translate(others_inv_owner->CharacterInfo().Community().id()));
+                                if (!coop_named_player(others_inv_owner))
+                                    F->OutNext("%s", *CStringTable().translate(others_inv_owner->CharacterInfo().Community().id()));
                             }
                         }
                     }

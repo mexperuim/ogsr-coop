@@ -1,4 +1,4 @@
-﻿<#
+<#
   OGSR co-op AUTO-TEST: unattended host + guest run with a pass/fail report.
 
   Stages (each waits on a log/process state; the timeout is only a watchdog that reports failure):
@@ -129,8 +129,8 @@ $AllParts = [ordered]@{
     guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # host saves; the guest is shot dead and presses "load last save" (must stay dead); the host loads: the guest comes back alive with its saved kit
     focus       = @{ Host = @("-coop_test_focus"); Guest = @("-coop_test_focus") } # focus messages count (a script sends them, see tools): sound must survive losing and regaining focus
     traderfar   = @{ Host = @("-coop_test_lua", "traderfar"); Guest = @() } # guest by Sidorovich, host far outside: his animation must keep changing on the guest
-    invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
-    invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
+    invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "medkit") } # same, a medkit
+    invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "bandage") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "kolbasa") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
     exofit = @{ Host = @("-coop_test_lua", "exofit"); Guest = @("-coop_test_exofit") } # the guest fits an exoskeleton onto its outfit (its own player scripts)
     banditcoat = @{ Host = @("-coop_test_lua", "banditcoat"); Guest = @("-coop_test_wear", "bandit_plash") } # the guest wears the bandit coat: Wolf's task step counts it; a bandit fighting the guest ignores him, one fighting the host (no coat) does not

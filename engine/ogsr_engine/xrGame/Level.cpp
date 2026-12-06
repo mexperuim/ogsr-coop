@@ -427,6 +427,7 @@ void CLevel::OnFrame()
     }
 
     coop_gear_update(); // weapon attachments / laser / weapon flashlight / head torch of our player -> the others
+    coop_names_update(); // the players' own names on their characters
     coop_visual_update(); // the model our player wears (outfit) -> the others
     coop_news_update(); // PDA messages: hosted / joined, players coming and going
     { extern void coop_host_trail_update(); coop_host_trail_update(); } // where the host walked: guest spawn spots

@@ -52,6 +52,8 @@ u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an addre
 #include "Weapon.h"
 #include "Torch.h"
 #include "ai_object_location.h"
+static void coop_names_send(u16 to); // the players' names (below)
+static void coop_names_receive(NET_Packet& P);
 
 extern bool g_coop_guest_live;
 extern xr_set<u16> g_coop_guest_owned;
@@ -1058,6 +1060,7 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
     }
     break;
     case ctSpawnItem: coop_host_spawn_request(P, from, from_actor); break;
+    case ctNames: coop_names_send(from_actor); break;
     case ctRide: {
         const u16 car = P.r_u16();
         Fvector pos;
@@ -4293,6 +4296,7 @@ void coop_trade_client_receive(NET_Packet& P)
     case ctNpcParticle: coop_npc_particle_receive(P); break;
     case ctLoopParticle: coop_loop_particle_receive(P); break;
     case ctNpcHeld: coop_npc_held_receive(P); break;
+    case ctNames: coop_names_receive(P); break;
     case ctRideFwd: {
         const u16 rider = P.r_u16(), car = P.r_u16();
         Fvector pos;
@@ -4542,6 +4546,75 @@ static bool coop_visual_apply(u16 actor, const shared_str& vis)
 }
 
 static void coop_visual_test_update();
+
+// ---- the players' own names on their characters (instead of the random stalker name their profile has) ----------
+LPCSTR coop_saved_name(); // coop_names.cpp
+static xr_set<u16> g_names_asked; // guest: the unnamed characters we asked the host about (once each)
+
+static void coop_names_send(u16 to)
+{
+    NET_Packet P;
+    P.w_begin(M_COOP_TRADE);
+    P.w_u8(ctNames);
+    xr_vector<std::pair<u16, xr_string>> list;
+    if (Actor() && coop_saved_name() && coop_saved_name()[0])
+        list.emplace_back(Actor()->ID(), coop_saved_name());
+    Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR name) { list.emplace_back(E->ID, name ? name : ""); });
+    P.w_u8(u8(list.size()));
+    for (auto& [id, name] : list)
+    {
+        P.w_u16(id);
+        P.w_stringZ(name.c_str());
+    }
+    Level().Server->coop_send_to_actor(to, P);
+}
+
+void coop_names_update()
+{
+    if (!coop_session_active() || !Actor())
+        return;
+    if (Level().Server)
+    {
+        // host: the guests' characters here carry their names
+        Level().Server->coop_for_each_guest([](CSE_Abstract* E, LPCSTR name) {
+            if (CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(E->ID)); A && A != Actor() && name && name[0] && A->m_coop_player_name != name)
+            {
+                A->m_coop_player_name = name;
+                Msg("* COOP: player [%u] is called [%s]", E->ID, name);
+            }
+        });
+        return;
+    }
+    // guest: a player's character here without its name -> ask the host (once per character)
+    bool ask = false;
+    for (u32 i = 0; i < Level().Objects.o_count(); ++i)
+        if (CActor* A = smart_cast<CActor*>(Level().Objects.o_get_by_iterator(i)); A && A != Actor() && !A->m_coop_player_name.size() &&
+            g_names_asked.insert(A->ID()).second)
+            ask = true;
+    if (ask)
+    {
+        NET_Packet P;
+        P.w_begin(M_COOP_TRADE);
+        P.w_u8(ctNames);
+        Level().Send(P, net_flags(TRUE, TRUE));
+    }
+}
+
+static void coop_names_receive(NET_Packet& P)
+{
+    const u8 n = P.r_u8();
+    for (u8 i = 0; i < n; ++i)
+    {
+        const u16 id = P.r_u16();
+        shared_str name;
+        P.r_stringZ(name);
+        if (CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(id)); A && A != Actor() && name.size() && A->m_coop_player_name != name)
+        {
+            A->m_coop_player_name = name;
+            Msg("* COOP: player [%u] is called [%s]", id, name.c_str());
+        }
+    }
+}
 
 void coop_visual_update()
 {

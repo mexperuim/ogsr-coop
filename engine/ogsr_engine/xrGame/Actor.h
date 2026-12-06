@@ -182,7 +182,7 @@ public:
     CGameNewsRegistryWrapper* game_news_registry;
     CCharacterPhysicsSupport* m_pPhysics_support;
 
-    LPCSTR Name() override { return CInventoryOwner::Name(); }
+    LPCSTR Name() override { return m_coop_player_name.size() ? m_coop_player_name.c_str() : CInventoryOwner::Name(); } // COOP: another player: its own name
 
 public:
     // PhraseDialogManager
@@ -593,6 +593,7 @@ public:
     bool m_coop_ride_driver{false}; // ... at the wheel (else the mirrored passenger seat)
     void coop_set_ride(u16 car_id, const Fvector& out_pos, bool driver = false);
     void coop_ride_update();
+    shared_str m_coop_player_name; // COOP: another player's chosen name (shown on it instead of a stalker name)
     bool m_coop_ride_lean{false}; // ... leaning out of its window with a weapon (drawn there, aiming)
     void coop_passenger_lean(bool on); // our player: lean out of the passenger window (weapon out) or sit back
     void coop_passenger_lean_update();

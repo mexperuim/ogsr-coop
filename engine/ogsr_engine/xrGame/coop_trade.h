@@ -84,6 +84,7 @@ enum ECoopTradeOp : u8
     ctMissileThrow, // u16 missile, matrix xform, vec3 direction, float force, u16 thrower: a hand grenade/bolt leaves a hand (either way; the host forwards)
     ctLauncherShot, // u16 rocket, matrix xform, vec3 velocity, u16 shooter, stringZ grenade ammo: a player fired an under-barrel grenade (either way; the host forwards)
     ctUseAnimFwd, // u16 actor, stringZ item section: another player uses an item - play its body animation (host)
+    ctNames, // guest -> host: empty (send me the names); host -> guest: u8 n, n x {u16 actor, stringZ name}: every player's chosen name
 };
 
 enum ECoopGear : u8
@@ -114,6 +115,7 @@ bool coop_item_shareable(CInventoryItem* I);
 void coop_partners_in_range(xr_vector<CActor*>& out, float range);
 // every frame: our player's model (it changes with the outfit worn) -> the others; -coop_test_outfit
 void coop_visual_update();
+void coop_names_update(); // every player's chosen name on its character (host: sets and answers; guest: asks)
 // every frame: PDA messages - game hosted / joined, players joining and leaving
 void coop_news_update();
 // guest: Use on a scripted object -> the host does it (true = sent; the guest runs no scripts)
