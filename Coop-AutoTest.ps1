@@ -111,8 +111,8 @@ $AllParts = [ordered]@{
     invpda = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_pda") } # the guest opens its PDA, then puts it away: the host sees it hold the PDA (coop_pda_0) and stop
     invguitar = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "guitar_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "guitar_f", "-coop_test_invuse_stop") } # the guest plays the guitar (coop_guitar_0), then draws its rifle: the loop stops
     invharmonica = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "harmonica_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "harmonica_f", "-coop_test_invuse_stop") } # same, the harmonica (coop_harmonica_0)
-    dutycapture = @{ Host = @("-coop_test_lua", "dutycapture"); Guest = @("-coop_test_takesect", "klondaik_flash_2_fake") } # run with -JumpTo l05_bar: the guest picks up the Duty fake flash drive 30 m from the host; the host is captured, the guest taken along, gear boxed and given back
-    dutyreturn  = @{ Host = @("-coop_test_lua", "dutyreturn"); Guest = @("-coop_test_talk", "-coop_test_talk_name", "major", "-coop_test_talk_pick", "major_items_dialog") } # run with -JumpTo l05_bar: the guest asks the Major for the gear back; every host item returns to the host, the guest bag stays
+    dutycapture = @{ Host = @("-coop_test_lua", "dutycapture"); Guest = @("-coop_test_takesect", "klondaik_flash_2_fake") } # run with -JumpTo l05_bar: the guest picks up the Duty fake flash drive 30 m from the host; the host is captured, the guest taken along, both players' gear taken and given back
+    dutyreturn  = @{ Host = @("-coop_test_lua", "dutyreturn"); Guest = @("-coop_test_talk", "-coop_test_talk_name", "major", "-coop_test_talk_pick", "major_items_dialog") } # run with -JumpTo l05_bar: both players' gear taken, save + load, the guest asks the Major for it back; each gets exactly its own
     banditcheat = @{ Host = @("-coop_test_lua", "banditcheat"); Guest = @() } # Cordon: the diplomatic bandit-coat task starts and both players get the coat (crashed the host in 1.6)
     arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
     deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
@@ -322,7 +322,7 @@ if ($result.Guest -eq "OK" -and $result.Jump -notmatch 'CRASH|TIMEOUT') {
         }
         # only disconnects during the soak count (a level change legitimately drops + re-adds the guest before it;
         # the integrity part drops it on purpose - its own check makes sure the guest comes back)
-        if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
+        if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and $Tests -notcontains "dutyreturn" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
         if ($result.Soak -ne "OK") { break }
         Start-Sleep 2
     }
@@ -849,7 +849,7 @@ if ($result.Guest -eq "OK") {
     if ($gGone.Count) { $bodyIssues += "guest removed $($gGone -join ',')" }
     if ($hInvis.Count) { $bodyIssues += "host invisible $($hInvis -join ',')" }
     if ($gInvis.Count) { $bodyIssues += "guest invisible $($gInvis -join ',')" }
-    if ($bodyIssues.Count -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath") { $result.Combat = "BODIES: " + ($bodyIssues -join '; ') + " | " + $result.Combat }
+    if ($bodyIssues.Count -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and $Tests -notcontains "dutyreturn") { $result.Combat = "BODIES: " + ($bodyIssues -join '; ') + " | " + $result.Combat }
     Write-Host "[autotest] combat    : $($result.Combat)"
 
 }

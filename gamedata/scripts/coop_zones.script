@@ -1801,13 +1801,19 @@ end
 -- test part dutycapture (-coop_test_lua dutycapture, host, each second; run with -JumpTo l05_bar; the guest runs
 -- -coop_test_takesect klondaik_flash_2_fake): Rostok's Duty capture. The guest stands 30 m from the host and
 -- picks up the fake flash drive: it goes to the host's bag (story item), the host's player is captured (cell, gear
--- into the Barkeep's safe) and the guest is taken along. Then the execution spot and the release; the host gets its
--- gear back from the safe, the guest's gear never changes.
+-- into the Barkeep's safe) and the guest is taken along, its own gear taken too. Then the execution spot and the
+-- release; the host gets its gear back from the safe and the guest exactly its own.
 local dc = { step = 0 }
 local function dc_count(o)
 	local n = 0
 	o:iterate_inventory(function() n = n + 1 end, nil)
 	return n
+end
+local function dc_sects(o)
+	local t = {}
+	o:iterate_inventory(function(_, it) t[#t + 1] = it:section() end, nil)
+	table.sort(t)
+	return table.concat(t, ",")
 end
 local function dc_box()
 	local box = level_object_by_sid(story_ids.barman_seif)
@@ -1831,7 +1837,7 @@ function test_dutycapture()
 		-- (state: wait until the guest has landed ~30 m away)
 		if gap() > 40 and now < 60 then return false end
 		dc.placed = true
-		dc.host_n, dc.guest_n, dc.box_n = dc_count(db.actor), dc_count(g), dc_box()
+		dc.host_n, dc.guest_n, dc.box_n, dc.guest_l = dc_count(db.actor), dc_count(g), dc_box(), dc_sects(g)
 		local gp, gd = g:position(), g:direction()
 		alife():create("klondaik_flash_2_fake", vector():set(gp.x + gd.x, gp.y + 0.3, gp.z + gd.z), g:level_vertex_id(), g:game_vertex_id())
 		log1(string.format("* COOP: test dutycapture: guest %.0f m from the host; the fake flash drive at its feet (host items %d, guest %d, safe %d)",
@@ -1845,6 +1851,10 @@ function test_dutycapture()
 				gap(), dc_count(db.actor), dc_count(g), dc_box()))
 			dc.cell_gap, dc.cell_host, dc.cell_box = gap(), dc_count(db.actor), dc_box()
 		end
+		return false
+	elseif dc.captured and now == dc.captured + 2 then
+		dc.cell_guest, dc.cell_held = dc_count(g), coop.held_gear_count("duty")
+		log1(string.format("* COOP: test dutycapture: in the cell the guest carries %d items (%s), %d held", dc.cell_guest, dc_sects(g), dc.cell_held))
 		return false
 	elseif dc.captured and now == dc.captured + 4 then
 		pcall(jekan_work.actor_rasstrel_travel)
@@ -1861,9 +1871,12 @@ function test_dutycapture()
 		return false
 	elseif dc.captured and now == dc.captured + 13 then
 		local hn, gn, bn = dc_count(db.actor), dc_count(g), dc_box()
-		local pass = dc.cell_gap < 3 and dc.exec_gap < 3 and dc.rel_gap < 3 and gn == dc.guest_n and bn == 0 and dc.cell_box > 0 and hn >= dc.host_n - 1
-		log1(string.format("* COOP: test dutycapture: %s (guest by the host: cell %.1f m, execution %.1f m, release %.1f m; host items %d -> safe %d -> back %d; guest items %d -> %d; safe now %d)",
-			pass and "PASS" or "FAIL", dc.cell_gap, dc.exec_gap, dc.rel_gap, dc.host_n, dc.cell_box, hn, dc.guest_n, gn, bn))
+		local gl = dc_sects(g)
+		local pass = dc.cell_gap < 3 and dc.exec_gap < 3 and dc.rel_gap < 3 and gn == dc.guest_n and gl == dc.guest_l and bn == 0 and dc.cell_box > 0
+			and hn >= dc.host_n - 1 and (dc.cell_guest or 99) <= 3 and (dc.cell_held or 0) > 0 and coop.held_gear_count("duty") == 0
+		log1(string.format("* COOP: test dutycapture: %s (guest by the host: cell %.1f m, execution %.1f m, release %.1f m; host items %d -> safe %d -> back %d; guest items %d -> %d in the cell (%d held) -> %d, same items %s; safe now %d)",
+			pass and "PASS" or "FAIL", dc.cell_gap, dc.exec_gap, dc.rel_gap, dc.host_n, dc.cell_box, hn, dc.guest_n, dc.cell_guest or -1, dc.cell_held or -1, gn, tostring(gl == dc.guest_l), bn))
+		if gl ~= dc.guest_l then log1("* COOP: test dutycapture: guest before [" .. dc.guest_l .. "] after [" .. gl .. "]") end
 		return true
 	end
 	return false
@@ -2069,16 +2082,18 @@ function test_traderfar()
 end
 
 -- -coop_test_lua dutyreturn (run with -JumpTo l05_bar; the guest: -coop_test_talk -coop_test_talk_name major
--- -coop_test_talk_pick major_items_dialog): the end of the Duty capture - the host's gear is in the barman's safe and
--- the Major gives it back. The GUEST talks to him: every item must come back to the host, the guest's bag untouched.
+-- -coop_test_talk_pick major_items_dialog): the end of the Duty capture - the host's gear is in the barman's safe, the
+-- guest's is held for it (coop.hold_guest_gear), the game is saved and loaded, and the Major gives it back. The GUEST
+-- talks to him: the host must get every item back from the safe, the guest exactly its own items.
 local dr = { step = 0 }
+local function dr_mark() return getFS():update_path("$app_data_root$", "coop_dutyreturn.mark") end
 local function dr_box()
 	local box = level_object_by_sid(story_ids.barman_seif)
 	return box and box:inv_box_count() or -1
 end
-local function dr_list(o)
+local function dr_list(o, cond)
 	local t = {}
-	o:iterate_inventory(function(_, it) t[#t + 1] = it:section() .. string.format("@%.2f", it:condition()) end, nil)
+	o:iterate_inventory(function(_, it) t[#t + 1] = it:section() .. (cond and string.format("@%.2f", it:condition()) or "") end, nil)
 	table.sort(t)
 	return table.concat(t, ",")
 end
@@ -2088,45 +2103,66 @@ function test_dutyreturn()
 	if not g then return false end
 	dr.step = dr.step + 1
 	local now = dr.step
-	if now == 2 then
-		-- near the Major (he only comes online close to the host); the guest stays where it is for now
-		coop.solo_teleport(true)
-		db.actor:set_actor_position(vector():set(147.0, 6.4, 108.0))
-		coop.solo_teleport(false)
-	elseif now == 4 then
-		jekan_work.set_barman_box_online()
-		if not alife():story_object(story_ids.major_wounded) then jekan_work.spawn_major_wounded() end
-	elseif now == 7 then
-		dr.h0, dr.g0 = dr_list(db.actor), dr_list(g)
-		ogse.transfer_items_to_box(story_ids.barman_seif, false, { device_pda = true, device_torch = true, bolt = true }, nil)
-		db.actor:give_info_portion("major_goto_rest")
-		db.actor:disable_info_portion("major_give_items")
-		db.actor:disable_info_portion("af_candle_task")
+	local f = not dr.saving and io.open(dr_mark(), "r") -- (the marker counts only after the real load: Lua state is new then)
+	if not f then
+		-- before the save: set the scene up
+		if now == 2 then
+			-- near the Major (he only comes online close to the host); the guest stays where it is for now
+			coop.solo_teleport(true)
+			db.actor:set_actor_position(vector():set(147.0, 6.4, 108.0))
+			coop.solo_teleport(false)
+		elseif now == 4 then
+			jekan_work.set_barman_box_online()
+			if not alife():story_object(story_ids.major_wounded) then jekan_work.spawn_major_wounded() end
+		elseif now == 7 then
+			dr.h0, dr.g0, dr.gc0 = dr_list(db.actor, true), dr_list(g), dr_list(g, true)
+			ogse.transfer_items_to_box(story_ids.barman_seif, false, { device_pda = true, device_torch = true, bolt = true }, nil)
+			dr.held = coop.hold_guest_gear(g:id(), "duty")
+			db.actor:give_info_portion("major_goto_rest")
+			db.actor:disable_info_portion("major_give_items")
+			db.actor:disable_info_portion("af_candle_task")
+		elseif now == 10 then
+			log1(string.format("* COOP: test dutyreturn: host gear in the safe (%d), guest gear held (%d, guest now carries %d) - save and load",
+				dr_box(), dr.held, select(2, string.gsub(dr_list(g), "[^,]+", ""))))
+			local m = io.open(dr_mark(), "w"); m:write(dr.h0 .. "\n" .. dr.g0 .. "\n" .. dr.gc0 .. "\n" .. dr.held .. "\n"); m:close()
+			dr.saving = true
+			get_console():execute("save coop_dutyreturn")
+		elseif now == 13 then
+			get_console():execute("load_last_save")
+		end
+		return false
+	end
+	if not dr.h0 then
+		dr.h0, dr.g0, dr.gc0, dr.held = f:read("*l"), f:read("*l"), f:read("*l"), tonumber(f:read("*l"))
+	end
+	f:close()
+	if not dr.started then
+		if now < 3 then return false end
+		dr.started = now
+		dr.box1, dr.held1 = dr_box(), coop.held_gear_count("duty")
+		dr.gn_load = select(2, string.gsub(dr_list(g), "[^,]+", ""))
+		log1(string.format("* COOP: test dutyreturn: after the load - safe %d, guest gear held %d (of %d), guest carries %d; the guest goes to the Major", dr.box1, dr.held1, dr.held, dr.gn_load))
 		coop.teleport_guest(g:id(), vector():set(149.5, 6.4, 112.1), 0)
-	elseif now == 10 then
-		dr.box1 = dr_box()
-		log1(string.format("* COOP: test dutyreturn: host gear in the safe (%d items); the guest goes to the Major", dr.box1))
-		local se = alife():story_object(story_ids.major_wounded)
-		local o = se and level.object_by_id(se.id)
-		log1(string.format("* COOP: test dutyreturn: Major [%s] online %s at %s, guest %.1f m from him", se and se:name() or "none", tostring(o ~= nil),
-			se and string.format("%.0f,%.0f,%.0f", se.position.x, se.position.y, se.position.z) or "-", o and o:position():distance_to(g:position()) or -1))
-	elseif now > 10 and not dr.done then
-		if now % 15 == 0 then
+		return false
+	end
+	local t = now - dr.started
+	if not dr.done then
+		if t % 15 == 0 then
 			local se = alife():story_object(story_ids.major_wounded)
 			local o = se and level.object_by_id(se.id)
 			log1(string.format("* COOP: test dutyreturn: waiting - Major online %s, guest %.1f m from him, safe %d", tostring(o ~= nil), o and o:position():distance_to(g:position()) or -1, dr_box()))
 		end
 		if has_alife_info("major_give_items") then dr.done = now log1("* COOP: test dutyreturn: the Major gave the gear back") end
 		-- (a Major spawned out of the quest's order may not talk at all: then his dialog's action, as the game runs it)
-		if not dr.done and now == 45 then
+		if not dr.done and t == 35 then
 			log1("* COOP: test dutyreturn: the Major does not talk - running his dialog's action")
 			db.actor:give_info_portion("major_give_items")
 			jekan_work.get_items_from_barman_box()
 			dr.done = now
 		end
-		if now > 120 then log1("* COOP: test dutyreturn: FAIL the Major never gave it back (safe " .. dr_box() .. ")") return true end
-	elseif dr.done and now == dr.done + 4 then
-		local h1, g1 = dr_list(db.actor), dr_list(g)
+		if t > 110 then log1("* COOP: test dutyreturn: FAIL the Major never gave it back (safe " .. dr_box() .. ")") os.remove(dr_mark()) return true end
+	elseif now == dr.done + 4 then
+		local h1, g1, gc1 = dr_list(db.actor, true), dr_list(g), dr_list(g, true)
 		-- (the Major also hands over his own reward items: count the host's old items, each must be back)
 		local missing = {}
 		local have = {}
@@ -2134,10 +2170,13 @@ function test_dutyreturn()
 		for it in string.gmatch(dr.h0, "[^,]+") do
 			if (have[it] or 0) > 0 then have[it] = have[it] - 1 else missing[#missing + 1] = it end
 		end
-		local pass = dr.box1 > 0 and dr_box() == 0 and #missing == 0 and g1 == dr.g0
-		log1(string.format("* COOP: test dutyreturn: %s (safe had %d, now %d; host items missing: [%s]; guest bag same: %s)",
-			pass and "PASS" or "FAIL", dr.box1, dr_box(), table.concat(missing, ","), tostring(g1 == dr.g0)))
+		local pass = dr.box1 > 0 and dr_box() == 0 and #missing == 0 and g1 == dr.g0 and dr.held > 0 and dr.held1 == dr.held and dr.gn_load <= 3
+			and coop.held_gear_count("duty") == 0
+		log1(string.format("* COOP: test dutyreturn: %s (safe had %d, now %d; host items missing: [%s]; guest gear held %d, after the load %d, back the same: %s, same condition: %s)",
+			pass and "PASS" or "FAIL", dr.box1, dr_box(), table.concat(missing, ","), dr.held, dr.held1, tostring(g1 == dr.g0), tostring(gc1 == dr.gc0)))
 		if g1 ~= dr.g0 then log1("* COOP: test dutyreturn: guest before [" .. dr.g0 .. "] after [" .. g1 .. "]") end
+		if gc1 ~= dr.gc0 then log1("* COOP: test dutyreturn: guest conditions before [" .. dr.gc0 .. "] after [" .. gc1 .. "]") end
+		os.remove(dr_mark())
 		return true
 	end
 	return false

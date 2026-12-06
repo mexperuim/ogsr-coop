@@ -18,5 +18,8 @@ void coop_kit_apply_equip(NET_Packet& P); // guest
 void coop_kit_apply_item_cond(NET_Packet& P); // guest: ctItemCond
 void coop_kit_cond_needed(u16 item, u16 guest_actor); // host: a guest took this item - send it the durability
 void coop_kit_apply_condition(NET_Packet& P); // guest
+u32 coop_kit_hold(u16 guest, LPCSTR tag); // host: a story scene takes the guest's gear (kept under tag, saved)
+u32 coop_kit_give_back(LPCSTR tag); // host: every guest gets that gear back (absent guests: into their kit)
+u32 coop_kit_held_count(LPCSTR tag); // host: items held under tag
 void coop_kit_on_save(LPCSTR sav_path); // host save: write <save>.coop
 void coop_kit_on_load(LPCSTR sav_path); // host load: read it (none = no guest kits)

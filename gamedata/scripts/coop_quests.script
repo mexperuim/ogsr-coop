@@ -3,8 +3,9 @@
 -- purpose, so EVERY guest goes along, wherever it is, and the party is never split. The scenes' own code is not
 -- changed: install() wraps the game's functions (jekan_work.script ...) and runs the party move after them.
 --
--- Item rules stay the single-player ones for the host's player: only the host's bag is searched / boxed and given
--- back. A guest keeps its own gear, so nothing of a guest's can end up in a story box or in the host's bag.
+-- Item rules: the host's bag is searched / boxed and given back by the game's code. When a scene takes the player's
+-- gear (Duty capture), every guest loses its own too; it is kept apart per guest (coop.hold_guest_gear, saved with the
+-- game) and handed back to that same guest when the host's comes back - never into a story box or the host's bag.
 
 local coop = rawget(_G, "coop")
 
@@ -213,6 +214,33 @@ end
 function arena_fighter_id() return arena_fighter end
 function test_guest_fight(gid, kind) return guest_fight(gid, kind) end
 
+-- Duty capture: the game boxes the host's gear in the Barkeep's safe (actor_reshetka_perenos) and the Major gives it
+-- back (get_items_from_barman_box). Each guest's gear goes and comes back the same way, to that guest.
+local function wrap_duty_gear()
+	local m = rawget(_G, "jekan_work")
+	if not m or m.coop_wrapped_duty_gear then return end
+	if type(m.actor_reshetka_perenos) == "function" then
+		local orig = m.actor_reshetka_perenos -- (already wrapped by after(): the party is in the cell)
+		m.actor_reshetka_perenos = function(...)
+			local r = orig(...)
+			for i = 1, coop.guest_count() do
+				local gid = coop.guest_id(i)
+				log1(string.format("* COOP: Duty capture: guest [%d] gear taken (%d items)", gid, coop.hold_guest_gear(gid, "duty")))
+			end
+			return r
+		end
+	end
+	if type(m.get_items_from_barman_box) == "function" then
+		local orig = m.get_items_from_barman_box
+		m.get_items_from_barman_box = function(...)
+			local r = orig(...)
+			log1(string.format("* COOP: Duty gear return: %d guest items back", coop.give_back_gear("duty")))
+			return r
+		end
+	end
+	m.coop_wrapped_duty_gear = true
+end
+
 function install()
 	if not coop or coop.mode() ~= "host" then return end
 	wrap_fight("pistol")
@@ -222,6 +250,7 @@ function install()
 	wrap_bar_arena()
 	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
 	after("jekan_work", "actor_reshetka_perenos")
+	wrap_duty_gear()
 	after("jekan_work", "actor_rasstrel_travel")
 	after("jekan_work", "actor_afterstraf_travel")
 end

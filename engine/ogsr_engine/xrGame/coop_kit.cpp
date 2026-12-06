@@ -477,34 +477,19 @@ static xr_map<shared_str, SKit>::iterator kit_find(LPCSTR name)
     return it;
 }
 
-void coop_kit_capture(CSE_Abstract* guest_actor, LPCSTR name)
+static bool kit_item_of(u16 id, const xr_map<u16, SItemState>* rep, SKitItem& k)
 {
-    if (!guest_actor || !name || !name[0] || !Level().Server)
-        return;
-    SKit kit;
-    if (CSE_ALifeTraderAbstract* T = smart_cast<CSE_ALifeTraderAbstract*>(guest_actor))
-        kit.money = T->m_dwMoney;
-    if (CObject* O = Level().Objects.net_Find(guest_actor->ID))
-        if (CActor* A = smart_cast<CActor*>(O))
-            kit.money = A->get_money(); // the host's copy holds the guest's money (coop_set_money)
-
-    const xr_map<u16, SItemState>* rep = nullptr;
-    if (auto it = g_reports.find(guest_actor->ID); it != g_reports.end())
-        rep = &it->second;
-
-    for (u16 id : guest_actor->children)
     {
         CSE_Abstract* E = Level().Server->ID_to_entity(id);
         if (!E || !smart_cast<CSE_ALifeInventoryItem*>(E))
-            continue;
-        SKitItem k;
+            return false;
         k.section = E->s_name;
         CObject* O = Level().Objects.net_Find(id);
         CInventoryItem* I = O ? smart_cast<CInventoryItem*>(O) : nullptr;
         if (I && I->IsQuestItem())
-            continue; // never carried over (a guest should not end up holding one anyway)
+            return false; // never carried over (a guest should not end up holding one anyway)
         if (O && smart_cast<CBolt*>(O))
-            continue; // every actor gets its bolt on spawn anyway
+            return false; // every actor gets its bolt on spawn anyway
         if (I)
             k.condition = I->GetCondition();
         if (CWeapon* W = O ? smart_cast<CWeapon*>(O) : nullptr)
@@ -532,6 +517,30 @@ void coop_kit_capture(CSE_Abstract* guest_actor, LPCSTR name)
                 }
                 k.equipped = s->second.equipped;
             }
+        return true;
+    }
+}
+
+void coop_kit_capture(CSE_Abstract* guest_actor, LPCSTR name)
+{
+    if (!guest_actor || !name || !name[0] || !Level().Server)
+        return;
+    SKit kit;
+    if (CSE_ALifeTraderAbstract* T = smart_cast<CSE_ALifeTraderAbstract*>(guest_actor))
+        kit.money = T->m_dwMoney;
+    if (CObject* O = Level().Objects.net_Find(guest_actor->ID))
+        if (CActor* A = smart_cast<CActor*>(O))
+            kit.money = A->get_money(); // the host's copy holds the guest's money (coop_set_money)
+
+    const xr_map<u16, SItemState>* rep = nullptr;
+    if (auto it = g_reports.find(guest_actor->ID); it != g_reports.end())
+        rep = &it->second;
+
+    for (u16 id : guest_actor->children)
+    {
+        SKitItem k;
+        if (!kit_item_of(id, rep, k))
+            continue;
         kit.items.push_back(k);
     }
     if (auto c = g_cond_reports.find(guest_actor->ID); c != g_cond_reports.end())
@@ -686,6 +695,127 @@ void coop_kit_apply_condition(NET_Packet& P)
 
 // ---- next to each host save ---------------------------------------------------------------------------------------
 
+
+// ---- gear a story scene takes from a guest (Duty capture) ----------------------------------------------------------
+// The host's gear goes into a story box (the game's code); a guest's items are not A-Life objects (they would not
+// survive a save in that box), so they are recorded here per guest kit id + tag, removed from the guest, and handed
+// back with coop_kit_give_back. A guest not in the game then gets them in its kit record (back on its next join).
+// Saved in <save>.coop with the kits.
+xr_map<shared_str, xr_map<shared_str, xr_vector<SKitItem>>> g_held; // kit id -> tag -> items
+
+u32 coop_kit_hold(u16 guest, LPCSTR tag)
+{
+    if (xrnet_is_guest() || !g_pGameLevel || !Level().Server || !tag || !tag[0])
+        return 0;
+    CSE_Abstract* GE = nullptr;
+    shared_str name;
+    Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR n) {
+        if (E->ID == guest)
+        {
+            GE = E;
+            name = n;
+        }
+    });
+    if (!GE || !name.size())
+        return 0;
+    const xr_map<u16, SItemState>* rep = nullptr;
+    if (auto it = g_reports.find(GE->ID); it != g_reports.end())
+        rep = &it->second;
+    xr_vector<SKitItem>& held = g_held[coop_kit_id(name.c_str())][tag];
+    xr_vector<u16> take;
+    for (u16 id : GE->children)
+    {
+        CSE_Abstract* E = Level().Server->ID_to_entity(id);
+        if (!E)
+            continue;
+        const shared_str& sect = E->s_name;
+        if (sect == "device_pda" || sect == "device_torch") // what the game leaves the host too
+            continue;
+        SKitItem k;
+        if (!kit_item_of(id, rep, k))
+            continue;
+        held.push_back(k);
+        take.push_back(id);
+    }
+    for (u16 id : take)
+        if (CGameObject* GO = smart_cast<CGameObject*>(Level().Objects.net_Find(id)))
+            GO->DestroyObject();
+    Msg("* COOP kit: [%s] gear held for [%s]: %u items", name.c_str(), tag, u32(take.size()));
+    return u32(take.size());
+}
+
+u32 coop_kit_give_back(LPCSTR tag)
+{
+    if (xrnet_is_guest() || !g_pGameLevel || !Level().Server || !tag || !tag[0])
+        return 0;
+    u32 total = 0;
+    for (auto it = g_held.begin(); it != g_held.end();)
+    {
+        auto t = it->second.find(tag);
+        if (t != it->second.end())
+        {
+            u16 gid = u16(-1);
+            Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR n) {
+                if (!xr_strcmp(coop_kit_id(n), it->first.c_str()))
+                    gid = E->ID;
+            });
+            CActor* A = gid != u16(-1) ? smart_cast<CActor*>(Level().Objects.net_Find(gid)) : nullptr;
+            for (const SKitItem& k : t->second)
+            {
+                if (A)
+                    coop_lua_spawn_for_guest(gid, k.section.c_str(), k.condition, k.kind ? int(k.count) : -1, k.kind == 1 ? int(k.addons) : -1,
+                                             k.kind == 1 ? int(k.ammo_type) : -1);
+                else
+                {
+                    SKitItem b = k;
+                    b.equipped = false;
+                    g_kits[it->first].items.push_back(b);
+                }
+            }
+            Msg("* COOP kit: [%s] gear [%s] given back: %u items %s", it->first.c_str(), tag, u32(t->second.size()),
+                A ? "to the guest" : "into its kit (not in the game)");
+            total += u32(t->second.size());
+            it->second.erase(t);
+        }
+        if (it->second.empty())
+            it = g_held.erase(it);
+        else
+            ++it;
+    }
+    return total;
+}
+
+u32 coop_kit_held_count(LPCSTR tag)
+{
+    u32 n = 0;
+    for (const auto& [id, tags] : g_held)
+        if (auto t = tags.find(tag); t != tags.end())
+            n += u32(t->second.size());
+    return n;
+}
+
+static void kit_item_write(IWriter* w, const SKitItem& k)
+{
+    w->w_stringZ(k.section.c_str());
+    w->w_float(k.condition);
+    w->w_u8(k.kind);
+    w->w_u16(k.count);
+    w->w_u8(k.ammo_type);
+    w->w_u8(k.addons);
+    w->w_u8(k.equipped ? 1 : 0);
+}
+
+static void kit_item_read(IReader* r, SKitItem& k)
+{
+    r->r_stringZ(k.section);
+    k.condition = r->r_float();
+    k.kind = r->r_u8();
+    k.count = r->r_u16();
+    k.ammo_type = r->r_u8();
+    k.addons = r->r_u8();
+    k.equipped = r->r_u8() != 0;
+}
+
 static void coop_kit_path(string_path& out, LPCSTR sav_path)
 {
     strcpy_s(out, sav_path);
@@ -701,7 +831,7 @@ void coop_kit_on_save(LPCSTR sav_path)
     coop_kit_capture_live(); // guests still in the game: what they carry right now
     string_path path;
     coop_kit_path(path, sav_path);
-    if (g_kits.empty())
+    if (g_kits.empty() && g_held.empty())
     {
         if (FS.exist(path))
             FS.file_delete(path);
@@ -711,7 +841,7 @@ void coop_kit_on_save(LPCSTR sav_path)
     if (!w)
         return;
     w->w_u32(u32('TIKC'));
-    w->w_u16(3);
+    w->w_u16(4);
     w->w_u16(u16(g_kits.size()));
     for (const auto& [name, kit] : g_kits)
     {
@@ -724,14 +854,20 @@ void coop_kit_on_save(LPCSTR sav_path)
         w->w_float(kit.yaw);
         w->w_u16(u16(kit.items.size()));
         for (const SKitItem& k : kit.items)
+            kit_item_write(w, k);
+    }
+    // v4: held gear
+    w->w_u16(u16(g_held.size()));
+    for (const auto& [id, tags] : g_held)
+    {
+        w->w_stringZ(id.c_str());
+        w->w_u16(u16(tags.size()));
+        for (const auto& [tag, items] : tags)
         {
-            w->w_stringZ(k.section.c_str());
-            w->w_float(k.condition);
-            w->w_u8(k.kind);
-            w->w_u16(k.count);
-            w->w_u8(k.ammo_type);
-            w->w_u8(k.addons);
-            w->w_u8(k.equipped ? 1 : 0);
+            w->w_stringZ(tag.c_str());
+            w->w_u16(u16(items.size()));
+            for (const SKitItem& k : items)
+                kit_item_write(w, k);
         }
     }
     FS.w_close(w);
@@ -743,6 +879,7 @@ void coop_kit_on_load(LPCSTR sav_path)
     if (xrnet_is_guest())
         return;
     g_kits.clear();
+    g_held.clear();
     g_reports.clear();
     g_pending.clear();
     string_path path;
@@ -751,7 +888,7 @@ void coop_kit_on_load(LPCSTR sav_path)
     if (!r)
         return;
     u16 ver = 0;
-    if (r->length() >= 8 && r->r_u32() == u32('TIKC') && ((ver = r->r_u16()) >= 1 && ver <= 3))
+    if (r->length() >= 8 && r->r_u32() == u32('TIKC') && ((ver = r->r_u16()) >= 1 && ver <= 4))
     {
         const u16 nk = r->r_u16();
         for (u16 i = 0; i < nk && !r->eof(); ++i)
@@ -779,15 +916,34 @@ void coop_kit_on_load(LPCSTR sav_path)
             for (u16 j = 0; j < ni && !r->eof(); ++j)
             {
                 SKitItem k;
-                r->r_stringZ(k.section);
-                k.condition = r->r_float();
-                k.kind = r->r_u8();
-                k.count = r->r_u16();
-                k.ammo_type = r->r_u8();
-                k.addons = r->r_u8();
-                k.equipped = r->r_u8() != 0;
+                kit_item_read(r, k);
                 kit.items.push_back(k);
             }
+        }
+        if (ver >= 4 && !r->eof())
+        {
+            const u16 nh = r->r_u16();
+            for (u16 i = 0; i < nh && !r->eof(); ++i)
+            {
+                shared_str id;
+                r->r_stringZ(id);
+                const u16 nt = r->r_u16();
+                for (u16 t = 0; t < nt && !r->eof(); ++t)
+                {
+                    shared_str tag;
+                    r->r_stringZ(tag);
+                    xr_vector<SKitItem>& items = g_held[id][tag];
+                    const u16 ni = r->r_u16();
+                    for (u16 j = 0; j < ni && !r->eof(); ++j)
+                    {
+                        SKitItem k;
+                        kit_item_read(r, k);
+                        items.push_back(k);
+                    }
+                }
+            }
+            if (!g_held.empty())
+                Msg("* COOP kit: %u guest(s) have gear held by a story scene", u32(g_held.size()));
         }
         Msg("* COOP kit: loaded %u guest kit(s) from [%s]", u32(g_kits.size()), path);
     }
