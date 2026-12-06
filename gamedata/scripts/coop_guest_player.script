@@ -547,7 +547,8 @@ function invuse_test_update()
 		log1("* COOP: test invuse: inventory opened")
 	elseif iu_step == 1 then
 		local drink
-		for _, sect in ipairs({ "bread", "kolbasa", "conserva", "medkit", "bandage", "vodka", "energy_drink" }) do
+		local want = string.match(command_line(), "%-coop_test_invuse_use%s+([%w_]+)")
+		for _, sect in ipairs(want and { want } or { "bread", "kolbasa", "conserva", "medkit", "bandage", "vodka", "energy_drink" }) do
 			drink = drink or db.actor:object(sect)
 		end
 		if not drink then log1("* COOP: test invuse: FAIL nothing to drink") iu_step = 9 return end

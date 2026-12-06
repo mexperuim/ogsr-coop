@@ -102,6 +102,9 @@ $AllParts = [ordered]@{
     invuse = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_invuse") }
     bolt = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_bolt"); Guest = @("-coop_trace") } # the host throws its bolt twice, facing the guest; the guest logs the bolt states + the host's torso animations
     invbread = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bread"); Guest = @("-coop_test_invuse") } # same, eating bread
+    invenergy = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "energy_drink"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "energy_drink") } # same, an energy drink (its own can, held like the bottle)
+    invpills = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "dix"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "dix") } # same, pills (coop_pills_0)
+    invantirad = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "antirad"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "antirad") } # same, antirad (injection, coop_medkit_0)
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
     invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)

@@ -40,7 +40,7 @@ def keys(kf,f):
             return v0,v1,t
     return kf[-1][1],kf[-1][1],1
 
-def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None):
+def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_fn=None):
     """rplan/lplan(f, idle_hand_pos, ctx) -> (target Vector, weight)"""
     use(arm,BASE,0)
     rec=[]
@@ -49,10 +49,11 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None):
         ctx={'f':f,'rh':wpos('bip01_r_hand').copy(),'lh':wpos('bip01_l_hand').copy(),
              'sp':wpos('bip01_spine2').copy(),'hd':wpos('bip01_head').copy(),
              'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy()}
+        if pose_fn: pose_fn(f,ctx)
         lt,lw=lplan(f,ctx); solve('l',lt,lpole(ctx),lw)
         ctx['lua2']=P['bip01_l_upperarm'].head.copy(); ctx['lel']=P['bip01_l_forearm'].head.copy()
         rt,rw=rplan(f,ctx); solve('r',rt,rpole(ctx),rw)
-        rec.append({b:P[b].matrix.copy() for b in ('bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')})
+        rec.append({b:P[b].matrix.copy() for b in ('bip01_neck','bip01_head','bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')})
     # bake
     if DBG: print('DBG')
     src=bpy.data.actions[BASE]
@@ -61,7 +62,7 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None):
     for f in range(N):
         use(arm,BASE,f)
         b={pb.name:pb.matrix_basis.copy() for pb in P}
-        for bn in ('bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm'):
+        for bn in ('bip01_neck','bip01_head','bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm'):
             P[bn].matrix=rec[f][bn]; bpy.context.view_layer.update()
             b[bn]=P[bn].matrix_basis.copy()
         if rfingers: rfingers(f,b)
@@ -135,6 +136,31 @@ def l_band(f,c):
     return c['lh'].lerp(lfore(c),w0),w0 if w0<1 else 1.0
 lpole_b=lambda c:c['sp']+RIGHT*(-0.7)+UP*(-0.3)+FWD*0.0
 build('coop_bandage_0',N,r_band,l_band,rpole,lpole_b,rfingers=gripf(wcurve([(0,0.0),(12,0.6),(96,0.6),(107,0.0)])))
+
+# ---------- PILLS (left hand holds the tube and tips a pill into the right palm; the right hand takes it to the mouth,
+# head back; the left hand rests low in front, then both go back) ----------
+N=90
+mouth=lambda c: c['hd']+FWD*0.125+UP*0.005
+tube_l=lambda c: c['sp']+FWD*0.30+UP*(-0.17)+RIGHT*(-0.01)
+palm_r=lambda c: c['sp']+FWD*0.31+UP*(-0.25)+RIGHT*0.07
+rest_l=lambda c: c['sp']+FWD*0.24+UP*(-0.40)+RIGHT*(-0.13)
+rest_r=lambda c: c['sp']+FWD*0.22+UP*(-0.40)+RIGHT*0.17
+at_mouth=lambda c: mouth(c)+FWD*0.035+UP*(-0.05)+RIGHT*0.02
+r_pill=vcurve([(0,lambda c:c['rh']),(14,palm_r),(26,palm_r),(38,at_mouth),(50,at_mouth),(62,rest_r),(70,rest_r),(89,lambda c:c['rh'])])
+rw_pill=wcurve([(0,0.0),(10,1.0),(76,1.0),(89,0.0)])
+l_pill=vcurve([(0,lambda c:c['lh']),(14,tube_l),(18,lambda c:tube_l(c)+UP*0.02),(22,lambda c:tube_l(c)+UP*(-0.01)+RIGHT*0.02),(27,tube_l),
+               (40,rest_l),(66,rest_l),(89,lambda c:c['lh'])])
+lw_pill=wcurve([(0,0.0),(10,1.0),(76,1.0),(89,0.0)])
+tilt=wcurve([(0,0.0),(34,0.0),(42,1.0),(54,1.0),(64,0.0),(89,0.0)])
+look=wcurve([(0,0.0),(12,1.0),(28,1.0),(34,0.0),(89,0.0)])
+def pill_head(f,c):
+    a=math.radians(13)*tilt(f)-math.radians(12)*look(f)   # back (+) / down at the hands (-)
+    if abs(a)>1e-4:
+        rot_about('bip01_neck',Matrix.Rotation(a*0.45,3,'X').to_quaternion())
+        rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
+pill_pole=lambda c:c['sp']+RIGHT*0.35+UP*(-0.9)+FWD*0.05   # elbow down: the forearm stands up to the mouth
+build('coop_pills_0',N,lambda f,c:(r_pill(f,c),rw_pill(f)),lambda f,c:(l_pill(f,c),lw_pill(f)),pill_pole,lpole,
+      rfingers=gripf(wcurve([(0,0.0),(8,0.5),(80,0.5),(89,0.0)])),pose_fn=pill_head)
 
 bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
 print("AUTHORED OK")

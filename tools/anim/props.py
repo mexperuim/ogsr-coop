@@ -51,12 +51,23 @@ o=near+away*(0.045+0.028)
 Q=frame_from(ax, UP, o)   # roll's own axis is local Z, resting on the forearm
 
 res['roll']=mat_to_hpb(ofs_from_world(W('bip01_r_hand'),Q)); print("OFS roll",res['roll'])
+# pill tube (the drug items' own models, e.g. drug_coagulant): right palm, across the hand
+tube,tc,ts=imp("C:/Dev/anim_work/props/game/","drug_coagulant.ogf")
+use(arm,'coop_pills_0',20)
+fa=(W('bip01_l_hand').to_translation()-W('bip01_l_forearm').to_translation()).normalized()
+across=UP   # the tube stands up in the left fist
+o=palm('l')
+longi=max(range(3),key=lambda i:ts[i]); axes=[Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1))]
+Rw=frame_from(across,fa,Vector((0,0,0)))          # world: tube's long axis across the palm
+Kl=frame_from(axes[longi],axes[(longi+1)%3],Vector((0,0,0)))  # its own long axis -> z
+Q=Rw@Kl.inverted(); Q.translation=o-(Q.to_3x3()@tc)
+res['pills']=mat_to_hpb(ofs_from_world(W('bip01_l_hand'),Q)); print("OFS pills",res['pills'])
 # render frames with the props riding the bones like the engine does
 co=setup_render(arm)
 bpy.context.scene.display.shading.color_type='OBJECT'
 for o in bpy.data.objects:
     if o.type=='MESH': o.color=(0.75,0.75,0.75,1)
-for o in [syr,roll]+list(kit.children): o.color=(0.9,0.15,0.1,1)
+for o in [syr,roll]+list(kit.children)+list(tube.children)+[tube]: o.color=(0.9,0.15,0.1,1)
 def place(f):
     use(arm,'coop_medkit_0',f)
     syr.matrix_world=prop_world(W('bip01_r_hand'),ofs(*res['syringe']))
@@ -93,3 +104,14 @@ pts=[m.matrix_world@v.co for m in ms for v in m.data.vertices]
 print("SYRW min",tuple(round(min(p[i] for p in pts),3) for i in range(3)),"max",tuple(round(max(p[i] for p in pts),3) for i in range(3)))
 print("PALM",tuple(round(x,3) for x in palm('r')),"HD",tuple(round(x,3) for x in P['bip01_head'].head))
 print("SYRMW",syr.matrix_world)
+
+def place_p(f):
+    use(arm,'coop_pills_0',f)
+    tube.matrix_world=prop_world(W('bip01_l_hand'),ofs(*res['pills']))
+    for o in [tube]+list(tube.children): o.hide_render=False
+    roll.hide_render=True; syr.hide_render=True
+    for c in kit.children: c.hide_render=True
+co.data.ortho_scale=0.9
+for f in (20,44):
+    place_p(f); h=P['bip01_spine2'].head
+    for v in ('q','side','front'): shoot(co,f"C:/Dev/anim_work/prev/pl3_{v}_{f:03d}.png",v,(h.x,h.y,h.z-0.12))

@@ -6,7 +6,7 @@ bpy.ops.wm.open_mainfile(filepath=sys.argv[sys.argv.index('--')+1])
 arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]
 meshes=[o for o in bpy.data.objects if o.type=='MESH']
 ARMB=('upperarm','forearm','hand','finger','clavicle')
-for an in ('coop_medkit_0','coop_bandage_0'):
+for an in ('coop_pills_0',):
     worst=[]
     for f in range(0,108,3):
         use(arm,an,f)

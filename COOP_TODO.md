@@ -47,9 +47,12 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
-- [ ] **More item-use animations seen by the other player** (user 2026-12-05): every usable item, not just drink /
-      bread / sausage / medkit / bandage - pills and antirad, energy drink, canned food, the other medicines and drugs,
-      repair kits (gun repair: needs a hook in the repair screen). Made in Blender like coop_medkit_0 (tools/anim).
+- [ ] **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
+      (energy drink, beer, kefir, water, moonshine) in the vodka animation; pills (coagulant, psy-blocker,
+      radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that
+      are not food or medicine get no animation (they got the medkit one). LEFT: own standing drink / eat animations with
+      the left arm doing something (the campfire ones are sitting animations on the torso only - the left arm hangs),
+      canned food, repair kits (needs a hook in the repair screen).
 - [ ] **Smoking animation (co-op feature)**: the base game has none for cigarettes; add a use animation (like the
       drink/medkit ones in ogsr_items_anims) that both players see.
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in

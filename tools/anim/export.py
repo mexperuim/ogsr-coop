@@ -8,7 +8,7 @@ arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]
 bpy.context.view_layer.objects.active=arm; arm.select_set(True)
 r=bpy.ops.xray_import.omf(directory="C:/Dev/anim_work/", files=[{"name":"stalker_animation.omf"}], import_motions=False, import_bone_parts=True)
 print("PARTS",r,[ (c.name,len(c.bones)) for c in arm.data.collections])
-mine=['coop_medkit_0','coop_bandage_0']
+mine=['coop_medkit_0','coop_bandage_0','coop_pills_0']
 arm.xray.motions_collection.clear()
 for n in mine:
     m=arm.xray.motions_collection.add(); m.name=n

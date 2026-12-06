@@ -328,6 +328,7 @@ public:
     u32 m_coop_use_start = 0, m_coop_use_end = 0;
     u8 m_coop_use_kind = 0;
     void coop_use_anim_start(LPCSTR section);
+    static u8 coop_use_kind(LPCSTR section);
     // ... and holds the item: up to two props, each on its own hand bone and shown for part of the animation
     // (the NPCs' prop models - vodka_a, bread_a... - or co-op's own: a medkit in the left hand + a syringe in the
     // right, a bandage roll)
