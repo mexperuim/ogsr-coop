@@ -7,7 +7,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
 - [x] Host sees the guest's shots (weapon state events; auto-tested)
 - [x] NPCs / monsters move on the guest (20 Hz multi-packet world updates + remote interpolation; auto-tested)
 - [x] Items / physics objects move on the guest (2026-11-28; host-authoritative, rest pose matches exactly - auto-tested)
-- [ ] Shared level transitions (either player exits -> both travel)
+- [x] (done, in the 1.x releases) Shared level transitions (either player exits -> both travel)
 - [x] No pause anywhere; saves made by the host only (2026-11-28: every pause request is skipped in a co-op level;
       guest save/load commands are refused with an on-screen message - auto-tested)
 - [x] PDA messages sync (back 2026-12-03): host news/tips/NPC PDA messages and the PDA beep go to guests.
@@ -39,7 +39,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       same session, after a level change, or another day from that save - the same items come back (condition, rounds
       in the magazine and boxes, attachments, worn armour). First join = starter loadout. Health/condition: written, untested
 - [x] Ammo type switch (Y) syncs: the other player sees the reload, same round type ends up loaded (auto-tested)
-- [ ] Quest sync (guest task list mirrors host, host picks the active one) + shared editable map markers
+- [x] (done, in the 1.x releases) Quest sync (guest task list mirrors host, host picks the active one) + shared editable map markers
 - [x] **Give / trade between players** (2026-11-28, auto-tested): inventory right-click "Give (one / stack) to co-op
       partner" within 10 m; Use key on the partner = trade request (both ask -> window opens for both). Trade window =
       your offer (items + typed money) vs the partner's; both Accept, the host swaps atomically; any change clears both
@@ -59,16 +59,16 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each
       bandit's combat_ignore_cond checks the coat of the player he fights; test part `banditcoat` PASS.)
-- [ ] **Connection security**: encrypt the co-op traffic; a server password the host sets and the guest must enter to join
+- [x] (done, in the 1.x releases) **Connection security**: encrypt the co-op traffic; a server password the host sets and the guest must enter to join
 - [x] (2026-11-29, HANDOFF 8b) **Integrity checks**: detect corrupt / truncated / out-of-order packets and dropped connections and handle them
       cleanly (reject the packet, resync, or reconnect) instead of crashing or desyncing
-- [ ] **Custom player name** set before connecting; it is the player's unique ID in saves (the host files each guest's
+- [x] (done, in the 1.x releases) **Custom player name** set before connecting; it is the player's unique ID in saves (the host files each guest's
       kit under it). Names are claimed: the host remembers every name that has joined (with its saves) and refuses a
       duplicate, online or not, so nobody can join under another player's name and take their kit. On first join the
       guest's game makes a random key (kept in a file on that PC) and sends it with the name; from then on the host only
       accepts that name with that key. Until then the guest is known by its
       Windows user name, so two guests both called e.g. "User" would share one kit
-- [ ] **Co-op panel** (like the MENACE co-op mod's): in-game UI to host / join (direct IP), a lobby
+- [x] (done, in the 1.x releases) **Co-op panel** (like the MENACE co-op mod's): in-game UI to host / join (direct IP), a lobby
       showing connected players, and starting or continuing a co-op campaign — replaces the .bat launchers
 
 ## Done
