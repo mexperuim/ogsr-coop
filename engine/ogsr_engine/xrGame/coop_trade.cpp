@@ -355,6 +355,19 @@ void coop_lua_guest_item_release(u16 id)
     I->object().DestroyObject();
 }
 
+// host scripts: remove an item a guest carries (spawned for it outside A-Life, so alife():release can not see it)
+void coop_lua_host_item_release(u16 id)
+{
+    if (xrnet_is_guest() || !g_pGameLevel)
+        return;
+    CObject* O = Level().Objects.net_Find(id);
+    if (!O || !smart_cast<CInventoryItem*>(O))
+        return;
+    Msg("* COOP: host scripts remove [%s] id[%u] (parent %u)", O->cNameSect().c_str(), id, O->H_Parent() ? O->H_Parent()->ID() : 0xffff);
+    if (CGameObject* GO = smart_cast<CGameObject*>(O))
+        GO->DestroyObject();
+}
+
 // ---- items a guest's player scripts make (host) ----------------------------------------------------------------------
 // Consumables they give back (an item use that was refused) are allowed as such. Anything else must be paid for by
 // items the guest itself just destroyed from its inventory (price x condition): an exoskeleton fitted to an outfit,

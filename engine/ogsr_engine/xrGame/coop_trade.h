@@ -168,6 +168,7 @@ void coop_npc_sound(CObject* who, LPCSTR file, LPCSTR bone, u32 delay_ms); // ho
 void coop_npc_sound_guest_update(); // guest, every frame
 void coop_lua_guest_item_spawn(LPCSTR section, float condition); // guest player scripts: alife():create of a consumable into our inventory
 void coop_lua_guest_item_release(u16 id); // guest player scripts: alife():release of one of our own items
+void coop_lua_host_item_release(u16 id); // host scripts: remove an item a guest carries (coop.release_item)
 void coop_lua_spawn_for_guest(u16 guest, LPCSTR sect, float cond, int rounds, int addons, int ammo_type); // host scripts
 void coop_send_ride(u16 car, const Fvector& pos); // guest: in / out of a car as its passenger (pos: where it stands now)
 void coop_send_drive_key(u16 car, int cmd, bool pressed); // guest driver: a drive key to the host

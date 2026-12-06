@@ -35,8 +35,191 @@ local function after(mod, fn)
 	m["coop_wrapped_" .. fn] = true
 end
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- Bar, Kaligula's arena (jekan_work.kaligula_fight_*, exit on taking af_ray: jekan_update.af_ray_travel).
+-- The game boxes the fighter's bag, teleports the fighter in and makes Kaligula hostile to db.actor.
+--  * host fights: the game's code runs; guests that the teleport took along are put back where they stood.
+--  * a guest fights (its own dialog with Kaligula): only that guest goes in. ITS bag is boxed (the host's is
+--    untouched), the fight weapon goes into its bag and Kaligula turns on it. Taking af_ray (the story-item rule
+--    puts it in the host's bag) brings that guest out and gives its own gear back - the host is not moved.
+--    A fighter that leaves the game gets its gear handed to the host's player instead (so nothing is lost).
+-- ---------------------------------------------------------------------------------------------------------------
+local ARENA_IN  = vector():set(151.92, -21.05, 78.33)
+local ARENA_OUT = vector():set(149.91, 0.43, 71.97)
+local arena_no_box = { device_pda = true, device_torch = true, bolt = true }
+local arena_fighter = nil -- guest id of a guest fighting Kaligula
+
+local function guest_obj(gid) return gid and gid ~= 65535 and level.object_by_id(gid) or nil end
+
+local function guest_present(gid)
+	if not coop then return false end
+	for i = 1, coop.guest_count() do
+		if coop.guest_id(i) == gid then return true end
+	end
+	return false
+end
+
+local function arena_box() return level_object_by_sid(story_ids.bar_arena_inventory_box) end
+
+local function box_guest_gear(g)
+	local box = arena_box()
+	if not box then return 0 end
+	local moved, list = 0, {}
+	for i = 0, g:object_count() - 1 do
+		local obj = g:object(i)
+		if obj then table.insert(list, obj) end
+	end
+	for _, obj in ipairs(list) do
+		local sect = obj:section()
+		if not arena_no_box[sect] and not (sys_ini:line_exist(sect, "quest_item") and sys_ini:r_bool(sect, "quest_item")) then
+			g:transfer_item(obj, box)
+			moved = moved + 1
+		end
+	end
+	return moved
+end
+
+local function unbox_to(who)
+	local box = arena_box()
+	if not box or not who then return 0 end
+	local list = {}
+	for i = 0, box:inv_box_count() - 1 do table.insert(list, box:object_from_inv_box(i)) end
+	for _, obj in ipairs(list) do box:transfer_item(obj, who) end
+	return #list
+end
+
+local function release_item(obj)
+	if not obj then return end
+	local se = alife():object(obj:id())
+	if se then alife():release(se, true) else coop.release_item(obj:id()) end -- spawned for a guest outside A-Life
+end
+
+local function guest_fight(gid, kind)
+	local g = guest_obj(gid)
+	if not g then return end
+	arena_fighter = gid
+	coop.teleport_guest(gid, ARENA_IN, -1000)
+	local n = box_guest_gear(g)
+	jekan_work.kaligula_arena_travel()
+	local npc = level_object_by_sid(story_ids.bar_arena_kaligula)
+	if npc and npc:alive() then
+		npc:set_relation(game_object.enemy, g)
+		npc:set_goodwill(-5000, g)
+	end
+	local items
+	if kind == "pistol" then
+		jekan_work.kaligula_armed_pistol()
+		items = { wpn_pm = 1, ammo_9x18_fmj = 7 }
+	elseif kind == "obrez" then
+		jekan_work.kaligula_armed_obrez()
+		items = { wpn_bm16 = 1, ammo_12x70_kart = 5 }
+	else
+		items = { wpn_knife_arena = 1 }
+	end
+	for sect, count in pairs(items) do
+		for i = 1, count do coop.spawn_for_guest(gid, sect, 1.0, -1, 0, 0) end
+	end
+	log1(string.format("* COOP: arena: guest [%d] fights Kaligula (%s), %d of its items boxed", gid, kind, n))
+end
+
+local function wrap_fight(kind)
+	local fn = "kaligula_fight_" .. kind
+	local m = _G["jekan_work"]
+	if not m or type(m[fn]) ~= "function" or m["coop_wrapped_" .. fn] then return end
+	local orig = m[fn]
+	m[fn] = function(...)
+		local gid = coop.talking_guest()
+		if gid ~= 65535 and guest_obj(gid) then
+			return guest_fight(gid, kind)
+		end
+		-- the host fights: alone (the teleport takes no guest along)
+		coop.solo_teleport(true)
+		local ok, r = pcall(orig, ...)
+		coop.solo_teleport(false)
+		if not ok then error(r) end
+		log1("* COOP: arena: the host fights Kaligula, guests stay outside")
+		return r
+	end
+	m["coop_wrapped_" .. fn] = true
+end
+
+local function wrap_af_ray()
+	local m = _G["jekan_update"]
+	if not m or type(m.af_ray_travel) ~= "function" or m.coop_wrapped_af_ray_travel then return end
+	local orig = m.af_ray_travel
+	m.af_ray_travel = function(obj, ...)
+		if arena_fighter and obj and obj:section() == "af_ray" and db.actor:dont_has_info("have_af_ray") then
+			local gid = arena_fighter
+			arena_fighter = nil
+			db.actor:give_info_portion("have_af_ray")
+			jekan_work.voronin_after_arena_tip()
+			local g = guest_present(gid) and guest_obj(gid)
+			if g then
+				coop.teleport_guest(gid, ARENA_OUT, -1000)
+				release_item(g:object("wpn_knife_arena"))
+				log1(string.format("* COOP: arena: guest [%d] won, out of the arena, %d items back", gid, unbox_to(g)))
+			else
+				log1(string.format("* COOP: arena: fighter [%d] gone, %d items to the host", gid, unbox_to(db.actor)))
+			end
+			return true
+		end
+		return orig(obj, ...)
+	end
+	m.coop_wrapped_af_ray_travel = true
+	-- jekan_update subscribed its on_take handler by value: swap it if it is already in the list
+	local sm = ogse_signals and ogse_signals.get_mgr and ogse_signals.get_mgr()
+	local sig = sm and sm.signals and sm.signals["on_take"]
+	for _, q in ipairs(sig and { sig.normal or {}, sig.queue or {} } or {}) do
+		for _, slot in ipairs(q) do
+			if slot.fun == orig then slot.fun = m.af_ray_travel end
+		end
+	end
+end
+
+-- Bar arena (Arnie's bets, bar_arena_combat_triger.ltx): the host's player is teleported into the pit by an
+-- sr_cutscene (xr_effects.teleport_actor) and its bag boxed. Only the host fights: guests next to it stay outside.
+local function bar_arena_fight_starting()
+	for i = 1, 8 do
+		if has_alife_info("bar_arena_fight_" .. i) and not has_alife_info("bar_arena_fight_" .. i .. "_done") then return true end
+	end
+	return false
+end
+
+local function wrap_bar_arena()
+	local m = _G["xr_effects"]
+	if not m or type(m.teleport_actor) ~= "function" or m.coop_wrapped_teleport_actor then return end
+	local orig = m.teleport_actor
+	m.teleport_actor = function(...)
+		if not (level.name() == "l05_bar" and bar_arena_fight_starting()) then return orig(...) end
+		coop.solo_teleport(true)
+		local ok, r = pcall(orig, ...)
+		coop.solo_teleport(false)
+		if not ok then error(r) end
+		log1("* COOP: Bar arena: the host goes into the pit, guests stay outside")
+		return r
+	end
+	m.coop_wrapped_teleport_actor = true
+end
+
+-- a fighter that left the game: its boxed gear goes to the host's player
+function arena_update()
+	if arena_fighter and coop and not guest_present(arena_fighter) then
+		local gid = arena_fighter
+		arena_fighter = nil
+		log1(string.format("* COOP: arena: fighter [%d] left, %d items to the host", gid, unbox_to(db.actor)))
+	end
+end
+
+function arena_fighter_id() return arena_fighter end
+function test_guest_fight(gid, kind) return guest_fight(gid, kind) end
+
 function install()
 	if not coop or coop.mode() ~= "host" then return end
+	wrap_fight("pistol")
+	wrap_fight("knife")
+	wrap_fight("obrez")
+	wrap_af_ray()
+	wrap_bar_arena()
 	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
 	after("jekan_work", "actor_reshetka_perenos")
 	after("jekan_work", "actor_rasstrel_travel")

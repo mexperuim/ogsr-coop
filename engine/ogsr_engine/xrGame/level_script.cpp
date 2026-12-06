@@ -1210,7 +1210,7 @@ void CLevel::script_register(lua_State* L)
                        def("teleport_guest", &coop_lua_teleport_guest), def("solo_teleport", &coop_solo_teleport),
                        def("guest_condition", &coop_guest_condition), def("guest_fx", &coop_lua_guest_fx),
                        def("guest_sound", &coop_lua_guest_sound), def("guest_item_spawn", &coop_lua_guest_item_spawn),
-                       def("guest_item_release", &coop_lua_guest_item_release),
+                       def("guest_item_release", &coop_lua_guest_item_release), def("release_item", &coop_lua_host_item_release),
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
                        def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
                        def("talking_guest", &coop_talk_acting_guest))];

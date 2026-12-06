@@ -1881,10 +1881,18 @@ function test_arena()
 	if level.name() ~= "l05_bar" or coop.guest_count() < 1 then return false end
 	local g = level.object_by_id(coop.guest_id(1))
 	if not g then return false end
+	if ar.step >= 5 and ar.step < 8 and ar_box() < 0 then
+		ar.wait = (ar.wait or 0) + 1 -- the arena box comes online a moment after set_arena_box_online
+		if ar.wait < 30 then return false end
+	end
 	ar.step = ar.step + 1
 	local now = ar.step
 	local function fmt(p) return string.format("%.1f,%.1f,%.1f", p.x, p.y, p.z) end
-	if now == 5 then
+	if now == 2 then
+		coop.solo_teleport(true)
+		db.actor:set_actor_position(AR_OUT) -- by the arena, as in the game (the arena box is online only near it)
+		coop.solo_teleport(false)
+	elseif now == 5 then
 		jekan_work.set_arena_box_online()
 		local p, d = db.actor:position(), db.actor:direction()
 		coop.teleport_guest(g:id(), vector():set(p.x + d.z * 6, p.y, p.z - d.x * 6), d:getH())
