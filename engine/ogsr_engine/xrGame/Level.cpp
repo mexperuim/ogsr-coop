@@ -83,6 +83,9 @@ CPHWorld* ph_world = 0;
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+static u32 g_coop_level_gen = 0;
+u32 coop_level_gen() { return g_coop_level_gen; }
+
 CLevel::CLevel()
     : IPureClient(Device.GetTimerGlobal())
 #ifdef PROFILE_CRITICAL_SECTIONS
@@ -90,6 +93,7 @@ CLevel::CLevel()
       DemoCS(MUTEX_PROFILE_ID(DemoCS))
 #endif // PROFILE_CRITICAL_SECTIONS
 {
+    ++g_coop_level_gen; // COOP: coop_level_gen()
     lua_gc(ai().script_engine().lua(), LUA_GCSTOP, 0);
     lua_gc(ai().script_engine().lua(), LUA_GCSETSTEPMUL, 5);
 
@@ -579,6 +583,18 @@ void CLevel::OnFrame()
                 else
                     Device.Pause(TRUE, TRUE, TRUE, "coop_test_rules");
             }
+        }
+    }
+
+    // COOP test hook (-coop_test_deadload, guest): once our player is dead, press "load last save" (the game-over menu)
+    {
+        static const bool want = !!strstr(Core.Params, "-coop_test_deadload");
+        static bool done = false;
+        if (want && !done && m_bCoopRemote && Actor() && !Actor()->g_Alive())
+        {
+            done = true;
+            Msg("* COOP: test deadload: our player died - load last save");
+            Console->Execute("load_last_save");
         }
     }
 

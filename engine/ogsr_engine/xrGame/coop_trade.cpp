@@ -1,4 +1,5 @@
 #include "stdafx.h"
+u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an address can repeat after a rejoin)
 #include "ai/trader/ai_trader.h"
 #include "ai/trader/trader_animation.h"
 #include "Helicopter.h"
@@ -79,7 +80,7 @@ static void coop_ready_guests(xr_vector<u16>& out)
 // host: who rides as a passenger where (rider -> car); every other guest is told, and a guest that joins later too
 static xr_map<u16, std::pair<u16, bool>> g_coop_riders; // rider -> (car, drives it)
 static xr_set<u16> g_coop_riders_synced;
-static IGame_Level* g_coop_riders_level = nullptr;
+static u32 g_coop_riders_level = 0;
 
 static void coop_ride_send(u16 to, u16 rider, u16 car, const Fvector& pos, bool driver = false)
 {
@@ -95,11 +96,11 @@ static void coop_ride_send(u16 to, u16 rider, u16 car, const Fvector& pos, bool 
 
 static void coop_riders_level_check()
 {
-    if (g_coop_riders_level != g_pGameLevel)
+    if (g_coop_riders_level != coop_level_gen())
     {
         g_coop_riders.clear();
         g_coop_riders_synced.clear();
-        g_coop_riders_level = g_pGameLevel;
+        g_coop_riders_level = coop_level_gen();
     }
 }
 
@@ -1558,12 +1559,12 @@ static void coop_npc_held_host_update()
     next = Device.dwTimeGlobal + 200;
     static xr_map<u16, u32> sent;
     static xr_set<u16> synced;
-    static IGame_Level* level = nullptr;
-    if (level != g_pGameLevel)
+    static u32 level = 0;
+    if (level != coop_level_gen())
     {
         sent.clear();
         synced.clear();
-        level = g_pGameLevel;
+        level = coop_level_gen();
     }
     xr_vector<u16> guests;
     coop_ready_guests(guests);
@@ -1616,10 +1617,10 @@ static void coop_npc_held_host_update()
 // guest: whether each NPC's weapon is on its back on the host (object_handler.cpp draws it there or in the hands
 // from this, not from the guest copy's own AI)
 static xr_map<u16, bool> s_coop_npc_strapped;
-static IGame_Level* s_coop_npc_strapped_level = nullptr;
+static u32 s_coop_npc_strapped_level = 0;
 bool coop_npc_strapped(u16 npc, bool own)
 {
-    if (s_coop_npc_strapped_level != g_pGameLevel)
+    if (s_coop_npc_strapped_level != coop_level_gen())
         return own;
     auto it = s_coop_npc_strapped.find(npc);
     return it == s_coop_npc_strapped.end() ? own : it->second;
@@ -1641,10 +1642,10 @@ static void coop_npc_held_receive(NET_Packet& P)
     {
         const u16 id = P.r_u16(), item = P.r_u16();
         const bool strapped = !!P.r_u8();
-        if (s_coop_npc_strapped_level != g_pGameLevel)
+        if (s_coop_npc_strapped_level != coop_level_gen())
         {
             s_coop_npc_strapped.clear();
-            s_coop_npc_strapped_level = g_pGameLevel;
+            s_coop_npc_strapped_level = coop_level_gen();
         }
         s_coop_npc_strapped[id] = strapped;
         CAI_Stalker* S = smart_cast<CAI_Stalker*>(Level().Objects.net_Find(id));
@@ -2083,18 +2084,18 @@ struct SCoopLoopPS
 };
 static xr_map<u32, SCoopLoopPS> g_coop_lps;
 static xr_set<u16> g_coop_lps_synced;
-static IGame_Level* g_coop_lps_level = nullptr;
+static u32 g_coop_lps_level = 0;
 static u32 g_coop_lps_next = 1;
 
 static bool coop_lps_host()
 {
     if (!g_pGameLevel || !Level().Server || Level().CoopRemote())
         return false;
-    if (g_coop_lps_level != g_pGameLevel)
+    if (g_coop_lps_level != coop_level_gen())
     {
         g_coop_lps.clear();
         g_coop_lps_synced.clear();
-        g_coop_lps_level = g_pGameLevel;
+        g_coop_lps_level = coop_level_gen();
     }
     return true;
 }
@@ -2197,14 +2198,14 @@ static void coop_lps_host_update()
 
 // guest: the host's looped effects playing here
 static xr_map<u32, CParticlesObject*> g_coop_lps_here;
-static IGame_Level* g_coop_lps_here_level = nullptr;
+static u32 g_coop_lps_here_level = 0;
 
 static void coop_loop_particle_receive(NET_Packet& P)
 {
-    if (g_coop_lps_here_level != g_pGameLevel)
+    if (g_coop_lps_here_level != coop_level_gen())
     {
         g_coop_lps_here.clear(); // (the old level's particle objects went with it)
-        g_coop_lps_here_level = g_pGameLevel;
+        g_coop_lps_here_level = coop_level_gen();
     }
     const u8 sub = P.r_u8();
     const u32 id = P.r_u32();
@@ -2405,7 +2406,7 @@ void coop_ws_stop(CScriptSound* s)
 
 // guest: the host's scripted sounds playing here
 static xr_map<u32, ref_sound*> g_coop_ws;
-static IGame_Level* g_coop_ws_level = nullptr;
+static u32 g_coop_ws_level = 0;
 
 static void coop_ws_clear()
 {
@@ -2419,10 +2420,10 @@ static void coop_ws_clear()
 
 static void coop_ws_receive(NET_Packet& P)
 {
-    if (g_coop_ws_level != g_pGameLevel)
+    if (g_coop_ws_level != coop_level_gen())
     {
         coop_ws_clear();
-        g_coop_ws_level = g_pGameLevel;
+        g_coop_ws_level = coop_level_gen();
     }
     const u8 sub = P.r_u8();
     const u32 id = P.r_u32();
@@ -2507,10 +2508,10 @@ static void coop_ws_receive(NET_Packet& P)
 // guest, every frame: drop finished one-shots
 static void coop_ws_guest_update()
 {
-    if (g_coop_ws_level != g_pGameLevel)
+    if (g_coop_ws_level != coop_level_gen())
     {
         coop_ws_clear();
-        g_coop_ws_level = g_pGameLevel;
+        g_coop_ws_level = coop_level_gen();
     }
     for (auto it = g_coop_ws.begin(); it != g_coop_ws.end();)
     {
@@ -2694,13 +2695,13 @@ static void coop_hostfirst_guest_test()
 // guest: a trader here with no animation from the host yet (spawned after the host sent them all) asks for it once
 static void coop_trader_guest_ask()
 {
-    static IGame_Level* level = nullptr;
+    static u32 level = 0;
     static xr_set<u16> asked;
     static u32 next = 0;
-    if (level != g_pGameLevel)
+    if (level != coop_level_gen())
     {
         asked.clear();
-        level = g_pGameLevel;
+        level = coop_level_gen();
     }
     if (Device.dwTimeGlobal < next)
         return;
@@ -4572,10 +4573,10 @@ void coop_news_update()
                 // the host's player is the save's actor, always object 0; guests carry their player names
                 now[A->ID()] = A->ID() == 0 ? xr_string("@coop_the_host") : xr_string(n && *n ? n : "@coop_a_player");
             }
-    static const void* level = nullptr;
-    if (level != g_pGameLevel) // a new level (shared level change): everyone is re-created, nobody came or went
+    static u32 level = 0;
+    if (level != coop_level_gen()) // a new level (shared level change): everyone is re-created, nobody came or went
     {
-        level = g_pGameLevel;
+        level = coop_level_gen();
         if (!present.empty())
         {
             present.swap(now);

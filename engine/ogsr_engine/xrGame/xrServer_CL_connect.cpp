@@ -1,4 +1,5 @@
 #include "stdafx.h"
+u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an address can repeat after a rejoin)
 #include "xrserver.h"
 #include "xrmessages.h"
 #include "hudmanager.h"
@@ -65,7 +66,7 @@ void coop_spawn_mark_here()
 // a trader's counter); a spot the host walked over is one a player can get to - a joining guest spawns on the newest one
 // a little away from the host.
 static xr_vector<Fvector> g_host_trail;
-static const void* g_host_trail_level = nullptr;
+static u32 g_host_trail_level = 0;
 
 void coop_host_trail_update()
 {
@@ -80,9 +81,9 @@ void coop_host_trail_update()
         Console->Execute("quit");
         return;
     }
-    if (g_host_trail_level != g_pGameLevel)
+    if (g_host_trail_level != coop_level_gen())
     {
-        g_host_trail_level = g_pGameLevel;
+        g_host_trail_level = coop_level_gen();
         g_host_trail.clear();
     }
     auto* mv = Actor()->character_physics_support() ? Actor()->character_physics_support()->movement() : nullptr;

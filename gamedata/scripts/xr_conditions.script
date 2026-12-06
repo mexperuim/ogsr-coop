@@ -1051,7 +1051,8 @@ function actor_wears_bandit_outfit(actor, npc)
       return it and visual[it:section()] and true or false
    end
    -- COOP: a bandit's fight check (combat_ignore_cond) looks at the player he is fighting - the host or a guest
-   if npc then
+   -- (a task objective calls this with a number, not an npc)
+   if type(npc) == "userdata" then
       local st = db.storage[npc:id()]
       local valid, enemy = validate_enemy_object(st and st.enemy)
       if valid ~= false and enemy and coop_zones.party_id(enemy:id()) == db.actor:id() then

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an address can repeat after a rejoin)
 #include "Level.h"
 #include "coop_names.h"
 #include "coop_trade.h"
@@ -1340,7 +1341,7 @@ static xr_map<u16, xr_deque<SCoopCarSample>> s_coop_cars;
 static const char* s_coop_car_direct_why = "";
 static u32 s_coop_ride_place_t = 0; // trace: the host time (on our clock) the car we sit in was last placed for
 static u32 s_coop_car_direct_time = 0;
-static IGame_Level* s_coop_cars_level = nullptr;
+static u32 s_coop_cars_level = 0;
 
 // COOP guest: the host's clock -> ours, for cars. Samples keep the host's own (exact, physics-step) time; the offset
 // to our clock is applied when drawing and only moves smoothly. Mapping each sample as it arrived (SCoopHostClock)
@@ -1398,10 +1399,10 @@ void CLevel::coop_apply_physics(NET_Packet& P)
     s_coop_car_clock.sample(host_time, Device.dwTimeGlobal);
     // car samples keep the host's time (old: mapped on arrival, + one send interval)
     const u32 stamp = old_clock ? clock.map(host_time, async_clock ? timeServer() : Device.dwTimeGlobal) + 60 : host_time;
-    if (s_coop_cars_level != g_pGameLevel)
+    if (s_coop_cars_level != coop_level_gen())
     {
         s_coop_cars.clear();
-        s_coop_cars_level = g_pGameLevel;
+        s_coop_cars_level = coop_level_gen();
     }
     while (!P.r_eof())
     {
@@ -1509,7 +1510,7 @@ void CLevel::coop_apply_physics(NET_Packet& P)
 // around that moment; past the newest one, carried on along its speed (at most 0.2 s)
 void coop_phys_guest_frame(CLevel& L)
 {
-    if (s_coop_cars.empty() || s_coop_cars_level != g_pGameLevel)
+    if (s_coop_cars.empty() || s_coop_cars_level != coop_level_gen())
         return;
     static const bool async_clock = !!strstr(Core.Params, "-coop_car_async_clock");
     static const bool old_clock = !!strstr(Core.Params, "-coop_car_old_clock");
@@ -1836,6 +1837,18 @@ void CLevel::coop_apply_news(NET_Packet& P)
         return;
     Msg("* COOP: news <- host: [%s]", news.news_text.c_str() ? news.news_text.c_str() : "");
     Actor()->AddGameNews(news);
+}
+
+// COOP: a dead guest's "load last save": the guest rejoins the host's game. The host does not go back in time; the
+// guest comes back as it was at its last save-or-leave record (full health, its kit - coop_kit_capture), next to where
+// it last stood alive.
+bool coop_guest_rejoin_if_dead()
+{
+    if (!xrnet_is_guest() || !g_pGameLevel || !Actor() || Actor()->g_Alive())
+        return false;
+    Msg("* COOP: our player is dead - rejoining the host's game");
+    g_coop_conn_lost = true; // the same path as a lost host: disconnect + connect again (coop_guest_check_connection)
+    return true;
 }
 
 // COOP: only the host saves and loads (the guest has no A-Life; its save would be empty or crash). Tells the guest why.

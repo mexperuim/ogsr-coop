@@ -653,6 +653,9 @@ public:
             strcpy_s(g_last_saved_game, args);
             return;
         }
+        extern bool coop_guest_rejoin_if_dead();
+        if (coop_guest_rejoin_if_dead())
+            return;
         if (coop_guest_blocked("load"))
             return;
 

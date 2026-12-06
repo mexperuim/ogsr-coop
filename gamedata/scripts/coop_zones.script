@@ -1868,3 +1868,144 @@ function test_dutycapture()
 	end
 	return false
 end
+
+-- -coop_test_lua arena (run with -JumpTo l05_bar): Kaligula's arena, host fight then guest fight (coop_quests.script)
+local ar = { step = 0 }
+local AR_IN, AR_OUT = vector():set(151.92, -21.05, 78.33), vector():set(149.91, 0.43, 71.97)
+local function ar_box()
+	local box = level_object_by_sid(story_ids.bar_arena_inventory_box)
+	return box and box:inv_box_count() or -1
+end
+local AR_RAY = { section = function() return "af_ray" end }
+function test_arena()
+	if level.name() ~= "l05_bar" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	ar.step = ar.step + 1
+	local now = ar.step
+	local function fmt(p) return string.format("%.1f,%.1f,%.1f", p.x, p.y, p.z) end
+	if now == 5 then
+		jekan_work.set_arena_box_online()
+		local p, d = db.actor:position(), db.actor:direction()
+		coop.teleport_guest(g:id(), vector():set(p.x + d.z * 6, p.y, p.z - d.x * 6), d:getH())
+	elseif now == 8 then
+		ar.h0, ar.g0, ar.hp0 = dc_count(db.actor), dc_count(g), db.actor:position()
+		db.actor:disable_info_portion("have_af_ray")
+		log1(string.format("* COOP: test arena: host fights (host items %d, guest %d, box %d, guest %.1f m away)", ar.h0, ar.g0, ar_box(), g:position():distance_to(db.actor:position())))
+		jekan_work.kaligula_fight_knife()
+	elseif now == 11 then
+		ar.a_host_in = db.actor:position():distance_to(AR_IN)
+		ar.a_guest_in = g:position():distance_to(AR_IN)
+		ar.a_box = ar_box()
+		log1(string.format("* COOP: test arena: host %.1f m from the pit spot, guest %.1f m, box %d, host items %d", ar.a_host_in, ar.a_guest_in, ar.a_box, dc_count(db.actor)))
+		jekan_update.af_ray_travel(AR_RAY)
+	elseif now == 14 then
+		ar.a_host_out = db.actor:position():distance_to(AR_OUT)
+		ar.a_h = dc_count(db.actor)
+		ar.a_box2 = ar_box()
+		log1(string.format("* COOP: test arena: host out %.1f m from the exit, host items %d, box %d", ar.a_host_out, ar.a_h, ar.a_box2))
+		db.actor:disable_info_portion("have_af_ray")
+		local p, d = db.actor:position(), db.actor:direction()
+		coop.teleport_guest(g:id(), vector():set(p.x + d.z * 3, p.y, p.z - d.x * 3), d:getH())
+	elseif now == 17 then
+		ar.b_hp, ar.b_h, ar.b_g = db.actor:position(), dc_count(db.actor), dc_count(g)
+		log1(string.format("* COOP: test arena: guest fights (host items %d, guest %d, box %d)", ar.b_h, ar.b_g, ar_box()))
+		coop_quests.test_guest_fight(g:id(), "knife")
+	elseif now == 21 then
+		ar.b_guest_in = g:position():distance_to(AR_IN)
+		ar.b_host_moved = db.actor:position():distance_to(ar.b_hp)
+		ar.b_box, ar.b_g2, ar.b_h2 = ar_box(), dc_count(g), dc_count(db.actor)
+		ar.b_knife = g:object("wpn_knife_arena") ~= nil
+		log1(string.format("* COOP: test arena: guest %.1f m from the pit spot, host moved %.1f m, box %d, guest items %d (knife %s), host items %d",
+			ar.b_guest_in, ar.b_host_moved, ar.b_box, ar.b_g2, tostring(ar.b_knife), ar.b_h2))
+		jekan_update.af_ray_travel(AR_RAY)
+	elseif now == 25 then
+		local gout, hmoved = g:position():distance_to(AR_OUT), db.actor:position():distance_to(ar.b_hp)
+		local gn, hn, bn = dc_count(g), dc_count(db.actor), ar_box()
+		local passA = ar.a_host_in < 3 and ar.a_guest_in > 10 and ar.a_box > 0 and ar.a_host_out < 3 and ar.a_h == ar.h0 and ar.a_box2 == 0
+		local passB = ar.b_guest_in < 3 and ar.b_host_moved < 1 and ar.b_box > 0 and ar.b_knife and ar.b_h2 == ar.b_h
+			and gout < 3 and hmoved < 1 and gn == ar.b_g and hn == ar.b_h and bn == 0
+		log1(string.format("* COOP: test arena: %s (host fight %s: in %.1f, guest %.1f from pit, boxed %d, out %.1f, items %d->%d; guest fight %s: guest in %.1f, host moved %.1f, boxed %d, knife %s; out %.1f, guest items %d->%d->%d, host %d->%d, box %d)",
+			(passA and passB) and "PASS" or "FAIL", passA and "ok" or "BAD", ar.a_host_in, ar.a_guest_in, ar.a_box, ar.a_host_out, ar.h0, ar.a_h,
+			passB and "ok" or "BAD", ar.b_guest_in, ar.b_host_moved, ar.b_box, tostring(ar.b_knife), gout, ar.b_g, ar.b_g2, gn, ar.b_h, hn, bn))
+		return true
+	end
+	return false
+end
+
+-- -coop_test_lua deathload (host): the host saves, dies and loads the last save; after the load the guest must be
+-- back in and the host alive and moving (a marker file carries the test across the load)
+local dl = { step = 0 }
+local function dl_mark() return getFS():update_path("$app_data_root$", "coop_deathload.mark") end
+function test_deathload()
+	dl.step = dl.step + 1
+	local now = dl.step
+	local f = io.open(dl_mark(), "r")
+	if f then
+		f:close()
+		if now == 1 then log1("* COOP: test deathload: after the load - waiting for the guest") end
+		if coop.guest_count() >= 1 then
+			dl.back = dl.back or now
+			if now == dl.back + 6 then
+				local g = level.object_by_id(coop.guest_id(1))
+				log1(string.format("* COOP: test deathload: %s (host alive %s, guest back after %d s, guest alive %s, input %s)",
+					(db.actor:alive() and g and g:alive()) and "PASS" or "FAIL", tostring(db.actor:alive()), dl.back,
+					tostring(g and g:alive()), tostring(level.get_game_difficulty ~= nil)))
+				os.remove(dl_mark())
+				return true
+			end
+		elseif now > 120 then
+			log1("* COOP: test deathload: FAIL the guest never came back")
+			os.remove(dl_mark())
+			return true
+		end
+		return false
+	end
+	if coop.guest_count() < 1 then return false end
+	if now == 5 then
+		get_console():execute("save coop_deathload")
+	elseif now == 9 then
+		log1("* COOP: test deathload: the host dies")
+		db.actor:kill(db.actor)
+	elseif now == 14 then
+		local m = io.open(dl_mark(), "w"); m:write("1"); m:close()
+		log1("* COOP: test deathload: load last save")
+		get_console():execute("load_last_save")
+	end
+	return false
+end
+
+-- -coop_test_lua guestdeath (host; guest runs -coop_test_deadload): the guest is killed and presses "load last save";
+-- it must rejoin alive while the host plays on
+local gd = { step = 0 }
+function test_guestdeath()
+	gd.step = gd.step + 1
+	local now = gd.step
+	local n = coop.guest_count()
+	if not gd.hit then
+		if n < 1 or now < 8 then return false end
+		local g = level.object_by_id(coop.guest_id(1))
+		if not g then return false end
+		gd.hit, gd.first = now, g:id()
+		local h = hit()
+		h.power, h.impulse, h.type, h.draftsman = 100, 0, hit.fire_wound, db.actor
+		h.direction = vector():set(0, 0, 1)
+		h:bone("bip01_head")
+		g:hit(h)
+		log1(string.format("* COOP: test guestdeath: guest [%d] shot dead", g:id()))
+		return false
+	end
+	-- (a rejoin can take under a second: the guest is back as a new player object)
+	local cur = n >= 1 and coop.guest_id(1) or nil
+	if not gd.left and (n == 0 or cur ~= gd.first) then gd.left = now log1("* COOP: test guestdeath: the guest left") end
+	if gd.left and not gd.back and cur and cur ~= gd.first then gd.back = now log1(string.format("* COOP: test guestdeath: the guest is back as [%d]", cur)) end
+	if gd.back and now == gd.back + 8 then
+		local g = level.object_by_id(coop.guest_id(1))
+		local ok = g and g:alive() and g.health > 0.9 and db.actor:alive()
+		log1(string.format("* COOP: test guestdeath: %s (left %d s after the shot, back after %d s, guest alive %s health %.2f, host alive %s)",
+			ok and "PASS" or "FAIL", gd.left - gd.hit, gd.back - gd.left, tostring(g and g:alive()), g and g.health or -1, tostring(db.actor:alive())))
+		return true
+	end
+	if now > gd.hit + 120 then log1("* COOP: test guestdeath: FAIL (left " .. tostring(gd.left) .. ", back " .. tostring(gd.back) .. ")") return true end
+	return false
+end

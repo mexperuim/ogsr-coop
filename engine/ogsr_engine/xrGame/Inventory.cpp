@@ -138,6 +138,11 @@ void CInventory::Take(CGameObject* pObj, bool bNotActivate, bool strict_placemen
         CObject* p = pObj->H_Parent();
         if (p)
             Msg("! object parent is [%s] [%d]", p->cName().c_str(), p->ID());
+
+        // COOP: the old owner's "drop" has not come yet (or never will): take the item out of its lists now, so no
+        // inventory keeps a stale pointer and its late "drop" finds nothing to do (DropItem above)
+        if (pIItem->m_pCurrentInventory != this)
+            pIItem->m_pCurrentInventory->DropItem(pObj);
     }
 
     R_ASSERT(CanTakeItem(pIItem));
@@ -233,9 +238,15 @@ bool CInventory::DropItem(CGameObject* pObj)
     if (!pIItem)
         return false;
 
-    ASSERT_FMT(pIItem->m_pCurrentInventory, "CInventory::DropItem: [%s]: pIItem->m_pCurrentInventory", pObj->cName().c_str());
-    ASSERT_FMT(pIItem->m_pCurrentInventory == this, "CInventory::DropItem: [%s]: this = %s, pIItem->m_pCurrentInventory = %s", pObj->cName().c_str(),
-               smart_cast<const CGameObject*>(this)->cName().c_str(), smart_cast<const CGameObject*>(pIItem->m_pCurrentInventory)->cName().c_str());
+    // COOP: a client can get an owner's "drop" for an item another owner already took (the events of one transfer
+    // in another order). Nothing of ours to drop then: report it instead of asserting (the old message crashed itself).
+    if (!pIItem->m_pCurrentInventory || pIItem->m_pCurrentInventory != this)
+    {
+        Msg("! CInventory::DropItem: [%s] id[%u] is not in the inventory of [%u] (it is in [%d]) - ignored", pObj->cName().c_str(), pObj->ID(),
+            GetOwner() ? GetOwner()->object_id() : u16(-1),
+            pIItem->m_pCurrentInventory && pIItem->m_pCurrentInventory->GetOwner() ? (int)pIItem->m_pCurrentInventory->GetOwner()->object_id() : -1);
+        return false;
+    }
     VERIFY(pIItem->m_eItemPlace != eItemPlaceUndefined);
 
     pIItem->object().processing_activate();

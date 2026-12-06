@@ -112,6 +112,9 @@ $AllParts = [ordered]@{
     invguitar = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "guitar_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "guitar_f", "-coop_test_invuse_stop") } # the guest plays the guitar (coop_guitar_0), then draws its rifle: the loop stops
     invharmonica = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "harmonica_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "harmonica_f", "-coop_test_invuse_stop") } # same, the harmonica (coop_harmonica_0)
     dutycapture = @{ Host = @("-coop_test_lua", "dutycapture"); Guest = @("-coop_test_takesect", "klondaik_flash_2_fake") } # run with -JumpTo l05_bar: the guest picks up the Duty fake flash drive 30 m from the host; the host is captured, the guest taken along, gear boxed and given back
+    arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
+    deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
+    guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # the guest is shot dead and presses "load last save": it rejoins alive, the host plays on
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
     invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)
@@ -315,7 +318,7 @@ if ($result.Guest -eq "OK" -and $result.Jump -notmatch 'CRASH|TIMEOUT') {
         }
         # only disconnects during the soak count (a level change legitimately drops + re-adds the guest before it;
         # the integrity part drops it on purpose - its own check makes sure the guest comes back)
-        if ($Tests -notcontains "integrity" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
+        if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
         if ($result.Soak -ne "OK") { break }
         Start-Sleep 2
     }

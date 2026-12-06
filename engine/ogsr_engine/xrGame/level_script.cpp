@@ -1212,7 +1212,8 @@ void CLevel::script_register(lua_State* L)
                        def("guest_sound", &coop_lua_guest_sound), def("guest_item_spawn", &coop_lua_guest_item_spawn),
                        def("guest_item_release", &coop_lua_guest_item_release),
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
-                       def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest))];
+                       def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
+                       def("talking_guest", &coop_talk_acting_guest))];
     module(L, "coop")[(def("saved_name", &coop_saved_name), def("saved_address", &coop_saved_address), def("take_refusal", &coop_take_refusal),
                        def("panel_requested", &coop_panel_requested), def("mode", &coop_mode), def("launch_host", &coop_launch_host),
                        def("launch_guest", &coop_launch_guest), def("saved_password", &coop_saved_password),

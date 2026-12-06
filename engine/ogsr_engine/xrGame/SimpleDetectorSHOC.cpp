@@ -308,7 +308,8 @@ void CCustomDetectorSHOC::UpdateMapLocations() // called on turn on/off only
 
 void CCustomDetectorSHOC::UpdateNightVisionMode()
 {
-    bool bNightVision = Actor()->Cameras().GetPPEffector(EEffectorPPType(effNightvision)) != NULL;
+    // COOP: a guest can load an NPC's detector before its own player exists (Actor() == NULL while joining)
+    bool bNightVision = Actor() && Actor()->Cameras().GetPPEffector(EEffectorPPType(effNightvision)) != NULL;
 
     bool bOn = bNightVision && m_pCurrentActor && m_pCurrentActor == Level().CurrentViewEntity() && IsWorking() && m_nightvision_particle.size();
 

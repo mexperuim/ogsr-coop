@@ -432,7 +432,7 @@ void CScriptEngine::LogVariable(lua_State* l, const char* name, int level)
 
     case LUA_TTHREAD: xr_strcpy(value, "[[thread]]"); break;
 
-    case LUA_TNUMBER: xr_sprintf(value, "%f", lua_tonumber(l, -1)); break;
+    case LUA_TNUMBER: std::snprintf(value, sizeof(value), "%g", lua_tonumber(l, -1)); break; // COOP: snprintf truncates (a crash dump must not crash)
 
     case LUA_TBOOLEAN: xr_sprintf(value, "%s", lua_toboolean(l, -1) ? "true" : "false"); break;
 
@@ -475,7 +475,7 @@ void CScriptEngine::LogVariable(lua_State* l, const char* name, int level)
             {
                 auto cpp_name = objectClass->type()->name();
 
-                xr_sprintf(value, "(%s): %p", cpp_name ? cpp_name : objectClass->name(), obj->ptr());
+                std::snprintf(value, sizeof(value), "(%s): %p", cpp_name ? cpp_name : objectClass->name(), obj->ptr());
             }
             else
                 xr_strcpy(value, "[not available]");
