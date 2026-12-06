@@ -49,6 +49,9 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_f
         ctx={'f':f,'rh':wpos('bip01_r_hand').copy(),'lh':wpos('bip01_l_hand').copy(),
              'sp':wpos('bip01_spine2').copy(),'hd':wpos('bip01_head').copy(),
              'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy()}
+        # the chest's own frame: the standing idle's torso is turned ~27 deg from the legs (world axes)
+        _tr=wpos('bip01_r_upperarm')-wpos('bip01_l_upperarm'); _tr.z=0; _tr.normalize()
+        ctx['tr']=_tr; ctx['tf']=UP.cross(_tr)
         if pose_fn: pose_fn(f,ctx)
         lt,lw=lplan(f,ctx); solve('l',lt,lpole(ctx),lw)
         ctx['lua2']=P['bip01_l_upperarm'].head.copy(); ctx['lel']=P['bip01_l_forearm'].head.copy()
@@ -104,13 +107,14 @@ def vcurve(pts):
 
 # ---------- MEDKIT (left hand holds the kit, right hand takes the syringe out and jabs the neck) ----------
 N=108
-kit=lambda c: c['sp']+FWD*0.30+UP*(-0.30)+RIGHT*(-0.04)
-site=lambda c: c['lua2'].lerp(c['lel'],0.25)+RIGHT*(-0.035)+FWD*0.03   # front-outer left upper arm
-arm_in=lambda c: site(c)+FWD*0.07+RIGHT*0.09
-arm_out=lambda c: site(c)+FWD*0.13+RIGHT*0.14
-r_med=vcurve([(0,lambda c:c['rh']),(14,lambda c:kit(c)+RIGHT*0.10+UP*0.04),(20,lambda c:kit(c)+RIGHT*0.07+UP*0.05),
-              (32,lambda c:kit(c)+RIGHT*0.14+UP*0.22),(46,arm_out),(54,arm_in),(78,arm_in),(86,arm_out),
-              (96,lambda c:kit(c)+RIGHT*0.08+UP*0.05),(107,lambda c:c['rh'])])
+# (in the chest's frame: tf forward, tr right - world axes would put the kit 27 deg off to the side)
+kit=lambda c: c['sp']+c['tf']*0.26+UP*(-0.30)+c['tr']*(-0.04)
+site=lambda c: c['lua2'].lerp(c['lel'],0.25)+c['tr']*(-0.035)+c['tf']*0.05   # front-outer left upper arm
+arm_in=lambda c: site(c)+c['tf']*0.10+c['tr']*0.09
+arm_out=lambda c: site(c)+c['tf']*0.13+c['tr']*0.14
+r_med=vcurve([(0,lambda c:c['rh']),(14,lambda c:kit(c)+c['tr']*0.10+UP*0.04),(20,lambda c:kit(c)+c['tr']*0.07+UP*0.05),
+              (32,lambda c:kit(c)+c['tr']*0.14+UP*0.22),(46,arm_out),(54,arm_in),(78,arm_in),(86,arm_out),
+              (96,lambda c:kit(c)+c['tr']*0.08+UP*0.05),(107,lambda c:c['rh'])])
 rw_med=wcurve([(0,0.0),(10,1.0),(98,1.0),(107,0.0)])
 l_med=vcurve([(0,lambda c:c['lh']),(12,kit),(96,kit),(107,lambda c:c['lh'])])
 lw_med=wcurve([(0,0.0),(10,1.0),(98,1.0),(107,0.0)])

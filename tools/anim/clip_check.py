@@ -6,9 +6,10 @@ bpy.ops.wm.open_mainfile(filepath=sys.argv[sys.argv.index('--')+1])
 arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]
 meshes=[o for o in bpy.data.objects if o.type=='MESH']
 ARMB=('upperarm','forearm','hand','finger','clavicle')
-for an in ('coop_pills_0',):
+ONLY=sys.argv[sys.argv.index('--')+2].split(',') if len(sys.argv)>sys.argv.index('--')+2 else None
+for an in [a.name for a in bpy.data.actions if a.name.startswith('coop_') and (not ONLY or a.name in ONLY)]:
     worst=[]
-    for f in range(0,108,3):
+    for f in range(0,int(bpy.data.actions[an].frame_range[1])+1,4):
         use(arm,an,f)
         dg=bpy.context.evaluated_depsgraph_get()
         body_tris=[];bv=[];armpts=[]
@@ -33,6 +34,6 @@ for an in ('coop_pills_0',):
             if loc is not None and (c-loc).dot(nrm)<0 and d<0.15:
                 inside+=1; deep=max(deep,d); who[g]=who.get(g,0)+1
         worst.append((f,inside,round(deep,3),sorted(who.items(),key=lambda x:-x[1])[:3]))
-    for w in worst:
-        if w[1]>20: print("CLIP",an,w)
-    print("DONE",an)
+    bad=[w for w in worst if w[1]>20]
+    top=max(worst,key=lambda w:w[1])
+    print("SUMMARY %-18s frames_clipping %2d/%2d  worst frame %3d: %4d verts, %.3f m deep, %s" % (an,len(bad),len(worst),top[0],top[1],top[2],top[3]))

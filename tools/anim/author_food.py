@@ -49,7 +49,7 @@ def wcurve(pts):
         return pts[-1][1]
     return w
 
-def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0, s1=None):
+def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0, s1=None, ik_blend=False):
     src_n=int(bpy.data.actions[src].frame_range[1]) if s1 is None else s1
     lw=wcurve([(0,0.0),(16,1.0),(N-16,1.0),(N-1,0.0)])
     frames=[]
@@ -59,10 +59,29 @@ def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0
         else: sf,w=round(s0+(f-a0)/(a1-a0)*(src_n-s0)),1.0
         use(arm,src,sf); S={n:P[n].matrix_basis.copy() for n in RCHAIN}
         base(f)
-        for n in RCHAIN:
-            ww=w*head_w if n in ('bip01_neck','bip01_head') else w
-            P[n].matrix_basis=blend(P[n].matrix_basis,S[n],ww)
-        bpy.context.view_layer.update()
+        if w>=0.999 or not ik_blend:
+            for n in RCHAIN:
+                ww=w*head_w if n in ('bip01_neck','bip01_head') else w
+                P[n].matrix_basis=blend(P[n].matrix_basis,S[n],ww)
+            bpy.context.view_layer.update()
+        else:
+            # where the copied pose puts the hand and the elbow (on this frame's idle body)
+            idle={n:P[n].matrix_basis.copy() for n in RCHAIN}
+            for n in RCHAIN: P[n].matrix_basis=S[n]
+            bpy.context.view_layer.update()
+            th=P['bip01_r_hand'].head.copy(); te=P['bip01_r_forearm'].head.copy()
+            for n in RCHAIN: P[n].matrix_basis=idle[n]
+            bpy.context.view_layer.update()
+            # neck / head / clavicle blend as before; the arm by IK along a straight line, the elbow towards the copy's
+            for n in ('bip01_neck','bip01_head','bip01_r_clavicle'):
+                ww=w*head_w if n in ('bip01_neck','bip01_head') else w
+                P[n].matrix_basis=blend(P[n].matrix_basis,S[n],ww)
+            bpy.context.view_layer.update()
+            solve('r',th,te+(te-P['bip01_r_upperarm'].head)*0.5,w)
+            # the hand's own turn and the fingers blend
+            for n in ['bip01_r_hand']+[k for k in RCHAIN if k.startswith('bip01_r_finger')]:
+                P[n].matrix_basis=blend(P[n].matrix_basis,S[n],w)
+            bpy.context.view_layer.update()
         ctx={'sp':P['bip01_spine'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'lt':P['bip01_l_thigh'].head.copy(),'pel':P['bip01_pelvis'].head.copy()}
         solve('l',ltarget(ctx),lpole(ctx),lw(f))
         b={pb.name:pb.matrix_basis.copy() for pb in P}
@@ -79,25 +98,26 @@ def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0
     act.xray.fps=30.0; act.xray.speed=1.0; act.xray.flags=bpy.data.actions[BASE].xray.flags
     print("MADE",name)
 
-hip=lambda c: c['lt']+UP*0.13+RIGHT*(-0.07)+FWD*(-0.01)
+hip=lambda c: c['lt']+UP*0.13+RIGHT*(-0.13)+FWD*0.02   # (further out: the fist sank into the hip)
 hip_pole=lambda c: c['sp2']+RIGHT*(-0.8)+UP*(-0.2)+FWD*(-0.5)
 belly=lambda c: c['sp2']+FWD*0.25+UP*(-0.31)+RIGHT*(-0.03)
 belly_pole=lambda c: c['sp2']+RIGHT*(-0.6)+UP*(-0.6)+FWD*(-0.2)
 for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0','coop_pda_0','coop_guitar_0','coop_harmonica_0'):
     if n in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[n])
-make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8)
-# coop_eat_0 / coop_bread_0: by IK below (the campfire arm copied onto the standing idle held the food out at arm's length)
+make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8,ik_blend=True)   # (the hand comes up on a straight path: the joint blend swung the arm out wide)
 # smoking: two drags from the campfire smoking loop (item_3_attack_0 236..422), 7 s like the engine's use time
 make('coop_smoke_0','item_3_attack_0',hip,hip_pole,0.8,N=210,a0=14,a1=194,s0=236,s1=422)
+# coop_eat_0 / coop_bread_0: by IK below (the campfire arm copied onto the standing idle held the food out at arm's length)
+# smoking: two drags from the campfire smoking loop (item_3_attack_0 236..422), 7 s like the engine's use time
 
 # ---------- IK-planned ones (both hands): canned food with a spoon, the repair kit ----------
-def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None):
+def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None, rtilt=None):
     frames=[]
     for f in range(N):
         base(f)
         c={'f':f,'rh':P['bip01_r_hand'].head.copy(),'lh':P['bip01_l_hand'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'hd':P['bip01_head'].head.copy(),
            'rs':P['bip01_r_upperarm'].head.copy(),'ls':P['bip01_l_upperarm'].head.copy(),
-           'hip':P['bip01_l_thigh'].head.copy()+UP*0.13+RIGHT*(-0.07)+FWD*(-0.01)}
+           'hip':P['bip01_l_thigh'].head.copy()+UP*0.13+RIGHT*(-0.13)+FWD*0.02}
         rt_=(c['rs']-c['ls']); rt_.z=0; rt_.normalize(); c['tr']=rt_; c['tf']=UP.cross(rt_); c['tc']=(c['rs']+c['ls'])/2
         if head:
             a=head(f)
@@ -106,6 +126,9 @@ def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None):
                 rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
         lt,lw_=lplan(f,c); solve('l',lt,lpole(c),lw_)
         rt,rw_=rplan(f,c); solve('r',rt,rpole(c),rw_)
+        if rtilt:
+            a=rtilt(f)
+            if abs(a)>1e-4: rot_about('bip01_r_hand',Matrix.Rotation(a,3,c['tr']).to_quaternion())
         b={pb.name:pb.matrix_basis.copy() for pb in P}
         for n in LFING: b[n]=blend(b[n],LGRIP[n],lfist(f))
         for n in RFING: b[n]=blend(b[n],RGRIP[n],rfist(f))
@@ -175,8 +198,8 @@ for nm in ('coop_eat_0','coop_bread_0'):
 
 # repair kit: the tool box in the left hand at the belt, the right hand works in it (rummages, turns), the head down
 N=150
-box=lambda c: c['sp2']+FWD*0.33+UP*(-0.50)+RIGHT*(-0.06)
-work=lambda c: box(c)+RIGHT*0.12+UP*0.30+FWD*0.02
+box=lambda c: c['sp2']+c['tf']*0.30+UP*(-0.50)+c['tr']*(-0.06)   # (the chest's frame, as the PDA)
+work=lambda c: box(c)+c['tr']*0.12+UP*0.30+c['tf']*0.02
 pts=[(0,lambda c:c['rh']),(18,work)]
 for i,f0 in enumerate(range(18,126,12)):
     o=Vector(((-1)**i*0.03,0.02*((i%3)-1),0.0))

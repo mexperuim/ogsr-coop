@@ -69,7 +69,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       scaled), story teleports take every guest, trap artefacts, endings send guests back to the panel, kill zones
       hit guests too. (DONE 2026-12-06: zone triggers - a guest walking into a zone that waits for "the actor" starts it, unless the switch would kill / hurt / teleport / lock the player, then it stays host-only; test parts `zonetrigger` + `zoneunsafe` PASS. Anomalies hurt guests: part `anomaly` PASS.) BTR for Freedom DONE 2026-12-06: a guest in the quest BTR counts as the player in it, parts from either bag, the
       Barrier step measured from the guest; test part `btrquest` PASS (battery and Barrier steps not tested in-game). (DONE 2026-12-06: C-Consciousness "decline" by a guest no longer freezes the host's input; test part `decline` PASS.)
-- [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
+- [x] (DONE by 1.9: every quest on the list handled) **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each
       bandit's combat_ignore_cond checks the coat of the player he fights; test part `banditcoat` PASS.)
