@@ -22,7 +22,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       so far ran on it. Needs a clean GA install (no clean installer or backup on this PC as of 2026-11-30 - only
       OGSR Pre-GA 1.0.11 and OGSR Rearmed, which are other builds): install GA fresh, extract the release zip, run the
       full autotest + a manual session.
-- [ ] **Emissions (blowouts) don't sync** (reported 2026-11-23) — blowouts are script-driven on the host; the guest
+- [x] (DONE 2026-11-28, test part `blowout` PASS 2026-12-05: weather, effects, sounds and damage reach the guest) **Emissions (blowouts) don't sync** (reported 2026-11-23) — blowouts are script-driven on the host; the guest
       runs no scripts, so it never gets the sky/weather change, effects, sounds or the damage. Likely fix: sync the
       host's weather + game time to the guest, and send blowout start/stop + damage as events.
 - [ ] (LIMITATION, user 2026-12-03, accepted) A stalker reacts to one player aiming at it only while the other player
