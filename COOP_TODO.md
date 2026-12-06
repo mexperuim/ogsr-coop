@@ -50,9 +50,10 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
 - [ ] **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
       (energy drink, beer, kefir, water, moonshine) in the vodka animation; pills (coagulant, psy-blocker,
       radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that
-      are not food or medicine get no animation (they got the medkit one). LEFT: own standing drink / eat animations with
-      the left arm doing something (the campfire ones are sitting animations on the torso only - the left arm hangs),
-      canned food, repair kits (needs a hook in the repair screen).
+      are not food or medicine get no animation (they got the medkit one); standing drink / eat / bread animations
+      (coop_drink_0 / coop_eat_0 / coop_bread_0: the campfire arm motion, left fist on the hip or holding the food at
+      the belly instead of hanging). LEFT: canned food, repair kits (needs a hook in the repair screen); new clips of
+      eating (bread / sausage: checked by log + Blender previews only).
 - [ ] **Smoking animation (co-op feature)**: the base game has none for cigarettes; add a use animation (like the
       drink/medkit ones in ogsr_items_anims) that both players see.
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
