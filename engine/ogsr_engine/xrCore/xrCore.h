@@ -191,7 +191,7 @@ public:
     string_path WorkingPath;
     string64 UserName;
     string64 CompName;
-    string512 Params;
+    string4096 Params; // COOP: was 512 - a longer command line (test switches) aborted the game before the log opened
 
     Flags16 ParamFlags;
     enum ParamFlag

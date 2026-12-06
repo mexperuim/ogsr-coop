@@ -48,7 +48,8 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_f
         use(arm,BASE,f)
         ctx={'f':f,'rh':wpos('bip01_r_hand').copy(),'lh':wpos('bip01_l_hand').copy(),
              'sp':wpos('bip01_spine2').copy(),'hd':wpos('bip01_head').copy(),
-             'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy()}
+             'lua':wpos('bip01_l_upperarm').copy(),'lfa':wpos('bip01_l_forearm').copy(),
+             'rth':wpos('bip01_r_thigh').copy(),'rcalf':wpos('bip01_r_calf').copy()}
         # the chest's own frame: the standing idle's torso is turned ~27 deg from the legs (world axes)
         _tr=wpos('bip01_r_upperarm')-wpos('bip01_l_upperarm'); _tr.z=0; _tr.normalize()
         ctx['tr']=_tr; ctx['tf']=UP.cross(_tr)
@@ -165,6 +166,34 @@ def pill_head(f,c):
 pill_pole=lambda c:c['sp']+c['tr']*0.7+UP*(-0.6)+c['tf']*0.1   # elbow out to the side (down and in sank the arm into the chest)
 build('coop_pills_0',N,lambda f,c:(r_pill(f,c),rw_pill(f)),lambda f,c:(l_pill(f,c),lw_pill(f)),pill_pole,lpole,
       rfingers=gripf(wcurve([(0,0.0),(8,0.5),(80,0.5),(89,0.0)])),pose_fn=pill_head)
+
+# ---------- ANTIRAD (GA's injector gun, coop_injector: drawn to the chest, the left hand cocks it, the needle goes
+# into the outer right thigh from the side, a hold while it shoots, a flinch, out, put away) ----------
+N=150
+ar_site=lambda c: c['sp']+c['tf']*0.03+c['tr']*0.26+UP*(-0.68)   # outer side of the right thigh, from the chest (in game
+# only the upper body plays this: the legs are the game's own, so the thigh bones here are not where the leg will be)
+ar_out=lambda c: (c['tf']*0.55+c['tr']*0.55+UP*0.6).normalized()                  # the needle comes in along -ar_out (down, back and in)
+ar_at=lambda d: (lambda c: ar_site(c)+ar_out(c)*d)
+ar_ready=lambda c: c['sp']+c['tf']*0.32+UP*(-0.33)+c['tr']*0.08
+ar_low=lambda c: c['sp']+c['tf']*0.22+UP*(-0.34)+c['tr']*0.12
+r_ar=vcurve([(0,lambda c:c['rh']),(14,ar_ready),(36,ar_ready),(52,ar_at(0.42)),(60,ar_at(0.32)),(64,ar_at(0.30)),(67,ar_at(0.295)),
+             (70,ar_at(0.305)),(86,ar_at(0.30)),(92,ar_at(0.33)),(102,ar_at(0.44)),(116,ar_low),(149,lambda c:c['rh'])])
+rw_ar=wcurve([(0,0.0),(10,1.0),(134,1.0),(149,0.0)])
+ar_cock=lambda c: ar_ready(c)+c['tr']*(-0.16)+UP*0.06+c['tf']*0.02
+l_ar=vcurve([(0,lambda c:c['lh']),(14,ar_cock),(20,ar_cock),(27,lambda c:ar_cock(c)+c['tr']*(-0.05)+c['tf']*(-0.01)),(31,ar_cock),
+             (36,ar_cock),(50,lambda c:c['lh'])])
+lw_ar=wcurve([(0,0.0),(12,1.0),(36,1.0),(50,0.0)])
+ar_look_c=wcurve([(0,0.0),(12,1.0),(36,1.0),(46,0.0),(149,0.0)])      # down at the gun in front
+ar_look_t=wcurve([(0,0.0),(38,0.0),(52,1.0),(96,1.0),(118,0.0),(149,0.0)])  # down at the thigh
+ar_jolt=wcurve([(0,0.0),(64,0.0),(67,1.0),(74,0.0),(149,0.0)])          # the flinch as it fires
+def ar_head(f,c):
+    a=-math.radians(12)*ar_look_c(f)-math.radians(26)*ar_look_t(f)+math.radians(5)*ar_jolt(f)
+    if abs(a)>1e-4:
+        rot_about('bip01_neck',Matrix.Rotation(a*0.45,3,'X').to_quaternion())
+        rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
+ar_pole=lambda c: c['sp']+c['tr']*0.6+UP*(-0.2)+c['tf']*(-0.6)   # elbow out and back, clear of the body
+build('coop_antirad_0',N,lambda f,c:(r_ar(f,c),rw_ar(f)),lambda f,c:(l_ar(f,c),lw_ar(f)),ar_pole,lpole,
+      rfingers=gripf(wcurve([(0,0.0),(8,1.0),(138,1.0),(149,0.0)])),pose_fn=ar_head)
 
 bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
 print("AUTHORED OK")

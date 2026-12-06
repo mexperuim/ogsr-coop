@@ -337,7 +337,8 @@ void CActor::coop_use_prop_set(u32 i, LPCSTR visual, LPCSTR bone, const Fvector&
 }
 
 // COOP: which use animation an item gets: 1 food (sausage), 2 bread, 3 smoke, 4 drink, 5 medkit / injector (antirad),
-// 6 bandage, 7 pills, 8 repair kit, 9 canned food, 10 PDA open, 11 guitar, 12 harmonica (10-12 loop until "!stop");
+// 6 bandage, 7 pills, 8 repair kit, 9 canned food, 10 PDA open, 11 guitar, 12 harmonica (10-12 loop until "!stop"),
+// 13 antirad (GA's injector gun, a shot in the thigh; the medkit animation if that clip is missing);
 // 0 = none (anything else usable: books, firmware, gadgets)
 u8 CActor::coop_use_kind(LPCSTR section)
 {
@@ -346,7 +347,7 @@ u8 CActor::coop_use_kind(LPCSTR section)
                               {"samogon", 4}, {"glass", 4}, {"juice", 4}, {"sok", 4}, {"kvas", 4}, {"moloko", 4}, {"milk", 4}, {"tea", 4},
                               {"chai", 4}, {"flask", 4}, {"bottle", 4}, {"bread", 2}, {"hleb", 2}, {"sigar", 3}, {"cigar", 3}, {"papiros", 3},
                               {"tabak", 3}, {"smoke", 3}, {"kolbasa", 1}, {"sausage", 1}, {"conserv", 9}, {"tushenka", 9}, {"repair_kit", 8}, {"remkit", 8}, {"device_pda", 10}, {"guitar", 11}, {"harmonica", 12}, {"meat", 1},
-                              {"bandage", 6}, {"bint", 6}, {"antirad", 5}, {"medkit", 5}, {"aptech", 5}, {"dix", 7}, {"bipsizon", 7},
+                              {"bandage", 6}, {"bint", 6}, {"antirad", 13}, {"medkit", 5}, {"aptech", 5}, {"dix", 7}, {"bipsizon", 7},
                               {"yod", 7}, {"antidot", 7}, {"pill", 7}, {"tablet", 7}};
     for (const K& k : names)
         if (strstr(section, k.part))
@@ -374,16 +375,26 @@ void CActor::coop_use_anim_start(LPCSTR section)
         coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
         return;
     }
-    const u8 kind = coop_use_kind(section);
+    u8 kind = coop_use_kind(section);
     if (!kind) // not food or medicine (books, PDAs, firmware, the guitar, repair kits...): no animation
         return;
+    if (kind == 13 && !(smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe("coop_antirad_0").valid()))
+        kind = 5;
     // the props. Co-op's own animations (meshes\actors\coop_use_animation.omf) come with their own props, placed in
     // Blender (tools\anim\props.py prints these offsets): the medkit (or antirad box) in the left hand + a syringe in the
     // right (a shot in the left upper arm); a bandage roll in the right hand, wrapped round the left forearm; a pill tube
     // in the left hand (a pill to the mouth)
     IKinematicsAnimated* KA = smart_cast<IKinematicsAnimated*>(Visual());
     LPCSTR item_visual = pSettings->line_exist(section, "visual") ? pSettings->r_string(section, "visual") : nullptr;
-    if (kind == 5 && KA && KA->ID_Cycle_Safe("coop_medkit_0").valid())
+    if (kind == 13)
+    {
+        // antirad: GA's injector gun (coop_injector, from its first-person antirad model) in the right hand, the needle
+        // into the front-outer side of the right thigh (tools\anim\props_ar.py)
+        coop_use_prop_set(0, "actors\\coop_props\\coop_injector", "bip01_r_hand", Fvector{0.801504f, -0.314813f, 1.366650f},
+                          Fvector{0.039827f, 0.020829f, -0.001924f}, 300, 400);
+        coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
+    }
+    else if (kind == 5 && KA && KA->ID_Cycle_Safe("coop_medkit_0").valid())
     {
         coop_use_prop_set(0, item_visual, "bip01_l_hand", Fvector{-0.745615f, -0.425591f, 2.787933f}, Fvector{0.039369f, -0.032209f, -0.009368f}, 200, 200);
         coop_use_prop_set(1, "actors\\coop_props\\coop_syringe", "bip01_r_hand", Fvector{-1.416400f, 0.219085f, -1.832932f},
@@ -464,10 +475,11 @@ void CActor::coop_use_anim_start(LPCSTR section)
         }
         coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
     }
-    Msg("* COOP: player [%u] holds props [%s] [%s]", ID(), m_coop_use_props[0].key.size() ? m_coop_use_props[0].key.c_str() : "none",
-        m_coop_use_props[1].key.size() ? m_coop_use_props[1].key.c_str() : "none");
+    Msg("* COOP: player [%u] holds props [%s] [%s] (loaded %d %d, bones %d %d)", ID(), m_coop_use_props[0].key.size() ? m_coop_use_props[0].key.c_str() : "none",
+        m_coop_use_props[1].key.size() ? m_coop_use_props[1].key.c_str() : "none", int(!!m_coop_use_props[0].vis), int(!!m_coop_use_props[1].vis),
+        int(m_coop_use_props[0].bone == u16(-1) ? -1 : m_coop_use_props[0].bone), int(m_coop_use_props[1].bone == u16(-1) ? -1 : m_coop_use_props[1].bone));
     // a loop (the PDA, an instrument) lasts until "!stop" (or walking off); 10 min is only a watchdog if that never comes
-    const u32 len = kind >= 10 ? 600000 : kind == 3 ? 7000 : kind == 7 ? 3000 : kind == 8 ? 5000 : kind == 9 ? 4000 : 3600;
+    const u32 len = (kind >= 10 && kind <= 12) ? 600000 : kind == 13 ? 5000 : kind == 3 ? 7000 : kind == 7 ? 3000 : kind == 8 ? 5000 : kind == 9 ? 4000 : 3600;
     m_coop_use_pos = Position();
     m_coop_use_kind = kind;
     m_coop_use_start = Device.dwTimeGlobal;
@@ -496,7 +508,7 @@ void CActor::coop_use_anim_start(LPCSTR section)
                     Msg("* COOP motions slot %u: %s", sl, line.c_str());
             }
         }
-    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 12 ? "coop_harmonica_0" : kind == 11 ? "coop_guitar_0" : kind == 10 ? "coop_pda_0" : kind == 9 ? "coop_canned_0" : kind == 8 ? "coop_repair_0" : kind == 3 ? "coop_smoke_0" : kind == 7 ? "coop_pills_0" : kind == 6 ? "coop_bandage_0" : kind == 5 ? "coop_medkit_0" : kind == 4 ? "coop_drink_0" : kind == 2 ? "coop_bread_0" : kind == 1 ? "coop_eat_0" : "item_3_attack_0").valid();
+    const bool has = smart_cast<IKinematicsAnimated*>(Visual()) && smart_cast<IKinematicsAnimated*>(Visual())->ID_Cycle_Safe(kind == 13 ? "coop_antirad_0" : kind == 12 ? "coop_harmonica_0" : kind == 11 ? "coop_guitar_0" : kind == 10 ? "coop_pda_0" : kind == 9 ? "coop_canned_0" : kind == 8 ? "coop_repair_0" : kind == 3 ? "coop_smoke_0" : kind == 7 ? "coop_pills_0" : kind == 6 ? "coop_bandage_0" : kind == 5 ? "coop_medkit_0" : kind == 4 ? "coop_drink_0" : kind == 2 ? "coop_bread_0" : kind == 1 ? "coop_eat_0" : "item_3_attack_0").valid();
     Msg("* COOP: player model torso part %u", u32(smart_cast<IKinematicsAnimated*>(Visual()) ? smart_cast<IKinematicsAnimated*>(Visual())->LL_PartID("torso") : BI_NONE));
     Msg("* COOP: player [%u] uses [%s]: item_%u on the upper body (%s)", ID(), section, u32(kind), has ? "found" : "MISSING on this model");
 }
@@ -787,8 +799,8 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         // wrapped round the forearm. Older stand-ins if that file is missing.
         IKinematicsAnimated* KA_ = smart_cast<IKinematicsAnimated*>(Visual());
         // standing drink / eat (the campfire arm motion, the left hand on the hip or holding the food)
-        static const char* own_anim[] = {nullptr, "coop_eat_0", "coop_bread_0", "coop_smoke_0", "coop_drink_0", "coop_medkit_0", "coop_bandage_0", "coop_pills_0", "coop_repair_0", "coop_canned_0", "coop_pda_0", "coop_guitar_0", "coop_harmonica_0"};
-        MotionID mid = m_coop_use_kind < 13 && own_anim[m_coop_use_kind] ? KA_->ID_Cycle_Safe(own_anim[m_coop_use_kind]) : MotionID();
+        static const char* own_anim[] = {nullptr, "coop_eat_0", "coop_bread_0", "coop_smoke_0", "coop_drink_0", "coop_medkit_0", "coop_bandage_0", "coop_pills_0", "coop_repair_0", "coop_canned_0", "coop_pda_0", "coop_guitar_0", "coop_harmonica_0", "coop_antirad_0"};
+        MotionID mid = m_coop_use_kind < 14 && own_anim[m_coop_use_kind] ? KA_->ID_Cycle_Safe(own_anim[m_coop_use_kind]) : MotionID();
         if (!mid.valid())
         {
             if (m_coop_use_kind == 6) // a bandage: both hands wrap it (the scientists' hand wash)
