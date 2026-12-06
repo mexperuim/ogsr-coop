@@ -4774,11 +4774,18 @@ void coop_throw_test_update()
             at = now + 200;
             return;
         }
+        Msg("* COOP: test throw: waiting for the launcher rifle [%s] id[%u] state %u; in hand [%s] state %d", W->cNameSect().c_str(), W->ID(), W->GetState(),
+            act ? act->object().cNameSect().c_str() : "none", act && smart_cast<CHudItem*>(act) ? int(smart_cast<CHudItem*>(act)->GetState()) : -1);
         if (act != W)
         {
             const u32 slot = W->GetSlot();
             if (inv.ItemFromSlot(slot) != W)
+            {
+                // another rifle in that slot (e.g. a second AK picked up earlier): to the backpack first
+                if (PIItem other = inv.ItemFromSlot(slot))
+                    inv.Ruck(other);
                 inv.Slot(W, true);
+            }
             inv.Activate(slot);
         }
         at = now + 700;
