@@ -402,6 +402,89 @@ function test_decline_as_guest(gid)
 	return dialogs_aes.osoznanie_decline(db.actor, db.actor)
 end
 
+-- BTR for Freedom (ogse_quests): every step checked "the host's player sits in the quest BTR" (ogse_car_control) and
+-- took the parts from the host's bag. A guest at the wheel or in the passenger seat of that BTR counts too: the parts
+-- come from the host's bag or that guest's, and the "BTR at the Barrier" step measures from the guest.
+btr_test_id = nil -- tests: a BTR of their own stands in for the quest one
+local function quest_btr()
+	if btr_test_id then return level.object_by_id(btr_test_id) end
+	return level_object_by_sid(story_ids.dead_city_btr_real)
+end
+
+local function guest_in_btr()
+	if not coop or coop.mode() ~= "host" then return nil end
+	local btr = quest_btr()
+	if not btr then return nil end
+	for i = 1, coop.guest_count() do
+		local gid = coop.guest_id(i)
+		if coop.guest_car(gid) == btr:id() then return level.object_by_id(gid) end
+	end
+	return nil
+end
+
+-- the first of host's / guest's bag that has it; the item is used up
+local function use_part(g, sect)
+	local o = db.actor:object(sect)
+	if o then ogse.remove_item_from_inventory(o, db.actor) return "host" end
+	o = g and g:object(sect)
+	if o then coop.release_item(o:id()) return "guest" end
+	return nil
+end
+
+local function btr_wrap(fn, guest_fn)
+	local m = rawget(_G, "ogse_quests") or _G.ogse_quests
+	if not m or type(m[fn]) ~= "function" or m["coop_wrapped_" .. fn] then return end
+	local orig = m[fn]
+	m[fn] = function(...)
+		local r = orig(...)
+		if r then return r end
+		local g = guest_in_btr()
+		if not g then return r end
+		local gr = guest_fn(g)
+		if gr ~= nil then return gr end
+		return r
+	end
+	m["coop_wrapped_" .. fn] = true
+end
+
+local function wrap_btr()
+	btr_wrap("actor_inside_btr", function(g)
+		if not db.actor:has_info("btr_offline_power") then db.actor:give_info_portion("btr_offline_power") end
+		log1(string.format("* COOP: BTR quest: guest [%d] sits in the BTR", g:id()))
+		return true
+	end)
+	btr_wrap("actor_inside_btr_cpu", function(g)
+		if db.actor:has_info("btr_operable") then return true end
+		local from = use_part(g, "btr_control_module")
+		if not from then db.actor:give_info_portion("btr_computer_offline") return nil end
+		db.actor:give_info_portion("btr_operable")
+		if use_part(g, "btr_control_module_upgrade") then db.actor:give_info_portion("btr_targeting_computer") end
+		level_tasks.remove_location_by_sid(story_ids.dead_city_btr_real, "green_location")
+		log1(string.format("* COOP: BTR quest: guest [%d] in the BTR fits the control module (from the %s's bag)", g:id(), from))
+		return true
+	end)
+	btr_wrap("actor_inside_btr_accum", function(g)
+		if db.actor:has_info("btr_get_accum_set") then return true end
+		local from = use_part(g, "accum_full")
+		if not from then return nil end
+		db.actor:give_info_portion("btr_get_accum_set")
+		level_tasks.remove_location_by_sid(story_ids.dead_city_btr_real, "green_location")
+		ogse.start_timer("btr_comp", 5, "ogse_quests.comp_is_offline")
+		log1(string.format("* COOP: BTR quest: guest [%d] in the BTR fits the battery (from the %s's bag)", g:id(), from))
+		return true
+	end)
+	btr_wrap("btr_near_zaslon", function(g)
+		if not db.actor:has_info("btr_operable") or level.name() ~= "l07_military" then return nil end
+		local cap = alife():story_object(story_ids.Mil_Kap)
+		if not cap or not cap:alive() then return nil end
+		local d = g:position():distance_to(cap.position)
+		if d >= 25 then return nil end
+		db.actor:give_info_portion("btr_in_zaslon_zone")
+		log1(string.format("* COOP: BTR quest: guest [%d] brought the BTR to the Barrier (%.0f m from the captain)", g:id(), d))
+		return true
+	end)
+end
+
 -- an ending that disconnects the host (xr_effects.after_credits): first every guest goes back to its co-op panel
 -- with "the host's game ended" (it would otherwise try to follow the host for minutes); the host's disconnect runs
 -- once no guest is left (arena_update)
@@ -507,6 +590,7 @@ function install()
 	after_scene("jekan_update", "af_mayatnik_effect", true, "on_item_to_belt")
 	wrap_ogse_timers()
 	wrap_decline()
+	wrap_btr()
 	after("jekan_work", "actor_rasstrel_travel")
 	after("jekan_work", "actor_afterstraf_travel")
 end

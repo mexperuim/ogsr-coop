@@ -921,6 +921,12 @@ void coop_talk_host_start(u16 guest, u16 npc, bool forced); // coop_talk.cpp
 bool coop_talk_busy();
 static void coop_lua_guest_forced_talk(u16 guest, u16 npc) { coop_talk_host_start(guest, npc, true); }
 static bool coop_lua_talk_busy() { return coop_talk_busy() || (Actor() && Actor()->IsTalking()); }
+// the car a guest drives or rides in (0xffff = none)
+static u16 coop_lua_guest_car(u16 guest)
+{
+    CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(guest));
+    return A && A != Actor() ? A->m_coop_ride_car : u16(0xffff);
+}
 static bool coop_lua_input_locked() { return g_bDisableAllInput; } // tests: is the host's own input locked
 
 static void coop_lua_end_session()
@@ -1228,7 +1234,7 @@ void CLevel::script_register(lua_State* L)
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
                        def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
                        def("talking_guest", &coop_talk_acting_guest), def("end_session", &coop_lua_end_session), def("input_locked", &coop_lua_input_locked),
-                       def("guest_forced_talk", &coop_lua_guest_forced_talk), def("talk_busy", &coop_lua_talk_busy))];
+                       def("guest_forced_talk", &coop_lua_guest_forced_talk), def("talk_busy", &coop_lua_talk_busy), def("guest_car", &coop_lua_guest_car))];
     module(L, "coop")[(def("saved_name", &coop_saved_name), def("saved_address", &coop_saved_address), def("take_refusal", &coop_take_refusal),
                        def("panel_requested", &coop_panel_requested), def("mode", &coop_mode), def("launch_host", &coop_launch_host),
                        def("launch_guest", &coop_launch_guest), def("saved_password", &coop_saved_password),

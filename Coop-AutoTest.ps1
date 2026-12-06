@@ -122,6 +122,7 @@ $AllParts = [ordered]@{
     zoneunsafe  = @{ Host = @("-coop_test_lua", "zoneunsafe"); Guest = @() } # run with -JumpTo l13_generators_ogse: the zone switches that kill "the actor" are found host-only (a guest walking in must not kill the host)
     anomaly     = @{ Host = @("-coop_test_lua", "anomaly"); Guest = @() } # the guest is put into the nearest damaging anomaly (host far away): it must be hurt, the host not
     forcedtalk  = @{ Host = @("-coop_test_lua", "forcedtalk"); Guest = @() } # a stalker that starts the talk itself meets the guest (host far away): the talk opens for the guest, the host is not pulled in
+    btrquest    = @{ Host = @("-coop_test_lua", "btrquest"); Guest = @("-coop_test_drive") } # BTR for Freedom: a guest in the quest BTR (host outside) counts as sitting in it, its control module is used from the guest bag
     decline     = @{ Host = @("-coop_test_lua", "decline", "-coop_test_no_changers"); Guest = @() } # run with -JumpTo l12u_control_monolith: a guest declines the C-Consciousness; the host keeps its input, the teleport takes the guest along
     arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
     deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
@@ -1013,7 +1014,7 @@ if ($Tests -contains "grenade") {
 }
 
 # script-only parts: coop_zones.test_<name> logs "* COOP: test <name>: PASS ..." or "FAIL ..."
-$LuaParts = @("forcedtalk", "anomaly", "zoneunsafe", "zonetrigger", "decline", "hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
+$LuaParts = @("btrquest", "forcedtalk", "anomaly", "zoneunsafe", "zonetrigger", "decline", "hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
 # parts whose result is what the GUEST's log shows after the host's "test <name>:" line
 $LuaGuestCheck = @{ autodoc = '(?s)\A(?=.*COOP autodoc: ogse_autodoc_ad_healing_msg_text)(?=.*COOP autodoc: bleeding stopped)(?=.*COOP autodoc: ogse_autodoc_rad_long_exposure_2_text)'; loopfx = '(?s)looped particle \[[^\]]+\] #\d+ plays here.*looped particle #\d+ stopped here'; ambient = 'world sound \[ambient\\fire2\] once' }
 $luaRes = [ordered]@{}
