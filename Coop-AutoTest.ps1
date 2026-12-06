@@ -117,6 +117,7 @@ $AllParts = [ordered]@{
     scenetp     = @{ Host = @("-coop_test_lua", "scenetp"); Guest = @("-coop_test_takesect", "af_mayatnik") } # run with -JumpTo l03_agroprom: a far guest picks up the trap artefact (-> host bag), then the Doctor knockout teleport takes it along
     bararena    = @{ Host = @("-coop_test_lua", "bararena"); Guest = @() } # run with -JumpTo l05_bar: an arena fight (4 boars) with a far guest - it fights too (banned items held), 2 extra boars, each gets its own gear back
     ending      = @{ Host = @("-coop_test_lua", "ending"); Guest = @() } # an ending disconnects the host: the guest goes back to its panel ("the host's game ended"), no reconnect attempts
+    killzone    = @{ Host = @("-coop_test_lua", "killzone"); Guest = @() } # run with -JumpTo l13_generators_ogse: a guest in the warlab exit fire (freeplay) dies like the host would
     arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
     deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
     guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # host saves; the guest is shot dead and presses "load last save" (must stay dead); the host loads: the guest comes back alive with its saved kit
@@ -325,7 +326,7 @@ if ($result.Guest -eq "OK" -and $result.Jump -notmatch 'CRASH|TIMEOUT') {
         }
         # only disconnects during the soak count (a level change legitimately drops + re-adds the guest before it;
         # the integrity part drops it on purpose - its own check makes sure the guest comes back)
-        if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and $Tests -notcontains "dutyreturn" -and $Tests -notcontains "ending" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
+        if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and $Tests -notcontains "dutyreturn" -and $Tests -notcontains "ending" -and $Tests -notcontains "killzone" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
         if ($result.Soak -ne "OK") { break }
         Start-Sleep 2
     }

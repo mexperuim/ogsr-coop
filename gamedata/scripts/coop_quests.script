@@ -298,6 +298,7 @@ function aem_state() return aem end
 -- a fighter that left the game: its boxed gear goes to the host's player
 function arena_update()
 	ending_update()
+	kill_zones_update()
 	if arena_fighter and coop and not guest_present(arena_fighter) then
 		local gid = arena_fighter
 		arena_fighter = nil
@@ -393,6 +394,59 @@ function ending_update()
 		ending = nil
 		log1("* COOP: the game ended - no guest left, the host disconnects")
 		e.orig(e.actor, e.npc)
+	end
+end
+
+-- zones that kill "the actor" (=aes_kill_actor) only see the host's player: a guest in the same fire / nuke / psy
+-- zone dies the same way. The zones are found once per level by their logic file.
+local KILL_ZONES = {
+	{ cfg = "entrance_on_fire_1", kind = "fire" },
+	{ cfg = "entrance_on_fire_2", kind = "fire" },
+	{ cfg = "atomblow_particle", kind = "nuke" },
+	{ cfg = "master_sound", kind = "psy" },
+}
+local kz = { level = nil, zones = {} }
+local function kz_scan()
+	kz.zones = {}
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		local ini = o and o:spawn_ini()
+		if ini and ini:section_exist("logic") and ini:line_exist("logic", "cfg") then
+			local cfg = string.lower(ini:r_string("logic", "cfg"))
+			for _, z in ipairs(KILL_ZONES) do
+				if string.find(cfg, z.cfg, 1, true) then table.insert(kz.zones, { id = id, kind = z.kind }) end
+			end
+		end
+	end
+	if #kz.zones > 0 then log1(string.format("* COOP: %d zone(s) that kill the player found on %s - guests in them die too", #kz.zones, level.name())) end
+end
+local function kz_active(kind, g)
+	if kind == "fire" then return has_alife_info("freeplay") end
+	if kind == "nuke" then return has_alife_info("final_battle_nuke_particle") end
+	if kind == "psy" then
+		return not has_alife_info("master_quest_soup_ready") and (has_alife_info("actor_set_zombied") or not has_alife_info("master_quest_helmet_ready"))
+	end
+	return false
+end
+function kill_zones() return kz.zones end
+function kill_zones_update()
+	if coop.guest_count() < 1 then return end
+	if kz.level ~= level.name() then kz.level = level.name() kz_scan() end
+	for _, z in ipairs(kz.zones) do
+		local zo = level.object_by_id(z.id)
+		if zo then
+			for i = 1, coop.guest_count() do
+				local g = level.object_by_id(coop.guest_id(i))
+				if g and g:alive() and zo:inside(g:position()) and kz_active(z.kind, g) then
+					local h = hit()
+					h.power, h.impulse, h.draftsman = 1000, 0, g
+					h.type = (z.kind == "fire" and hit.burn) or (z.kind == "psy" and hit.telepatic) or hit.explosion
+					h.direction = vector():set(0, -1, 0)
+					g:hit(h)
+					log1(string.format("* COOP: guest [%d] in a %s zone that kills the player [%s]", g:id(), z.kind, zo:name()))
+				end
+			end
+		end
 	end
 end
 
