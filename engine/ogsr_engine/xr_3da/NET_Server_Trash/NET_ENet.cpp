@@ -43,7 +43,7 @@ static void enet_lib_release()
 // The host can't open hello2 = a different password -> kick xkWrongPassword. Everything after is AES-256-GCM:
 //   [u64 counter][ciphertext][16-byte tag], nonce = [u32 direction][u64 counter]. The password never goes over the wire.
 static constexpr u32 XRNET_HELLO_MAGIC = 0x58524350; // "XRCP"
-static constexpr u16 XRNET_PROTO_VERSION = 9; // 2: claim key; 3: co-op host->player ops from 128; 4: encryption, password, files check; 5: CRC32, per-channel counters; 6: item-use animations (1.5); 7: 1.6 (more item animations); 8: 1.7 (story items, death rejoin); 9: 1.8 (host-only reload, party arena, held gear)
+static constexpr u16 XRNET_PROTO_VERSION = 10; // 2: claim key; 3: co-op host->player ops from 128; 4: encryption, password, files check; 5: CRC32, per-channel counters; 6: item-use animations (1.5); 7: 1.6 (more item animations); 8: 1.7 (story items, death rejoin); 9: 1.8 (host-only reload, party arena, held gear); 10: 1.9 (passenger lean, NPC-started talks with guests)
 static constexpr u32 XRNET_MAX_PACKET = 8192 + 8 + 16; // a NET_Packet (NET_PacketSizeLimit) + counter + tag
 static constexpr u32 XRNET_PUB_SIZE = 72; // BCRYPT_ECCKEY_BLOB (8) + X (32) + Y (32)
 

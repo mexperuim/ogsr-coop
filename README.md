@@ -7,7 +7,7 @@ friend: one host, one guest, over the internet. The world, story and saves are t
 own character, inventory and health. The normal single-player game is untouched (co-op uses its own exe in
 `bin_x64_coop\`).
 
-**Latest version: [1.8](../../releases/latest)** (both players need the same version).
+**Latest version: [1.9](../../releases/latest)** (both players need the same version).
 
 ![Host and guest in Sidorovich's bunker](showcase/screenshots/20261129T1426_both_views_bunker.jpg)
 

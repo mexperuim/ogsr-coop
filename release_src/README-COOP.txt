@@ -1,5 +1,5 @@
 ================================================================================
- OGSR GUNSLINGER ADDON - CO-OP 1.8
+ OGSR GUNSLINGER ADDON - CO-OP 1.9
 ================================================================================
 
 Play the OGSR Gunslinger Addon campaign with a friend over the internet:
@@ -46,9 +46,11 @@ single-player game is not changed.
  - Both players travel together; the game doesn't pause in co-op.
  - A player died? The HOST loads a save (only the host can); both players
    come back as they were at that save.
+ - In a car, the passenger can lean out of the window and shoot: press a
+   weapon key (put the weapon away to sit back).
  - Quests, map markers and rewards are shared. Trade with the other player:
    look at them and press Use.
- - Both players need the same co-op version (1.8). English and Russian games
+ - Both players need the same co-op version (1.9). English and Russian games
    can play together.
  - Mods that change the same scripts as co-op (see Uninstall) will conflict.
  - Guest left behind or stuck (after a story teleport or a cutscene)? Either
