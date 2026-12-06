@@ -49,6 +49,13 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
 ## Later
 - [ ] **Passengers can shoot from a vehicle and lean out of the window** (user 2026-12-05): a player riding as the
       passenger aims and fires their weapon from the seat, leaning out of the side window to do it.
+      Plan (2026-12-05, not started): local passenger - a weapon slot key (1-6) sets CCar::m_coop_lean: allowWeapon()
+      returns it (the engine's mounted-gun path then lets inventory keys and the weapon HUD work), SetWeaponHideState
+      (INV_STATE_CAR, false), first-eye camera moved ~0.5 m out of the passenger window in CCar::cam_Update; putting
+      the weapon away (or getting out) ends it. Keys are intercepted before coop_guest_car_key (ActorInput.cpp). Other
+      player's screen - a passenger (m_coop_ride_car, not driver) with a weapon in hand is drawn ~0.35 m out of the
+      window, turned to r_torso.yaw, torso aim cycle on the torso part over the seat pose (coop_ride_update). Shots
+      already sync as normal weapon fire. Test part: extend `ride` (guest leans out and fires).
 - [ ] **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
       (energy drink, beer, kefir, water, moonshine) in the vodka animation; pills (coagulant, psy-blocker,
       radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that
