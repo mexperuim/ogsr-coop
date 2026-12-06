@@ -1839,16 +1839,56 @@ void CLevel::coop_apply_news(NET_Packet& P)
     Actor()->AddGameNews(news);
 }
 
-// COOP: a dead guest's "load last save": the guest rejoins the host's game. The host does not go back in time; the
-// guest comes back as it was at its last save-or-leave record (full health, its kit - coop_kit_capture), next to where
-// it last stood alive.
+// COOP: a dead guest's "load last save": only the host brings players back (it loads a save and every guest rejoins
+// from it). The guest waits; it is told so. Returns true when the command was handled here.
 bool coop_guest_rejoin_if_dead()
 {
     if (!xrnet_is_guest() || !g_pGameLevel || !Actor() || Actor()->g_Alive())
         return false;
-    Msg("* COOP: our player is dead - rejoining the host's game");
-    g_coop_conn_lost = true; // the same path as a lost host: disconnect + connect again (coop_guest_check_connection)
+    Msg("* COOP: our player is dead - waiting for the host to load a save");
+    GAME_NEWS_DATA news;
+    news.news_text = "%c[255,255,255,0]Co-op\\n%c[default]You died. Waiting for the host to load a save.";
+    news.texture_name = "ui\\ui_iconsTotal";
+    news.tex_rect.set(498.f, 235.f, 83.f, 47.f);
+    news.show_time = 8000;
+    Actor()->AddGameNews(news);
     return true;
+}
+
+// COOP host, every frame: a guest that dies -> tell the host's player that loading a save brings everyone back
+void coop_host_watch_guest_deaths()
+{
+    if (!g_pGameLevel || !Level().Server || xrnet_is_guest() || !Actor())
+        return;
+    static xr_set<u16> dead;
+    static u32 level_gen;
+    extern u32 coop_level_gen();
+    if (level_gen != coop_level_gen())
+    {
+        level_gen = coop_level_gen();
+        dead.clear();
+    }
+    Level().Server->coop_for_each_guest([](CSE_Abstract* E, LPCSTR name) {
+        CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(E->ID));
+        if (!A || A->getDestroy())
+            return;
+        if (A->g_Alive())
+        {
+            dead.erase(E->ID);
+            return;
+        }
+        if (!dead.insert(E->ID).second)
+            return;
+        Msg("* COOP: guest [%s] (%u) died - the host can load a save to bring everyone back", name ? name : "?", E->ID);
+        string512 txt;
+        xr_sprintf(txt, "%%c[255,255,255,0]Co-op\\n%%c[default]%s died. Load a save to bring everyone back.", name && name[0] ? name : "Your partner");
+        GAME_NEWS_DATA news;
+        news.news_text = txt;
+        news.texture_name = "ui\\ui_iconsTotal";
+        news.tex_rect.set(498.f, 235.f, 83.f, 47.f);
+        news.show_time = 10000;
+        Actor()->AddGameNews(news);
+    });
 }
 
 // COOP: only the host saves and loads (the guest has no A-Life; its save would be empty or crash). Tells the guest why.

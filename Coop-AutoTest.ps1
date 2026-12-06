@@ -116,7 +116,7 @@ $AllParts = [ordered]@{
     banditcheat = @{ Host = @("-coop_test_lua", "banditcheat"); Guest = @() } # Cordon: the diplomatic bandit-coat task starts and both players get the coat (crashed the host in 1.6)
     arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
     deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
-    guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # the guest is shot dead and presses "load last save": it rejoins alive, the host plays on
+    guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # host saves; the guest is shot dead and presses "load last save" (must stay dead); the host loads: the guest comes back alive with its saved kit
     focus       = @{ Host = @("-coop_test_focus"); Guest = @("-coop_test_focus") } # focus messages count (a script sends them, see tools): sound must survive losing and regaining focus
     traderfar   = @{ Host = @("-coop_test_lua", "traderfar"); Guest = @() } # guest by Sidorovich, host far outside: his animation must keep changing on the guest
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
@@ -849,7 +849,7 @@ if ($result.Guest -eq "OK") {
     if ($gGone.Count) { $bodyIssues += "guest removed $($gGone -join ',')" }
     if ($hInvis.Count) { $bodyIssues += "host invisible $($hInvis -join ',')" }
     if ($gInvis.Count) { $bodyIssues += "guest invisible $($gInvis -join ',')" }
-    if ($bodyIssues.Count -and $Tests -notcontains "deathload") { $result.Combat = "BODIES: " + ($bodyIssues -join '; ') + " | " + $result.Combat }
+    if ($bodyIssues.Count -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath") { $result.Combat = "BODIES: " + ($bodyIssues -join '; ') + " | " + $result.Combat }
     Write-Host "[autotest] combat    : $($result.Combat)"
 
 }

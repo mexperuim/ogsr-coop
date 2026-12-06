@@ -461,6 +461,8 @@ void CLevel::OnFrame()
         coop_marks_host_update(); // shared map markers -> guests
         coop_marks_test_update();
         coop_kit_host_update();
+        extern void coop_host_watch_guest_deaths();
+        coop_host_watch_guest_deaths(); // a guest died -> the host is told to load a save
     }
 
     // COOP test hook (-coop_test_save): once the guest is live, the host saves "coop_autotest" so the

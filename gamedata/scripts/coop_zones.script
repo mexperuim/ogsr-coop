@@ -1975,38 +1975,62 @@ function test_deathload()
 	return false
 end
 
--- -coop_test_lua guestdeath (host; guest runs -coop_test_deadload): the guest is killed and presses "load last save";
--- it must rejoin alive while the host plays on
+-- -coop_test_lua guestdeath (host; guest runs -coop_test_deadload): the host saves, the guest is shot dead and presses
+-- "load last save" - that must NOT bring it back (only the host loads). The host then loads the last save: the guest
+-- must come back alive with the kit it had at the save.
 local gd = { step = 0 }
+local function gd_mark() return getFS():update_path("$app_data_root$", "coop_guestdeath.mark") end
 function test_guestdeath()
 	gd.step = gd.step + 1
 	local now = gd.step
+	local f = io.open(gd_mark(), "r")
+	if f then
+		local saved = tonumber(f:read("*l")) or -1
+		local waited = f:read("*l") or "?"
+		f:close()
+		if now == 1 then log1("* COOP: test guestdeath: after the host's load - waiting for the guest") end
+		if coop.guest_count() >= 1 then
+			gd.back = gd.back or now
+			if now == gd.back + 8 then
+				local g = level.object_by_id(coop.guest_id(1))
+				local items = g and dc_count(g) or -1
+				local ok = g and g:alive() and g.health > 0.9 and db.actor:alive() and items == saved and waited == "stayed"
+				log1(string.format("* COOP: test guestdeath: %s (guest stayed dead until the host loaded: %s; back alive %s health %.2f, items %d (saved %d), host alive %s)",
+					ok and "PASS" or "FAIL", waited, tostring(g and g:alive()), g and g.health or -1, items, saved, tostring(db.actor:alive())))
+				os.remove(gd_mark())
+				return true
+			end
+		elseif now > 120 then
+			log1("* COOP: test guestdeath: FAIL the guest never came back after the host's load")
+			os.remove(gd_mark())
+			return true
+		end
+		return false
+	end
 	local n = coop.guest_count()
-	if not gd.hit then
-		if n < 1 or now < 8 then return false end
-		local g = level.object_by_id(coop.guest_id(1))
-		if not g then return false end
-		gd.hit, gd.first = now, g:id()
+	if n < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	if now == 6 then
+		gd.items = dc_count(g)
+		get_console():execute("save coop_guestdeath")
+		log1(string.format("* COOP: test guestdeath: saved (guest carries %d items)", gd.items))
+	elseif now == 10 then
+		gd.first = g:id()
 		local h = hit()
 		h.power, h.impulse, h.type, h.draftsman = 100, 0, hit.fire_wound, db.actor
 		h.direction = vector():set(0, 0, 1)
 		h:bone("bip01_head")
 		g:hit(h)
 		log1(string.format("* COOP: test guestdeath: guest [%d] shot dead", g:id()))
-		return false
+	elseif now == 22 then
+		-- the guest pressed "load last save" right after dying: it must still be the same dead player object
+		local stayed = coop.guest_id(1) == gd.first and not g:alive()
+		log1(string.format("* COOP: test guestdeath: 12 s after the death the guest %s", stayed and "is still dead (waiting for the host)" or "came back by itself"))
+		local m = io.open(gd_mark(), "w"); m:write(tostring(gd.items) .. "\n" .. (stayed and "stayed" or "self-rejoined")); m:close()
+		log1("* COOP: test guestdeath: the host loads the last save")
+		get_console():execute("load_last_save")
 	end
-	-- (a rejoin can take under a second: the guest is back as a new player object)
-	local cur = n >= 1 and coop.guest_id(1) or nil
-	if not gd.left and (n == 0 or cur ~= gd.first) then gd.left = now log1("* COOP: test guestdeath: the guest left") end
-	if gd.left and not gd.back and cur and cur ~= gd.first then gd.back = now log1(string.format("* COOP: test guestdeath: the guest is back as [%d]", cur)) end
-	if gd.back and now == gd.back + 8 then
-		local g = level.object_by_id(coop.guest_id(1))
-		local ok = g and g:alive() and g.health > 0.9 and db.actor:alive()
-		log1(string.format("* COOP: test guestdeath: %s (left %d s after the shot, back after %d s, guest alive %s health %.2f, host alive %s)",
-			ok and "PASS" or "FAIL", gd.left - gd.hit, gd.back - gd.left, tostring(g and g:alive()), g and g.health or -1, tostring(db.actor:alive())))
-		return true
-	end
-	if now > gd.hit + 120 then log1("* COOP: test guestdeath: FAIL (left " .. tostring(gd.left) .. ", back " .. tostring(gd.back) .. ")") return true end
 	return false
 end
 
