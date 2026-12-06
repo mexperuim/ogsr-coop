@@ -1,4 +1,4 @@
-<#
+﻿<#
   OGSR co-op AUTO-TEST: unattended host + guest run with a pass/fail report.
 
   Stages (each waits on a log/process state; the timeout is only a watchdog that reports failure):
@@ -381,13 +381,30 @@ if (-not $NoReconnect -and $result.Soak -eq "OK") {
             elseif ((Read-Shared $G2.Log.FullName) -match $CrashPattern -or $G2.Proc.HasExited) { $rj = "GUEST CRASH AFTER REJOIN" }
         }
         $result.Reconnect = $(if ($rj -eq "OK") { "OK" } else { "REJOIN $rj" })
-        # the guest gets back exactly what it carried when it left (coop_kit.cpp): last kit line before vs after
+        # the guest gets back exactly what it carried when it left (coop_kit.cpp): last kit line before vs the kit after the rejoin
         if ($rj -eq "OK") {
             $before = @([regex]::Matches((Read-Shared $G.Log.FullName), 'COOP kit: guest carries: ([^\r\n]*)'))
             $after = @([regex]::Matches((Read-Shared $G2.Log.FullName), 'COOP kit: guest carries: ([^\r\n]*)'))
             $b = if ($before.Count) { $before[-1].Groups[1].Value.Trim() } else { "" }
-            $a = if ($after.Count) { $after[-1].Groups[1].Value.Trim() } else { "" }
+            # the kit as handed back: a line after the rejoin that matches (the last line can be later than a
+            # death - a dead player drops the gun in its hands - or a pickup test); else the first line after the rejoin
+            $al = @($after | ForEach-Object { $_.Groups[1].Value.Trim() })
+            $a = if ($al -contains $b) { $b } elseif ($al.Count) { $al[0] } else { "" }
             $result.Kit = $(if (-not $b) { "NOT RUN" } elseif ($a -eq $b) { "OK" } else { "MISMATCH" }) + " (left with $(($b -split ' ').Count - 2) items + money $(($b -split '\| ')[-1]); back with $(($a -split ' ').Count - 2) items + money $(($a -split '\| ')[-1]))"
+            # killed after the rejoin (the camp the combat test shot at fires back) before the kit could be read: a dead player
+            # drops the gun in its hands, so the host's own record decides - what it handed back vs what it recorded
+            if ($result.Kit -match '^MISMATCH') {
+                $ht = Read-Shared $H.Log.FullName
+                $rs = [regex]::Matches($ht, 'COOP kit: restored \[[^\]]*\]: (\d+) items, (\d+) RU')
+                if ($rs.Count) {
+                    $last = $rs[$rs.Count - 1]
+                    $rec = [regex]::Matches($ht.Substring(0, $last.Index), 'COOP kit: recorded \[[^\]]*\]: (\d+) items, (\d+) RU')
+                    $died = $ht.Substring($last.Index) -match 'COOP: guest \[[^\]]*\] \(\d+\) died'
+                    if ($died -and $rec.Count -and $rec[$rec.Count - 1].Groups[1].Value -eq $last.Groups[1].Value -and $rec[$rec.Count - 1].Groups[2].Value -eq $last.Groups[2].Value) {
+                        $result.Kit = "OK (guest killed after the rejoin; the host handed back $($last.Groups[1].Value) of $($last.Groups[1].Value) recorded items + money $($last.Groups[2].Value))"
+                    }
+                }
+            }
             if ($result.Kit -match '^MISMATCH') { $result.Kit += "`n    before: $b`n    after : $a" }
             Write-Host "[autotest] guest kit : $($result.Kit)"
             # guest condition (-coop_test_cond): the guest's real health/radiation (COOP_ENV trace) just before it left
@@ -461,7 +478,9 @@ $result.Phys = "n/a"
 if ($result.Guest -eq "OK" -and $H.Log -and $G.Log) {
     $shoves = ([regex]::Matches((Read-Shared $H.Log.FullName), 'COOP: test shove')).Count
     $hRest = ([regex]::Matches((Read-Shared $H.Log.FullName), 'COOP_REST host')).Count
-    $gaps = @([regex]::Matches((Read-Shared $G.Log.FullName), 'COOP_REST guest [^\r\n]* gap=([\d.]+)') | ForEach-Object { [double]$_.Groups[1].Value })
+    # only until a player dies: after that the host must load a save, and what the dead player dropped lands its own way
+    $gT = Read-Shared $G.Log.FullName; $dm = [regex]::Match($gT, 'died\. Load a save'); if ($dm.Success) { $gT = $gT.Substring(0, $dm.Index) }
+    $gaps = @([regex]::Matches($gT, 'COOP_REST guest [^\r\n]* gap=([\d.]+)') | ForEach-Object { [double]$_.Groups[1].Value })
     $worst = if ($gaps.Count) { ($gaps | Measure-Object -Maximum).Maximum } else { -1 }
     $verdict = if ($shoves -eq 0) { "NOTHING TO SHOVE" } elseif ($gaps.Count -eq 0) { "NOT SYNCED" } elseif ($worst -gt 0.5) { "DRIFT" } else { "OK" }
     $result.Phys = "$verdict (shoves $shoves, host rests $hRest, guest checked $($gaps.Count), worst gap ${worst}m)"
