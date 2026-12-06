@@ -48,7 +48,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
-- [ ] **Passengers can shoot from a vehicle and lean out of the window** (user 2026-12-05): a player riding as the
+- [x] (DONE 2026-12-06, test part `ride` OK: shotgun out, view 0.52 m out of the window, shot fired, weapon away, host saw the lean) **Passengers can shoot from a vehicle and lean out of the window** (user 2026-12-05): a player riding as the
       passenger aims and fires their weapon from the seat, leaning out of the side window to do it.
       Plan (2026-12-05, not started): local passenger - a weapon slot key (1-6) sets CCar::m_coop_lean: allowWeapon()
       returns it (the engine's mounted-gun path then lets inventory keys and the weapon HUD work), SetWeaponHideState

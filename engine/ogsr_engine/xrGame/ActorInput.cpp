@@ -41,6 +41,12 @@ extern int g_bHudAdjustMode;
 
 // COOP: a guest's car runs on the host: only the view keys reach the guest's copy. A passenger's other keys do
 // nothing; the driver's drive keys go to the host (press / release; holding needs nothing more)
+static bool coop_lean_key(int cmd)
+{
+    return (cmd >= kWPN_1 && cmd <= kWPN_6) || cmd == kWPN_NEXT || cmd == kWPN_FIRE || cmd == kWPN_ZOOM || cmd == kWPN_ZOOM_INC || cmd == kWPN_ZOOM_DEC ||
+        cmd == kWPN_RELOAD || cmd == kWPN_FUNC || cmd == kWPN_FIREMODE_PREV || cmd == kWPN_FIREMODE_NEXT || cmd == kLASER_ON;
+}
+
 static bool coop_guest_car_key(CHolderCustom* holder, int cmd, int how) // how: 1 press, 0 release, 2 hold
 {
     CCar* car = smart_cast<CCar*>(holder);
@@ -50,6 +56,14 @@ static bool coop_guest_car_key(CHolderCustom* holder, int cmd, int how) // how: 
         return false;
     if (how == 2 && (cmd == kUP || cmd == kDOWN || cmd == kLEFT || cmd == kRIGHT)) // looking around
         return false;
+    // a passenger: a weapon slot key leans it out of the window with that weapon; while leaning, the weapon keys work
+    if (!car->m_coop_guest_drives && coop_lean_key(cmd) && Actor())
+    {
+        if (how == 1 && cmd >= kWPN_1 && cmd <= kWPN_6)
+            Actor()->coop_passenger_lean(true);
+        if (car->m_coop_lean)
+            return false;
+    }
     if (car->m_coop_guest_drives && how != 2 && CCar::coop_drive_key(cmd))
     {
         coop_send_drive_key(car->ID(), cmd, how == 1);

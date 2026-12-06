@@ -22,6 +22,7 @@
 #include "game_object_space.h"
 #include "characterphysicssupport.h"
 #include "inventory.h"
+#include "Weapon.h"
 
 #include "script_callback_ex.h"
 #include "script_game_object.h"
@@ -87,6 +88,7 @@ void CActor::detach_Vehicle()
     }
     if (sh)
         sh->Activate();
+    car->m_coop_lean = false;
     if (this == Actor() && (xrnet_is_guest() || car->coop_host_passenger()))
         car->coop_exit_near(Position()); // COOP: a passenger's way out is the door beside its (mirrored) seat
     m_holder->detach_Actor(); //
@@ -256,4 +258,76 @@ void CActor::coop_ride_update()
         return;
     }
     XFORM().set(seat);
+    // leaning out of the window with a weapon: 0.35 m out beside its seat, facing where it aims, the weapon's aiming
+    // pose on the upper body (the legs keep the seat)
+    CWeapon* W = smart_cast<CWeapon*>(inventory().ActiveItem());
+    const bool lean = !m_coop_ride_driver && W && W->GetState() != CHUDState::eHiding && W->GetState() != CHUDState::eHidden; // (not one being put away)
+    IKinematicsAnimated* V = smart_cast<IKinematicsAnimated*>(Visual());
+    if (lean)
+    {
+        Fvector rel, side = car->XFORM().i;
+        rel.sub(seat.c, car->XFORM().c);
+        Fvector c;
+        c.mad(seat.c, side, rel.dotproduct(side) < 0.f ? -0.35f : 0.35f);
+        XFORM().rotateY(-r_torso.yaw);
+        XFORM().c = c;
+        r_model_yaw = r_torso.yaw;
+        u32 slot = W->animation_slot();
+        if (slot == 8 || slot == 9)
+            slot = 2;
+        if (V && slot >= 1 && slot <= _total_anim_slots_)
+        {
+            STorsoWpn& TW = m_anims->m_normal.m_torso[slot - 1];
+            const MotionID M = (W->m_coop_remote_zoom && TW.zoom) ? TW.zoom : TW.moving[STorsoWpn::eIdle];
+            static u16 torso_part = BI_NONE;
+            if (torso_part == BI_NONE)
+                torso_part = V->LL_PartID("torso");
+            if (M && torso_part != BI_NONE && m_current_torso != M)
+            {
+                V->PlayCycle(torso_part, M);
+                m_current_torso = M;
+            }
+        }
+    }
+    if (lean != m_coop_ride_lean)
+    {
+        m_coop_ride_lean = lean;
+        Msg("* COOP: player [%s] %s the window of [%s]%s%s", cName().c_str(), lean ? "leans out of" : "sits back from", car->cName().c_str(),
+            lean ? " with " : "", lean ? W->cNameSect().c_str() : "");
+        if (!lean && V)
+        {
+            m_current_torso = MotionID();
+            V->PlayCycle(m_vehicle_anims->m_vehicles_type_collections[car->DriverAnimationType()].idles[0], FALSE);
+        }
+    }
+}
+
+// COOP: our player rides as a passenger - a weapon slot key leans it out of the window (the weapon works, the view is
+// out of the window); putting the weapon away, or getting out, sits it back
+void CActor::coop_passenger_lean(bool on)
+{
+    CCar* car = smart_cast<CCar*>(m_holder);
+    if (!car || car->m_coop_lean == on || (on && !car->coop_local_passenger()))
+        return;
+    car->m_coop_lean = on;
+    SetWeaponHideState(INV_STATE_CAR, !on);
+    Msg("* COOP: our player %s the window of [%s]", on ? "leans out of" : "sits back from", car->cName().c_str());
+}
+
+void CActor::coop_passenger_lean_update()
+{
+    CCar* car = smart_cast<CCar*>(m_holder);
+    if (!car || !car->m_coop_lean)
+        return;
+    if (!car->coop_local_passenger() || (inventory().GetActiveSlot() == NO_ACTIVE_SLOT && inventory().GetNextActiveSlot() == NO_ACTIVE_SLOT))
+    {
+        coop_passenger_lean(false);
+        return;
+    }
+    if (CCameraBase* C = car->Camera()) // the body (and what the others see) aims where we look
+    {
+        r_torso.yaw = C->GetWorldYaw();
+        r_torso.pitch = C->GetWorldPitch();
+        r_model_yaw = r_torso.yaw;
+    }
 }

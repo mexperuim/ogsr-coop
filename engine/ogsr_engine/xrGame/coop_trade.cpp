@@ -2551,7 +2551,8 @@ static void coop_ride_guest_test()
     static int step = 0;
     static u32 t = 0;
     static u16 car_id = u16(-1);
-    static Fvector car0, me0;
+    static Fvector car0, me0, cam0;
+    static int lean_key = -1, ammo0 = -1;
     if (!on || step == 4 || !Actor() || Device.dwTimeGlobal < t)
         return;
     t = Device.dwTimeGlobal + 1000;
@@ -2579,6 +2580,55 @@ static void coop_ride_guest_test()
     {
         const float moved = car->Position().distance_to(car0), we = Actor()->Position().distance_to(me0);
         Msg("* COOP: test ride: car moved %.2f m, we moved %.2f m, seat offset %.2f m", moved, we, Actor()->Position().distance_to(car->Position()));
+        // lean out of the window: the first slot key with a gun in its slot
+        lean_key = -1;
+        for (int k = kWPN_3; k >= kWPN_2 && lean_key < 0; --k)
+            if (smart_cast<CWeapon*>(Actor()->inventory().ItemFromSlot(u32(k - kWPN_1))))
+                lean_key = k;
+        if (lean_key < 0)
+        {
+            Msg("* COOP: test ride: lean: no gun to lean out with");
+            Actor()->detach_Vehicle();
+            step = 2;
+            return;
+        }
+        cam0 = Device.vCameraPosition;
+        Actor()->IR_OnKeyboardPress(lean_key);
+        Actor()->IR_OnKeyboardRelease(lean_key);
+        step = 6;
+        t = Device.dwTimeGlobal + 2500; // the weapon comes out
+    }
+    else if (step == 6 && car)
+    {
+        CWeapon* W = smart_cast<CWeapon*>(Actor()->inventory().ActiveItem());
+        Fvector side = car->XFORM().i;
+        const float out = _abs(Fvector().sub(Device.vCameraPosition, car->Position()).dotproduct(side)) - _abs(Fvector().sub(cam0, car->Position()).dotproduct(side));
+        Msg("* COOP: test ride: lean: leaning %d, weapon [%s], hud %d, view %.2f m further out", car->m_coop_lean ? 1 : 0, W ? W->cNameSect().c_str() : "none",
+            Actor()->HUDview() ? 1 : 0, out);
+        ammo0 = W ? int(W->GetAmmoElapsed()) : -1;
+        Actor()->IR_OnKeyboardPress(kWPN_FIRE);
+        step = 7;
+        t = Device.dwTimeGlobal + 400;
+    }
+    else if (step == 7 && car)
+    {
+        Actor()->IR_OnKeyboardRelease(kWPN_FIRE);
+        step = 8;
+        t = Device.dwTimeGlobal + 1000;
+    }
+    else if (step == 8 && car)
+    {
+        CWeapon* W = smart_cast<CWeapon*>(Actor()->inventory().ActiveItem());
+        Msg("* COOP: test ride: lean: fired: ammo %d -> %d", ammo0, W ? int(W->GetAmmoElapsed()) : -1);
+        Actor()->IR_OnKeyboardPress(lean_key); // the same key again: the weapon goes away
+        Actor()->IR_OnKeyboardRelease(lean_key);
+        step = 9;
+        t = Device.dwTimeGlobal + 2500;
+    }
+    else if (step == 9 && car)
+    {
+        Msg("* COOP: test ride: lean: weapon away - leaning %d, weapon [%s]", car->m_coop_lean ? 1 : 0,
+            Actor()->inventory().ActiveItem() ? Actor()->inventory().ActiveItem()->object().cNameSect().c_str() : "none");
         Actor()->detach_Vehicle();
         step = 2;
     }

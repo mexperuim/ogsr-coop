@@ -18,6 +18,7 @@
 #include "../xr_3da/cameramanager.h"
 
 bool CCar::HUDView() const { return active_camera->tag == ectFirst; }
+bool CCar::coop_local_passenger() const { return xrnet_is_guest() ? !m_coop_guest_drives : m_coop_driver != u16(-1); }
 
 void CCar::cam_Update(float dt, float fov)
 {
@@ -29,6 +30,11 @@ void CCar::cam_Update(float dt, float fov)
     Fvector cam_pos = m_camera_position;
     if (xrnet_is_guest() ? !m_coop_guest_drives : m_coop_driver != u16(-1)) // COOP: the view from the passenger seat
         cam_pos.x = -cam_pos.x;
+    if (m_coop_lean) // COOP: leaning out of the passenger window
+    {
+        cam_pos.x += cam_pos.x < 0.f ? -0.55f : 0.55f;
+        cam_pos.y += 0.05f;
+    }
     XFORM().transform_tiny(P, cam_pos);
 
     switch (active_camera->tag)

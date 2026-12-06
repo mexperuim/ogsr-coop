@@ -1081,6 +1081,9 @@ void CActor::shedule_Update(u32 DT)
         }
     }
 
+    if (this == Actor() && m_holder)
+        coop_passenger_lean_update();
+
     if (this == Level().CurrentViewEntity() && !m_holder)
     {
         UpdateMotionIcon(mstate_real);

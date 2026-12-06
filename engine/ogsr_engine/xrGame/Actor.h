@@ -593,6 +593,9 @@ public:
     bool m_coop_ride_driver{false}; // ... at the wheel (else the mirrored passenger seat)
     void coop_set_ride(u16 car_id, const Fvector& out_pos, bool driver = false);
     void coop_ride_update();
+    bool m_coop_ride_lean{false}; // ... leaning out of its window with a weapon (drawn there, aiming)
+    void coop_passenger_lean(bool on); // our player: lean out of the passenger window (weapon out) or sit back
+    void coop_passenger_lean_update();
     // test hooks: step beside the car and get in the way the Use key does - the get-in event, which the server sends
     // to every player (the direct attach the tests used before skipped that, and missed the host's get-in seating its
     // character for real on the guest)

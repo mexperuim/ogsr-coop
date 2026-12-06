@@ -518,7 +518,11 @@ private:
     bool DoorHit(float P, s16 element, ALife::EHitType hit_type);
 
 public:
-    virtual bool allowWeapon() const { return false; }; //	{return true;};
+    virtual bool allowWeapon() const { return m_coop_lean; }; //	{return true;};
+    // COOP: our player rides as a passenger and leans out of the window with a weapon (a weapon key; putting it away or
+    // getting out ends it): the weapon works and the view moves out of the window
+    bool m_coop_lean = false;
+    bool coop_local_passenger() const; // our player sits in this car without driving it
     virtual bool HUDView() const;
     virtual Fvector ExitPosition() { return m_exit_position; }
     void coop_exit_near(const Fvector& p); // COOP: a passenger gets out by the door nearest its seat

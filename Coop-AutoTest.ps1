@@ -722,7 +722,14 @@ if ($Tests -contains "ride" -and $result.Guest -eq "OK" -and $H.Log -and $G.Log)
     $nearOk = $near.Count -gt 0 -and ($near | Where-Object { $_ -lt 1.5 }).Count -gt 0
     $out = ($gT -match "test ride: out: yes") -and ($hT -match "got out of the car")
     $fwd = ($gT -match "rides in \[vehicle_niva\d*\] as the passenger") -and ($gT -match "got out of the car") # the host's pretend second passenger, forwarded
-    $result.Ride = $(if (-not $in -and -not $m.Success) { "NOT RUN" } elseif ($in -and $along -and $seated -and $nearOk -and $out -and $fwd) { "OK" } else { "BROKEN" }) + " (in: $in; rode along: $along $(if ($m.Success) { "[car $($m.Groups[1].Value) m, guest $($m.Groups[2].Value) m]" }); seated on the host: $seated, in the car on the host: $nearOk; out: $out; other passenger seen: $fwd)"
+    # leaning out of the window with a gun: weapon out (first person), view out of the window, a shot, weapon away; the host sees it lean out and back
+    $l = [regex]::Match($gT, "test ride: lean: leaning (\d), weapon \[([^\]]+)\], hud (\d), view ([\d.\-]+) m further out")
+    $leanOk = $l.Success -and $l.Groups[1].Value -eq "1" -and $l.Groups[2].Value -ne "none" -and $l.Groups[3].Value -eq "1" -and [double]$l.Groups[4].Value -gt 0.3
+    $f = [regex]::Match($gT, "test ride: lean: fired: ammo (-?\d+) -> (-?\d+)")
+    $fired = $f.Success -and [int]$f.Groups[2].Value -lt [int]$f.Groups[1].Value
+    $back = $gT -match "test ride: lean: weapon away - leaning 0"
+    $hostSaw = ($hT -match "leans out of the window of \[") -and ($hT -match "sits back from the window of \[")
+    $result.Ride = $(if (-not $in -and -not $m.Success) { "NOT RUN" } elseif ($in -and $along -and $seated -and $nearOk -and $out -and $fwd -and $leanOk -and $fired -and $back -and $hostSaw) { "OK" } else { "BROKEN" }) + " (in: $in; rode along: $along $(if ($m.Success) { "[car $($m.Groups[1].Value) m, guest $($m.Groups[2].Value) m]" }); seated on the host: $seated, in the car on the host: $nearOk; lean out: $leanOk $(if ($l.Success) { "[$($l.Groups[2].Value), view $($l.Groups[4].Value) m out]" }), fired: $fired $(if ($f.Success) { "[ammo $($f.Groups[1].Value) -> $($f.Groups[2].Value)]" }), weapon away: $back, host saw it: $hostSaw; out: $out; other passenger seen: $fwd)"
     Write-Host "[autotest] ride      : $($result.Ride)"
 }
 
