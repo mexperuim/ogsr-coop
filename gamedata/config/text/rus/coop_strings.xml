@@ -232,4 +232,10 @@
 	<string id="coop_need_coop_build">
 		<text>Для кооператива нужна кооперативная версия игры (bin_x64_coop).</text>
 	</string>
+	<string id="coop_story_item_to_host">
+		<text>Сюжетный предмет (%s) попал в рюкзак хоста: задания проверяют рюкзак хоста.</text>
+	</string>
+	<string id="coop_story_item_from_guest">
+		<text>Напарник подобрал сюжетный предмет (%s): теперь он у вас в рюкзаке.</text>
+	</string>
 </string_table>

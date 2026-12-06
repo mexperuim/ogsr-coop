@@ -1797,3 +1797,74 @@ function test_grenade()
 	end
 	return true
 end
+
+-- test part dutycapture (-coop_test_lua dutycapture, host, each second; run with -JumpTo l05_bar; the guest runs
+-- -coop_test_takesect klondaik_flash_2_fake): Rostok's Duty capture. The guest stands 30 m from the host and
+-- picks up the fake flash drive: it goes to the host's bag (story item), the host's player is captured (cell, gear
+-- into the Barkeep's safe) and the guest is taken along. Then the execution spot and the release; the host gets its
+-- gear back from the safe, the guest's gear never changes.
+local dc = { step = 0 }
+local function dc_count(o)
+	local n = 0
+	o:iterate_inventory(function() n = n + 1 end, nil)
+	return n
+end
+local function dc_box()
+	local box = level_object_by_sid(story_ids.barman_seif)
+	return box and box:inv_box_count() or -1
+end
+function test_dutycapture()
+	if level.name() ~= "l05_bar" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	dc.step = dc.step + 1
+	local now = dc.step
+	local function gap() return g:position():distance_to(db.actor:position()) end
+	if now == 5 then
+		jekan_work.set_barman_box_online()
+		local d = db.actor:direction()
+		local hp = db.actor:position()
+		local pos = vector():set(hp.x + d.x * 30, hp.y, hp.z + d.z * 30)
+		coop.teleport_guest(g:id(), pos, d:getH())
+		return false
+	elseif now >= 6 and not dc.placed then
+		-- (state: wait until the guest has landed ~30 m away)
+		if gap() > 40 and now < 60 then return false end
+		dc.placed = true
+		dc.host_n, dc.guest_n, dc.box_n = dc_count(db.actor), dc_count(g), dc_box()
+		local gp, gd = g:position(), g:direction()
+		alife():create("klondaik_flash_2_fake", vector():set(gp.x + gd.x, gp.y + 0.3, gp.z + gd.z), g:level_vertex_id(), g:game_vertex_id())
+		log1(string.format("* COOP: test dutycapture: guest %.0f m from the host; the fake flash drive at its feet (host items %d, guest %d, safe %d)",
+			gap(), dc.host_n, dc.guest_n, dc.box_n))
+		return false
+	elseif dc.placed and not dc.captured then
+		if now > 90 then log1("* COOP: test dutycapture: FAIL the capture never started (host at " .. string.format("%.1f,%.1f,%.1f", db.actor:position().x, db.actor:position().y, db.actor:position().z) .. ")") return true end
+		if db.actor:position():distance_to(vector():set(124.95, -2.97, 10.30)) < 3 then
+			dc.captured = now
+			log1(string.format("* COOP: test dutycapture: host captured (in the cell); guest %.1f m from it; host items %d, guest %d, safe %d",
+				gap(), dc_count(db.actor), dc_count(g), dc_box()))
+			dc.cell_gap, dc.cell_host, dc.cell_box = gap(), dc_count(db.actor), dc_box()
+		end
+		return false
+	elseif dc.captured and now == dc.captured + 4 then
+		pcall(jekan_work.actor_rasstrel_travel)
+		pcall(jekan_work.actor_rasstrel_shans)
+		return false
+	elseif dc.captured and now == dc.captured + 7 then
+		dc.exec_gap = gap()
+		log1(string.format("* COOP: test dutycapture: execution spot - guest %.1f m from the host", dc.exec_gap))
+		pcall(jekan_work.actor_afterstraf_travel)
+		return false
+	elseif dc.captured and now == dc.captured + 10 then
+		dc.rel_gap = gap()
+		pcall(jekan_work.get_items_from_barman_box)
+		return false
+	elseif dc.captured and now == dc.captured + 13 then
+		local hn, gn, bn = dc_count(db.actor), dc_count(g), dc_box()
+		local pass = dc.cell_gap < 3 and dc.exec_gap < 3 and dc.rel_gap < 3 and gn == dc.guest_n and bn == 0 and dc.cell_box > 0 and hn >= dc.host_n - 1
+		log1(string.format("* COOP: test dutycapture: %s (guest by the host: cell %.1f m, execution %.1f m, release %.1f m; host items %d -> safe %d -> back %d; guest items %d -> %d; safe now %d)",
+			pass and "PASS" or "FAIL", dc.cell_gap, dc.exec_gap, dc.rel_gap, dc.host_n, dc.cell_box, hn, dc.guest_n, gn, bn))
+		return true
+	end
+	return false
+end

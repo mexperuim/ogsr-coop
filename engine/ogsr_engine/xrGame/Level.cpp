@@ -582,6 +582,28 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_takesect <section>, guest): pick up the first item of that section lying within 6 m
+    {
+        static const char* want = strstr(Core.Params, "-coop_test_takesect ");
+        static bool done = false;
+        if (want && !done && m_bCoopRemote && Actor())
+        {
+            string128 sect{};
+            sscanf(want + xr_strlen("-coop_test_takesect "), "%127s", sect);
+            for (u32 i = 0; i < Objects.o_count(); ++i)
+            {
+                CObject* O = Objects.o_get_by_iterator(i);
+                if (!O->getDestroy() && !O->H_Parent() && !xr_strcmp(O->cNameSect(), sect) && O->Position().distance_to(Actor()->Position()) < 6.f)
+                {
+                    Game().SendPickUpEvent(Actor()->ID(), O->ID());
+                    Msg("* COOP: test pickup: guest picks up [%s] id[%u]", sect, O->ID());
+                    done = true;
+                    break;
+                }
+            }
+        }
+    }
+
     // COOP test hook (-coop_test_pickup): host drops a vodka at the guest's feet; the guest picks it up, then drops
     // it again. The host saves while the guest holds it (that save must still load in single-player).
     {

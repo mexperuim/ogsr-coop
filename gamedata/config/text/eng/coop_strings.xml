@@ -232,4 +232,10 @@
 	<string id="coop_need_coop_build">
 		<text>Co-op needs the co-op version of the game (bin_x64_coop).</text>
 	</string>
+	<string id="coop_story_item_to_host">
+		<text>A story item, %s, went into the host's bag (quests check the host's bag).</text>
+	</string>
+	<string id="coop_story_item_from_guest">
+		<text>Your partner picked up a story item, %s: it is in your bag now.</text>
+	</string>
 </string_table>

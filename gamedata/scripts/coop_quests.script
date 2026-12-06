@@ -1,0 +1,44 @@
+-- COOP: story scenes that move the player (the game's scripts move db.actor - the host's player). The engine already
+-- takes a guest within 25 m of the host along (set_actor_position); these scenes capture or move "the player" on
+-- purpose, so EVERY guest goes along, wherever it is, and the party is never split. The scenes' own code is not
+-- changed: install() wraps the game's functions (jekan_work.script ...) and runs the party move after them.
+--
+-- Item rules stay the single-player ones for the host's player: only the host's bag is searched / boxed and given
+-- back. A guest keeps its own gear, so nothing of a guest's can end up in a story box or in the host's bag.
+
+local coop = rawget(_G, "coop")
+
+-- every guest to the host's player (a step to the side, facing the same way)
+function party_to_host(why)
+	if not coop or coop.mode() ~= "host" or coop.guest_count() < 1 or not db.actor then return end
+	local p, d = db.actor:position(), db.actor:direction()
+	local side = vector():set(d.z, 0, -d.x)
+	side:normalize()
+	for i = 1, coop.guest_count() do
+		local gid = coop.guest_id(i)
+		local off = (i % 2 == 1) and 0.8 or -0.8
+		local pos = vector():set(p.x + side.x * off * math.ceil(i / 2), p.y, p.z + side.z * off * math.ceil(i / 2))
+		coop.teleport_guest(gid, pos, d:getH())
+		log1(string.format("* COOP: quest scene [%s]: guest [%d] goes with the host to %.1f,%.1f,%.1f", why, gid, pos.x, pos.y, pos.z))
+	end
+end
+
+local function after(mod, fn)
+	local m = _G[mod]
+	if not m or type(m[fn]) ~= "function" or m["coop_wrapped_" .. fn] then return end
+	local orig = m[fn]
+	m[fn] = function(...)
+		local r = orig(...)
+		party_to_host(mod .. "." .. fn)
+		return r
+	end
+	m["coop_wrapped_" .. fn] = true
+end
+
+function install()
+	if not coop or coop.mode() ~= "host" then return end
+	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
+	after("jekan_work", "actor_reshetka_perenos")
+	after("jekan_work", "actor_rasstrel_travel")
+	after("jekan_work", "actor_afterstraf_travel")
+end

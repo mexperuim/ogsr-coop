@@ -7,6 +7,7 @@ function attach( sm )
   -- COOP: Monolith martyrdom (coop_zones.monolith_martyr_update); the co-op build only
   if rawget(_G, "coop") then
     coop_zones.install_play_dead()
+    coop_quests.install() -- story scenes take every guest along (coop_quests.script)
     sm:subscribe({ signal = "on_update", fun = coop_zones.monolith_martyr_update, queued = true })
   end
 end

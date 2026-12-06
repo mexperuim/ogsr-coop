@@ -111,6 +111,7 @@ $AllParts = [ordered]@{
     invpda = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_pda") } # the guest opens its PDA, then puts it away: the host sees it hold the PDA (coop_pda_0) and stop
     invguitar = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "guitar_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "guitar_f", "-coop_test_invuse_stop") } # the guest plays the guitar (coop_guitar_0), then draws its rifle: the loop stops
     invharmonica = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "harmonica_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "harmonica_f", "-coop_test_invuse_stop") } # same, the harmonica (coop_harmonica_0)
+    dutycapture = @{ Host = @("-coop_test_lua", "dutycapture"); Guest = @("-coop_test_takesect", "klondaik_flash_2_fake") } # run with -JumpTo l05_bar: the guest picks up the Duty fake flash drive 30 m from the host; the host is captured, the guest taken along, gear boxed and given back
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
     invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)

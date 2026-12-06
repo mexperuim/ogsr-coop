@@ -703,6 +703,14 @@ static void coop_notice_to(u16 actor, LPCSTR text)
     coop_send_to_player(actor, P);
 }
 
+// a guest picked up a story item and it went to the host (xrServer::Process_event_ownership): both are told
+void coop_story_item_notice(u16 guest, LPCSTR sect)
+{
+    const xr_string item = xr_string("#") + sect;
+    coop_notice_to(guest, coop_msg("coop_story_item_to_host", {item}).c_str());
+    coop_notice(coop_msg("coop_story_item_from_guest", {item}).c_str());
+}
+
 static xr_string coop_player_name(CActor* A) { return A == Actor() ? "@coop_the_host" : "@coop_your_partner"; }
 
 static void coop_set_money(CActor* A, u32 money)

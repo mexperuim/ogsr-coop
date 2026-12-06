@@ -63,7 +63,7 @@ single-player game is not changed.
    config\text\rus\coop_strings.xml, config\text\rus\coop_strings_ukr.xml,
    config\ui\ui_mm_coop.xml, config\ui\ui_mm_main.xml,
    scripts\bind_mteleport.script, scripts\coop_guest_player.script,
-   scripts\coop_zones.script,
+   scripts\coop_zones.script, scripts\coop_quests.script,
    scripts\dsh_monster_attack.script, scripts\inventory.script,
    scripts\ogse_sleep_mgr.script, scripts\ogse_water_restrictor.script,
    scripts\ogsm_effector.script, scripts\sr_aes_deadzone.script,

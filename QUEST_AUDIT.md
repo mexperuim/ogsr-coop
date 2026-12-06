@@ -356,6 +356,17 @@ the host's bag). Party-aware checks (`on_actor_dist_*`, `see_actor`, kills, hits
 kills only the host (the guest standing in the same fire/psy zone survives, except where `sr_aes_deadzone` /
 `sr_psy_antenna` already hurt guests).
 
+## 3b. Fixed (co-op 1.7)
+- **Story items go to the host** (any guest pick-up of a `devices\quest_items\` item, except the repair kit and the
+  psy helmets, plus the items with pick-up hooks in 3B such as `af_ray`): the server makes the host's player take it
+  (`coop_story_item`, xrServer_process_event_ownership.cpp), so every 3A check and 3B pick-up hook runs as in
+  single-player; both players get a notice. The guest can't give story items away either (give/trade skip them).
+- **Duty capture (Rostok):** every guest is taken along to the cell, the execution spot and the release, wherever it
+  is (`coop_quests.script` wraps `jekan_work.actor_reshetka_perenos / actor_rasstrel_travel / actor_afterstraf_travel`).
+  Only the host's gear goes to the Barkeep's safe and comes back; the guest keeps its own. Test part `dutycapture`
+  (run with `-JumpTo l05_bar`): PASS 2026-12-05 (guest 31 m away picks up the fake drive -> host captured; guest
+  0.8 / 1.6 / 0.8 m from the host at cell / execution / release; host items 25 -> 3 (safe 22) -> 25; guest 11 -> 11).
+
 ## 4. Top 10 to test first
 
 1. **Duty capture -> execution -> "Retrieve your stuff" (Rostok, Gunslinger).** Host picks up `klondaik_flash_2_fake`
