@@ -44,6 +44,24 @@ void InitSettings()
     pSettings = xr_new<CInifile>(fname, TRUE);
     CHECK_OR_EXIT(!pSettings->sections().empty(), make_string("Cannot find file %s.\nReinstalling application may fix this problem.", fname));
 
+    // COOP: co-op's additions to the game's settings (config\coop_items.ltx, no [x]:parent sections): new sections
+    // and the lines GA leaves out (the cigarette's first-person animation). A line the game already has wins.
+    // The settings stay read-only (they are never saved back).
+    FS.update_path(fname, "$game_config$", "coop_items.ltx");
+    if (FS.exist(fname))
+    {
+        CInifile extra(fname, TRUE, TRUE, FALSE);
+        u32 added = 0;
+        pSettings->bReadOnly = false;
+        for (const auto& [name, S] : extra.sections())
+            for (const auto& [line, value] : S->Data)
+                if (!pSettings->line_exist(name.c_str(), line.c_str()))
+                    pSettings->w_string(name.c_str(), line.c_str(), value.size() ? value.c_str() : ""), ++added;
+        pSettings->bReadOnly = true;
+        pSettings->bWasChanged = false;
+        Msg("* COOP: %u lines added to the game's settings from [coop_items.ltx]", added);
+    }
+
     FS.update_path(fname, "$game_config$", "game.ltx");
     pGameIni = xr_new<CInifile>(fname, TRUE);
     CHECK_OR_EXIT(!pGameIni->sections().empty(), make_string("Cannot find file %s.\nReinstalling application may fix this problem.", fname));

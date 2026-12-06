@@ -1,0 +1,30 @@
+; CO-OP: lines added to the game's settings at start (the engine merges this file into system.ltx; a line the
+; game already has wins). No [x]:parent sections here - write every line out.
+
+; first-person smoking: GA's cigarettes had no use animation, so the hands play the sausage motion with a
+; cigarette model instead (meshes\actors\coop_props\coop_sigaret_hud.ogf, built by tools\anim\make_sigaret_hud.py)
+[sigaret]
+hud                     = coop_sigaret_hud
+snd_use_anm             = coop\items\sigaret_smoke
+cam_effect              = camera_effects\weapon\kolbasa_eat.anm
+item_used_timing        = 3300
+
+[coop_sigaret_hud]
+aim_hud_offset_pos      = 0,0,0
+aim_hud_offset_rot      = 0,0,0
+aim_hud_offset_pos_16x9 = 0,0,0
+aim_hud_offset_rot_16x9 = 0,0,0
+gl_hud_offset_pos       = 0,0,0
+gl_hud_offset_rot       = 0,0,0
+gl_hud_offset_pos_16x9  = 0,0,0
+gl_hud_offset_rot_16x9  = 0,0,0
+lean_hud_offset_pos     = 0,0,0
+lean_hud_offset_rot     = 0,0,0
+item_visual             = actors\coop_props\coop_sigaret_hud.ogf
+hands_position          = -0.15,-0.4,0.35
+hands_orientation       = 0.0,0.3,0.0
+hands_position_16x9     = -0.15,-0.4,0.35
+hands_orientation_16x9  = 0.0,0.3,0.0
+item_position           = 0.0,0.0,0.0
+item_orientation        = 0.0,0.0,0.0
+anm_use                 = kolbasa_eat
