@@ -47,6 +47,8 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       Guests can also put items into stashes and bodies (xrMPE-style shared loot; not separately tested)
 
 ## Later
+- [ ] **Passengers can shoot from a vehicle and lean out of the window** (user 2026-12-05): a player riding as the
+      passenger aims and fires their weapon from the seat, leaning out of the side window to do it.
 - [ ] **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
       (energy drink, beer, kefir, water, moonshine) in the vodka animation; pills (coagulant, psy-blocker,
       radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that

@@ -46,8 +46,8 @@ own character, inventory and health. The normal single-player game is untouched 
 
 ## Item animations (new for co-op)
 
-The base game has no animations for the player using items, so co-op adds its own. When you eat, drink, heal or smoke,
-the other player sees it, with the real item in hand (each drink is its own bottle or can). They were made for this
+The base game has no animations for the player using items, so co-op adds its own. When you eat, drink, heal, smoke, open
+your PDA or play an instrument, the other player sees it, with the real item in hand (each drink is its own bottle or can). They were made for this
 mod: `gamedata/meshes/actors/coop_use_animation.omf`, plus a syringe and a bandage roll model. The Blender pipeline
 that makes them is in [tools/anim/](tools/anim/). Each clip below is the guest, seen from the host's screen.
 
@@ -57,8 +57,10 @@ that makes them is in [tools/anim/](tools/anim/). Each clip below is the guest, 
 | **Medkit / antirad:** kit in the left hand, a syringe shot in the upper arm | **Bandage:** a roll wrapped round the forearm | **Pills:** tipped from the tube, then to the mouth |
 | ![](showcase/clips/guest_energy_drink_seen_by_host.gif) | ![](showcase/clips/guest_canned_food_seen_by_host.gif) | ![](showcase/clips/guest_smoking_seen_by_host.gif) |
 | **Drinks:** energy drink, vodka, beer, kefir, water, each its own model; the free hand on the hip | **Canned food:** the can in one hand, a spoon to the mouth | **Smoking:** a cigarette, two drags |
-| ![](showcase/clips/guest_repair_kit_seen_by_host.gif) | | |
-| **Repair kit:** the tool box in one hand, working in it with the other | | |
+| ![](showcase/clips/guest_repair_kit_seen_by_host.gif) | ![](showcase/clips/guest_pda_seen_by_host.gif) | ![](showcase/clips/guest_guitar_seen_by_host.gif) |
+| **Repair kit:** the tool box in one hand, working in it with the other | **PDA:** held and tapped for as long as it's open | **Guitar:** played until the music ends (or the player walks off or draws a weapon) |
+| ![](showcase/clips/guest_harmonica_seen_by_host.gif) | | |
+| **Harmonica:** the same, both hands at the mouth | | |
 
 Bread and sausage have their own standing animations too. Items that aren't food or medicine (books, PDAs,
 instruments) show nothing.

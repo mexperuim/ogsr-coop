@@ -32,6 +32,10 @@ def solve(side, T, pole, w):
     rot_about(ua,(E-S).rotation_difference(E2-S))
     E=P[fa].head.copy(); W=P[ha].head.copy()
     rot_about(fa,(W-E).rotation_difference(T-E))
+def base(f):
+    # every bone back to rest first: a bone the idle clip doesn't key would keep the last pose set (runs differed)
+    for pb in P: pb.matrix_basis=Matrix.Identity(4)
+    use(arm,BASE,f)
 def blend(a,b,t):
     la,ra,sa=a.decompose(); lb,rb,sb=b.decompose()
     return Matrix.LocRotScale(la.lerp(lb,t), ra.slerp(rb,t), sa.lerp(sb,t))
@@ -54,7 +58,7 @@ def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0
         elif f>a1: sf,w=src_n,smooth((N-1-f)/(N-1-a1))
         else: sf,w=round(s0+(f-a0)/(a1-a0)*(src_n-s0)),1.0
         use(arm,src,sf); S={n:P[n].matrix_basis.copy() for n in RCHAIN}
-        use(arm,BASE,f)
+        base(f)
         for n in RCHAIN:
             ww=w*head_w if n in ('bip01_neck','bip01_head') else w
             P[n].matrix_basis=blend(P[n].matrix_basis,S[n],ww)
@@ -79,7 +83,7 @@ hip=lambda c: c['lt']+UP*0.13+RIGHT*(-0.07)+FWD*(-0.01)
 hip_pole=lambda c: c['sp2']+RIGHT*(-0.8)+UP*(-0.2)+FWD*(-0.5)
 belly=lambda c: c['sp2']+FWD*0.25+UP*(-0.31)+RIGHT*(-0.03)
 belly_pole=lambda c: c['sp2']+RIGHT*(-0.6)+UP*(-0.6)+FWD*(-0.2)
-for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0'):
+for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0','coop_pda_0','coop_guitar_0','coop_harmonica_0'):
     if n in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[n])
 make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8)
 make('coop_eat_0','item_1_attack_0',belly,belly_pole,0.7)
@@ -91,8 +95,10 @@ make('coop_smoke_0','item_3_attack_0',hip,hip_pole,0.8,N=210,a0=14,a1=194,s0=236
 def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None):
     frames=[]
     for f in range(N):
-        use(arm,BASE,f)
-        c={'f':f,'rh':P['bip01_r_hand'].head.copy(),'lh':P['bip01_l_hand'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'hd':P['bip01_head'].head.copy()}
+        base(f)
+        c={'f':f,'rh':P['bip01_r_hand'].head.copy(),'lh':P['bip01_l_hand'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'hd':P['bip01_head'].head.copy(),
+           'rs':P['bip01_r_upperarm'].head.copy(),'ls':P['bip01_l_upperarm'].head.copy()}
+        rt_=(c['rs']-c['ls']); rt_.z=0; rt_.normalize(); c['tr']=rt_; c['tf']=UP.cross(rt_); c['tc']=(c['rs']+c['ls'])/2
         if head:
             a=head(f)
             if abs(a)>1e-4:
@@ -162,5 +168,39 @@ build_ik('coop_repair_0',N,lambda f,c:(r_rep(f,c),wN(f)),lambda f,c:(l_rep(f,c),
          lambda c:c['sp2']+RIGHT*(-0.5)+UP*(-0.6)+FWD*(-0.4),
          wcurve([(0,0.0),(12,0.8),(136,0.8),(149,0.0)]),wcurve([(0,0.0),(12,0.9),(136,0.9),(149,0.0)]),
          head=lambda f:-math.radians(22)*wN(f))
+# ---------- loops (played while it lasts): the PDA, instruments ----------
+# PDA: held in the left hand at the chest, the right index finger taps it, the head looks down
+N=90
+pda=lambda c: c['tc']+c['tf']*0.30+UP*(-0.30)+c['tr']*(-0.04)   # the chest's own frame (the idle torso is turned)
+tap=lambda c,dx,dz: pda(c)+c['tr']*(0.11+dx)+UP*(0.05+dz)+c['tf']*0.02
+pts=[(0,lambda c:tap(c,0,0.02))]
+for i,(dx,dz) in enumerate(((0.01,0.0),(0.0,0.02),(-0.015,0.0),(0.0,0.02),(0.02,-0.005),(0.0,0.02))):
+    f0=i*15
+    pts+=[(f0+7,lambda c,dx=dx,dz=dz:tap(c,dx,dz)),(f0+15,lambda c:tap(c,0,0.02))]
+r_pda=vcurve(pts); l_pda=lambda f,c:(pda(c),1.0)
+build_ik('coop_pda_0',N,lambda f,c:(r_pda(f,c),1.0),l_pda,rpole,lpole,lambda f:0.3,lambda f:0.8,head=lambda f:-math.radians(20))
+
+# instruments: both arms, the neck and the head from the NPCs' campfire loops (guitar_0, harmonica_0), relative to the
+# chest, on the standing idle
+BOTH=RCHAIN+['bip01_l_clavicle','bip01_l_upperarm','bip01_l_forearm','bip01_l_hand']+LFING
+def make_loop(name, src):
+    n=int(bpy.data.actions[src].frame_range[1])+1; frames=[]
+    for f in range(n):
+        use(arm,src,f); S={k:P[k].matrix_basis.copy() for k in BOTH}
+        base(f % int(bpy.data.actions[BASE].frame_range[1]+1))
+        b={pb.name:pb.matrix_basis.copy() for pb in P}
+        b.update(S); frames.append(b)
+    act=bpy.data.actions.new(name); act.use_fake_user=True
+    arm.animation_data.action=act
+    if len(act.slots)==0: act.slots.new(id_type='OBJECT', name=arm.name)
+    arm.animation_data.action_slot=act.slots[0]
+    for f,b in enumerate(frames):
+        for pb in P:
+            pb.matrix_basis=b[pb.name]
+            pb.keyframe_insert('location',frame=f); pb.keyframe_insert('rotation_euler',frame=f)
+    act.xray.fps=30.0; act.xray.speed=1.0; act.xray.flags=bpy.data.actions[BASE].xray.flags
+    print("MADE",name,n)
+make_loop('coop_guitar_0','guitar_0')
+make_loop('coop_harmonica_0','harmonica_0')
 bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
 print("AUTHORED FOOD OK")

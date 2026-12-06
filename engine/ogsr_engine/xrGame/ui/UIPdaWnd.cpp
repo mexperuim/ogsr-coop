@@ -290,6 +290,8 @@ void CUIPdaWnd::Show()
         Actor()->SetWeaponHideState(INV_STATE_BLOCK_ALL, true);
 
     InventoryUtilities::SendInfoToActor("ui_pda");
+    extern void coop_use_anim_send(LPCSTR section);
+    coop_use_anim_send("device_pda"); // COOP: the other players see us hold the PDA
 
     inherited::Show();
 }
@@ -297,6 +299,8 @@ void CUIPdaWnd::Show()
 void CUIPdaWnd::Hide()
 {
     inherited::Hide();
+    extern void coop_use_anim_send(LPCSTR section);
+    coop_use_anim_send("!stop");
 
     InventoryUtilities::SendInfoToActor("ui_pda_hide");
     HUD().GetUI()->UIMainIngameWnd->SetFlashIconState_(CUIMainIngameWnd::efiPdaTask, false);

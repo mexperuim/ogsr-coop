@@ -327,6 +327,7 @@ public:
     // (item_N_draw / attack / holster) until m_coop_use_end
     u32 m_coop_use_start = 0, m_coop_use_end = 0;
     u8 m_coop_use_kind = 0;
+    Fvector m_coop_use_pos{}; // where an instrument loop started: walking off ends it
     void coop_use_anim_start(LPCSTR section);
     static u8 coop_use_kind(LPCSTR section);
     // ... and holds the item: up to two props, each on its own hand bone and shown for part of the animation

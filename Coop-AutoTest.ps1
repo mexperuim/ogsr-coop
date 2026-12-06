@@ -108,6 +108,9 @@ $AllParts = [ordered]@{
     invcanned = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "conserva"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "conserva") } # same, canned food (coop_canned_0: can + spoon)
     invsmoke = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "sigaret"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "sigaret") } # same, a cigarette (coop_smoke_0)
     invrepair = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "repair_kit"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "repair_kit") } # same, a repair kit (coop_repair_0)
+    invpda = @{ Host = @("-coop_test_lua", "invuse"); Guest = @("-coop_test_pda") } # the guest opens its PDA, then puts it away: the host sees it hold the PDA (coop_pda_0) and stop
+    invguitar = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "guitar_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "guitar_f", "-coop_test_invuse_stop") } # the guest plays the guitar (coop_guitar_0), then draws its rifle: the loop stops
+    invharmonica = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "harmonica_f"); Guest = @("-coop_test_invuse", "-coop_test_invuse_use", "harmonica_f", "-coop_test_invuse_stop") } # same, the harmonica (coop_harmonica_0)
     invmedkit = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "medkit"); Guest = @("-coop_test_invuse") } # same, a medkit
     invbandage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "bandage"); Guest = @("-coop_test_invuse") } # same, a bandage
     invsausage = @{ Host = @("-coop_test_lua", "invuse", "-coop_test_invuse_give", "kolbasa"); Guest = @("-coop_test_invuse") } # same, eating sausage # the guest drinks from its open inventory (crash 2026-12-05: exo button module)

@@ -328,6 +328,7 @@ function guest_actor_binder:update(delta)
 	exofit_test_update()
 	wear_test_update()
 	invuse_test_update()
+	pda_test_update()
 	self:test_update()
 	store_save()
 end
@@ -564,6 +565,33 @@ function invuse_test_update()
 		log1(string.format("* COOP: test invuse: %s (still running after using [%s] from the open inventory; animation %s)",
 			iu_anim and "PASS" or "FAIL", iu_drink, tostring(iu_anim)))
 		iu_step = 9
+		-- -coop_test_invuse_stop: an instrument is playing - draw the rifle after a while (GA's script stops the music and
+		-- gives the instrument back; the host's loop of us playing must stop)
+		if string.find(command_line(), "-coop_test_invuse_stop", 1, true) then iu_step, iu_at = 3, now + 8000 end
+	elseif iu_step == 3 then
+		db.actor:activate_slot(2)
+		log1("* COOP: test invuse: drawing the rifle (ends the instrument)")
+		iu_step = 9
+	end
+end
+
+-- test hook (-coop_test_pda, guest): open the PDA (the 3D one: in hand) for a while, then put it away; the host logs our
+-- PDA loop start and its stop
+local pda_on = string.find(command_line(), "-coop_test_pda", 1, true) ~= nil
+local pda_step, pda_at = 0, nil
+function pda_test_update()
+	if not pda_on or pda_step >= 9 or not db.actor then return end
+	local now = time_global()
+	pda_at = pda_at or now + 9000
+	if now < pda_at then return end
+	if pda_step == 0 then
+		db.actor:activate_slot(7)
+		log1("* COOP: test pda: opening the PDA")
+		pda_step, pda_at = 1, now + 8000
+	else
+		db.actor:activate_slot(255)
+		log1("* COOP: test pda: putting the PDA away")
+		pda_step = 9
 	end
 end
 

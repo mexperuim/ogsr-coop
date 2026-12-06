@@ -3872,11 +3872,33 @@ void coop_gear_update()
         Level().Server->coop_for_each_guest([&](CSE_Abstract* E, LPCSTR) { Level().Server->coop_send_to_actor(E->ID, P); });
 }
 
-// our player used an item (CInventory::Eat): the other players see its body animation
+// our player playing an instrument (guitar / harmonica): GA's script takes the item while the music plays and gives
+// it back at the end (or when the player walks off / draws a weapon) - then the other players' loop stops
+static shared_str s_coop_playing;
+static bool s_coop_playing_gone = false; // the item left the inventory (being played); its return = the music is over
+void coop_use_anim_send(LPCSTR section);
+void coop_use_anim_local_update()
+{
+    if (!s_coop_playing.size() || !g_pGameLevel || !Actor())
+        return;
+    const bool have = !!Actor()->inventory().GetItemFromInventory(s_coop_playing.c_str());
+    if (!s_coop_playing_gone)
+        s_coop_playing_gone = !have;
+    else if (have)
+    {
+        s_coop_playing = nullptr;
+        coop_use_anim_send("!stop");
+    }
+}
+
+// our player used an item (CInventory::Eat): the other players see its body animation. "!stop" ends a loop (the PDA
+// closed, the music over)
 void coop_use_anim_send(LPCSTR section)
 {
     if (!g_pGameLevel || !Actor() || !section || !*section)
         return;
+    if (strstr(section, "guitar") || strstr(section, "harmonica"))
+        s_coop_playing = section, s_coop_playing_gone = false;
     NET_Packet P;
     P.w_begin(M_COOP_TRADE);
     if (Level().CoopRemote())
