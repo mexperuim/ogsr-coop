@@ -16,11 +16,12 @@ own character, inventory and health. The normal single-player game is untouched 
 - **The full campaign together.** All 23 story levels are checked: join, level change and play, with no errors. Both
   players travel between levels together, led by either one.
 - **Story and quests are shared.** Tasks, map marks, dialogs, rewards and cutscenes are shared. The guest can talk to
-  NPCs and its kills count for quests. Story teleports take a nearby guest along, and `coop_regroup` in the console
+  NPCs and its kills count for quests. Quest disguises work for either player (the bandit coat in Wolf's rescue at
+  the Cordon: the camp's bandits leave whoever wears it alone, only during that mission). Story teleports take a nearby guest along, and `coop_regroup` in the console
   brings the guest to the host if it ever gets left behind.
-- **Players see each other fully.** Model, outfit, held weapon and its addons, aim pose, fire, reloads, flashlight,
-  riding in cars together, and using items: eating, drinking, a medkit shot in the arm (kit in one hand, syringe in the other) and wrapping a bandage roll, with the items in
-  hand.
+- **Players see each other fully.** Model, outfit, held weapon and its addons, aim pose, fire, reloads, grenades and
+  the grenade launcher, flashlight, riding in cars together, and using items, with the item in hand (see
+  [Item animations](#item-animations-new-for-co-op) below).
 - **The world is the same for both.** NPCs and their fights, corpses, loot, doors, physics objects, explosions,
   anomalies, blowouts and the psy fields hit both players. Weather, wind, gusts and sun rays match, and the guest's
   loading screen waits for the host's weather.
@@ -42,6 +43,25 @@ own character, inventory and health. The normal single-player game is untouched 
 | Shared tasks (host left, guest right) | Riding together |
 | ![](showcase/screenshots/20261129T1612_both_views_campfire.jpg) | ![](showcase/screenshots/20261129T0147_guest_reward_choice_sidorovich.jpg) |
 | Same world on both screens | The guest picks a quest reward |
+
+## Item animations (new for co-op)
+
+The base game has no animations for the player using items, so co-op adds its own. When you eat, drink, heal or smoke,
+the other player sees it, with the real item in hand (each drink is its own bottle or can). They were made for this
+mod: `gamedata/meshes/actors/coop_use_animation.omf`, plus a syringe and a bandage roll model. The Blender pipeline
+that makes them is in [tools/anim/](tools/anim/). Each clip below is the guest, seen from the host's screen.
+
+| | | |
+|---|---|---|
+| ![](showcase/clips/guest_medkit_seen_by_host.gif) | ![](showcase/clips/guest_bandage_seen_by_host.gif) | ![](showcase/clips/guest_pills_seen_by_host.gif) |
+| **Medkit / antirad:** kit in the left hand, a syringe shot in the upper arm | **Bandage:** a roll wrapped round the forearm | **Pills:** tipped from the tube, then to the mouth |
+| ![](showcase/clips/guest_energy_drink_seen_by_host.gif) | ![](showcase/clips/guest_canned_food_seen_by_host.gif) | ![](showcase/clips/guest_smoking_seen_by_host.gif) |
+| **Drinks:** energy drink, vodka, beer, kefir, water, each its own model; the free hand on the hip | **Canned food:** the can in one hand, a spoon to the mouth | **Smoking:** a cigarette, two drags |
+| ![](showcase/clips/guest_repair_kit_seen_by_host.gif) | | |
+| **Repair kit:** the tool box in one hand, working in it with the other | | |
+
+Bread and sausage have their own standing animations too. Items that aren't food or medicine (books, PDAs,
+instruments) show nothing.
 
 More in [showcase/](showcase/), including every weapon in the game:
 [showcase/weapons/WEAPONS.md](showcase/weapons/WEAPONS.md).
@@ -73,7 +93,7 @@ Questions about the addon go to its English OGSR-GA discussion channel there.
 | `engine/` | OGSR engine source with the co-op code (networking in `xr_3da/NET_Server_Trash`, sync in `xrGame`) |
 | `gamedata/` | Co-op scripts and configs that ship in the release |
 | `release_src/` | `Play Co-op.bat`, `README-COOP.txt` |
-| `tools/` | Deploy, string-table and showcase helpers |
+| `tools/` | Deploy, release, string-table and showcase helpers; `tools/anim/` = the item animations (Blender) |
 | `Coop-AutoTest.ps1` | Automated host + guest test harness (run from the game folder) |
 | `FEATURES.md`, `HANDOFF.md`, `COOP_SYNC_AUDIT.md`, `QUEST_AUDIT.md` | Design notes, feature list, audits |
 
