@@ -67,7 +67,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       right hand works in it). LEFT (refine later): clips of eating bread / sausage (checked by log + Blender only).
 - [x] (2026-12-06, 1.8 + after) Quest patches done: Duty capture (both players' gear), Kaligula + Bar arena (party,
       scaled), story teleports take every guest, trap artefacts, endings send guests back to the panel, kill zones
-      hit guests too. LEFT: host-only zone triggers (a fight / scene starts only when the HOST enters its zone), BTR
+      hit guests too. (DONE 2026-12-06: zone triggers - a guest walking into a zone that waits for "the actor" starts it, unless the switch would kill / hurt / teleport / lock the player, then it stays host-only; test parts `zonetrigger` + `zoneunsafe` PASS. Anomalies hurt guests: part `anomaly` PASS.) LEFT: BTR
       (host drives). (DONE 2026-12-06: C-Consciousness "decline" by a guest no longer freezes the host's input; test part `decline` PASS.)
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
