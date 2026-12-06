@@ -195,7 +195,11 @@ void ALDeviceList::SelectBestDeviceId(const char* system_default_device) const
     }
     else
     {
-        if (snd_device_id == u32(-1) || snd_device_id >= GetNumDevices() || psSoundFlags.test(ss_UseDefaultDevice))
+        // COOP: the co-op build plays on the Windows default output. A device saved in user.ltx goes stale when
+        // the default changes (headphones, a monitor's speakers) and the game is then silent on the one you hear.
+        // -snd_keep_device: the old way (the device chosen in the options, if any).
+        const bool coop_follow_default = !strstr(GetCommandLineA(), "-snd_keep_device");
+        if (snd_device_id == u32(-1) || snd_device_id >= GetNumDevices() || psSoundFlags.test(ss_UseDefaultDevice) || coop_follow_default)
         {            
             R_ASSERT(GetNumDevices() != 0);
 
