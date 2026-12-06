@@ -144,6 +144,31 @@ local function wrap_fight(kind)
 	m["coop_wrapped_" .. fn] = true
 end
 
+-- jekan_update subscribes its item hooks by value (ogse_signals): a wrapped one replaces the original in the lists
+function swap_slot(signal, orig, new)
+	local sm = ogse_signals and ogse_signals.get_mgr and ogse_signals.get_mgr()
+	local sig = sm and sm.signals and sm.signals[signal]
+	local n = 0
+	for _, q in ipairs(sig and { sig.normal or {}, sig.queue or {}, sig.scheduled or {} } or {}) do
+		for _, slot in ipairs(q) do
+			if slot.fun == orig then slot.fun = new n = n + 1 end
+		end
+	end
+	return n
+end
+
+function count_slots(signal, fun)
+	local sm = ogse_signals and ogse_signals.get_mgr and ogse_signals.get_mgr()
+	local sig = sm and sm.signals and sm.signals[signal]
+	local n = 0
+	for _, q in ipairs(sig and { sig.normal or {}, sig.queue or {}, sig.scheduled or {} } or {}) do
+		for _, slot in ipairs(q) do
+			if not fun or slot.fun == fun then n = n + 1 end
+		end
+	end
+	return n
+end
+
 local function wrap_af_ray()
 	local m = _G["jekan_update"]
 	if not m or type(m.af_ray_travel) ~= "function" or m.coop_wrapped_af_ray_travel then return end
@@ -167,14 +192,7 @@ local function wrap_af_ray()
 		return orig(obj, ...)
 	end
 	m.coop_wrapped_af_ray_travel = true
-	-- jekan_update subscribed its on_take handler by value: swap it if it is already in the list
-	local sm = ogse_signals and ogse_signals.get_mgr and ogse_signals.get_mgr()
-	local sig = sm and sm.signals and sm.signals["on_take"]
-	for _, q in ipairs(sig and { sig.normal or {}, sig.queue or {} } or {}) do
-		for _, slot in ipairs(q) do
-			if slot.fun == orig then slot.fun = m.af_ray_travel end
-		end
-	end
+	swap_slot("on_take", orig, m.af_ray_travel)
 end
 
 -- Bar arena (Arnie's bets, bar_arena_combat_triger.ltx): the host's player is teleported into the pit by an
@@ -191,7 +209,12 @@ local function wrap_bar_arena()
 	if not m or type(m.teleport_actor) ~= "function" or m.coop_wrapped_teleport_actor then return end
 	local orig = m.teleport_actor
 	m.teleport_actor = function(...)
-		if not (level.name() == "l05_bar" and bar_arena_fight_starting()) then return orig(...) end
+		if not (level.name() == "l05_bar" and bar_arena_fight_starting()) then
+			-- any other logic-script teleport (Doctor knockout -> jail, ...): every guest goes along
+			local r = orig(...)
+			if coop.talking_guest() == 65535 then party_to_host("xr_effects.teleport_actor") end
+			return r
+		end
 		coop.solo_teleport(true)
 		local ok, r = pcall(orig, ...)
 		coop.solo_teleport(false)
@@ -241,6 +264,41 @@ local function wrap_duty_gear()
 	m.coop_wrapped_duty_gear = true
 end
 
+-- a story teleport of the host's player outside a dialog: every guest goes along, wherever it is. (Inside a guest's
+-- own dialog the engine already moves only that guest - nobody else is moved then.) only_if_true: the function moves
+-- the player only when it returns true (pick-up / belt hooks).
+local function after_scene(mod, fn, only_if_true, signal)
+	local m = _G[mod]
+	if not m or type(m[fn]) ~= "function" or m["coop_wrapped_" .. fn] then return end
+	local orig = m[fn]
+	m[fn] = function(...)
+		local r = orig(...)
+		if (not only_if_true or r == true) and coop.talking_guest() == 65535 then
+			party_to_host(mod .. "." .. fn)
+		end
+		return r
+	end
+	m["coop_wrapped_" .. fn] = true
+	if signal then
+		local n = swap_slot(signal, orig, m[fn])
+		log1(string.format("* COOP: quest hook %s.%s swapped in %d %s slot(s); the list has %d (wrapped one in it: %d)", mod, fn, n, signal,
+			count_slots(signal), count_slots(signal, m[fn])))
+	end
+end
+
+-- ogse timers run by name: the C-Consciousness "decline" teleport ("oso") fires seconds after the dialog
+local function wrap_ogse_timers()
+	local m = _G.ogse
+	if not m or type(m.__do_timer_action) ~= "function" or m.coop_wrapped_timers then return end
+	local orig = m.__do_timer_action
+	m.__do_timer_action = function(sel, ...)
+		local r = orig(sel, ...)
+		if sel == "oso" then party_to_host("ogse timer " .. sel) end
+		return r
+	end
+	m.coop_wrapped_timers = true
+end
+
 function install()
 	if not coop or coop.mode() ~= "host" then return end
 	wrap_fight("pistol")
@@ -251,6 +309,19 @@ function install()
 	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
 	after("jekan_work", "actor_reshetka_perenos")
 	wrap_duty_gear()
+	-- story teleports (QUEST_AUDIT 3b): Doctor knockout -> jail (teleport_actor, also every other logic-script
+	-- teleport), Yantar dream, Moonshine trance, Dead City lair, Total recall, Generators wake-up, the gas-station
+	-- trap exit (af_mayatnik on the belt), C-Consciousness decline
+	-- (teleport_actor: in wrap_bar_arena)
+	for _, fn in ipairs({ "yan_actor_sleep", "yan_actor_sleep_1", "teleport_actor_to_samogon_transe_zone1",
+		"teleport_actor_to_samogon_transe_zone2", "teleport_actor_randomly_deadcity", "teleport_actor_randomly_from_lair_deadcity",
+		"teleport_actor_randomly_deadcity_in_lair", "teleport_actor_final_point_lair" }) do
+		after_scene("xr_effects", fn)
+	end
+	after_scene("ogse_quests", "prepare_pripyat")
+	after_scene("ogse_quests", "set_complete_tasks")
+	after_scene("jekan_update", "af_mayatnik_effect", true, "on_item_to_belt")
+	wrap_ogse_timers()
 	after("jekan_work", "actor_rasstrel_travel")
 	after("jekan_work", "actor_afterstraf_travel")
 end

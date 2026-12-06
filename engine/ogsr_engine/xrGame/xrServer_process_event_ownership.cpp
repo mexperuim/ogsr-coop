@@ -20,7 +20,8 @@ bool coop_story_item(LPCSTR sect)
     static const char* keep[] = {"repair_kit", "good_psy_helmet", "bad_psy_helmet"};
     static const char* hooked[] = {"af_ray", "af_puzir", "af_container_full", "cheb", "book_1", "book_4", "kommander_diplomat", "dar_road_detonator",
                                    "diggers_pda", "knyaz_pda", "robber_pda", "bratstvo_agent_pda", "dar_merc_planshet", "zona_bro2_pda",
-                                   "pda_friend_barman", "kolba_dummy", "antena", "wpn_montirovka"};
+                                   "pda_friend_barman", "kolba_dummy", "antena", "wpn_montirovka",
+                                   "af_mayatnik", "af_light", "af_uley"}; // unique quest artefacts with take / belt hooks (gas-station trap exit, ...)
     if (!sect || !*sect)
         return false;
     for (LPCSTR k : keep)

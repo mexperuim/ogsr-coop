@@ -367,6 +367,16 @@ kills only the host (the guest standing in the same fire/psy zone survives, exce
   (run with `-JumpTo l05_bar`): PASS 2026-12-05 (guest 31 m away picks up the fake drive -> host captured; guest
   0.8 / 1.6 / 0.8 m from the host at cell / execution / release; host items 25 -> 3 (safe 22) -> 25; guest 11 -> 11).
 
+- **Story teleports take every guest along** (not only guests within 25 m): `xr_effects.teleport_actor` (Doctor
+  knockout -> jail and every other logic-script teleport; the Bar arena pit keeps guests out), Yantar dream
+  (`yan_actor_sleep*`), Moonshine trance, Dead City lair teleports, `ogse_quests.prepare_pripyat` (Total recall),
+  `set_complete_tasks` (Generators wake-up), the gas-station trap exit (`af_mayatnik` on the belt) and the
+  C-Consciousness decline timer (`oso`). Not inside a guest's own dialog (that moves only the guest).
+  `af_mayatnik`, `af_light`, `af_uley` are story items now (a guest pick-up goes to the host's bag). Test part
+  `scenetp` (`-JumpTo l03_agroprom`): PASS 2026-12-06 (guest 61 m away picks up `af_mayatnik` -> host's bag; real
+  knockout teleport with the guest 70 m away -> 0.9 m from the host; wrapped belt hook in the signal list once).
+  Left out on purpose: `af_firefly/muten/chameleon` (ordinary artefacts; Question of immortality stays host-only).
+
 ## 4. Top 10 to test first
 
 1. **Duty capture -> execution -> "Retrieve your stuff" (Rostok, Gunslinger).** Host picks up `klondaik_flash_2_fake`

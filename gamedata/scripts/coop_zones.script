@@ -2182,6 +2182,48 @@ function test_dutyreturn()
 	return false
 end
 
+-- -coop_test_lua scenetp (run with -JumpTo l03_agroprom; the guest: -coop_test_takesect af_mayatnik): story scenes
+-- take a far guest along. The guest (60 m away) picks up the gas-station trap artefact: it must go to the host's bag.
+-- Then the Doctor knockout teleport (xr_effects.teleport_actor, as agr_knockdown.ltx runs it): the guest must land
+-- next to the host.
+local st = { step = 0 }
+function test_scenetp()
+	if level.name() ~= "l03_agroprom" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	st.step = st.step + 1
+	local now = st.step
+	local function gap() return g:position():distance_to(db.actor:position()) end
+	if now == 5 then
+		st.hook = coop_quests.count_slots("on_item_to_belt", jekan_update.af_mayatnik_effect)
+		log1(string.format("* COOP: test scenetp: the wrapped af_mayatnik belt hook is in the signal list %d time(s) (list %d)", st.hook, coop_quests.count_slots("on_item_to_belt")))
+		local p, d = db.actor:position(), db.actor:direction()
+		coop.teleport_guest(g:id(), vector():set(p.x + d.x * 60, p.y, p.z + d.z * 60), d:getH())
+	elseif now > 5 and not st.placed then
+		if gap() < 40 and now < 30 then return false end
+		st.placed = now
+		local gp = g:position()
+		alife():create("af_mayatnik", vector():set(gp.x + 0.5, gp.y + 0.3, gp.z), g:level_vertex_id(), g:game_vertex_id())
+		log1(string.format("* COOP: test scenetp: guest %.0f m away, af_mayatnik at its feet", gap()))
+	elseif st.placed and not st.tp then
+		st.took = db.actor:object("af_mayatnik") ~= nil
+		if not st.took and now < st.placed + 15 then return false end
+		st.guest_has = g:object("af_mayatnik") ~= nil
+		st.gap0 = gap()
+		st.tp = now
+		log1(string.format("* COOP: test scenetp: af_mayatnik in the host's bag %s (guest's %s); knockout teleport with the guest %.0f m away",
+			tostring(st.took), tostring(st.guest_has), st.gap0))
+		xr_effects.teleport_actor(db.actor, nil, { "kat_teleport_to_dark_city_position", "kat_teleport_to_dark_city_orientation" })
+	elseif st.tp and now == st.tp + 3 then
+		local gap1 = gap()
+		local pass = st.took and not st.guest_has and st.gap0 > 25 and gap1 < 3 and st.hook >= 1
+		log1(string.format("* COOP: test scenetp: %s (trap artefact to the host: %s; guest %.0f m -> %.1f m from the host after the knockout teleport; belt hook wrapped %d)",
+			pass and "PASS" or "FAIL", tostring(st.took and not st.guest_has), st.gap0, gap1, st.hook))
+		return true
+	end
+	return false
+end
+
 -- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
 -- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
 local bc = { step = 0 }
