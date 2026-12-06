@@ -2355,6 +2355,31 @@ function test_killzone()
 	return false
 end
 
+-- -coop_test_lua decline (run with -JumpTo l12u_control_monolith): a guest says "decline" to the C-Consciousness;
+-- the host's own input must stay unlocked, then the "oso" teleport moves the host and takes the guest along.
+local dct = { step = 0 }
+function test_decline()
+	if level.name() ~= "l12u_control_monolith" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	dct.step = dct.step + 1
+	if dct.step == 5 then
+		local gid = g:id()
+		-- judged the moment the "oso" teleport has run (the party lands on the exit to the second station right after)
+		coop_quests.decline_test_cb = function(sent)
+			local at = db.actor:position():distance_to(patrol("mon_jump_aes2_walk"):point(0))
+			local pass = not dct.locked and at < 2 and (sent or 0) >= 1 and not coop.input_locked()
+			log1(string.format("* COOP: test decline: %s (host input locked after the decline %s; host %.1f m from the teleport point; guests sent along %d; input locked now %s)",
+				pass and "PASS" or "FAIL", tostring(dct.locked), at, sent or 0, tostring(coop.input_locked())))
+		end
+		coop_quests.test_decline_as_guest(gid)
+		dct.locked = coop.input_locked()
+		log1(string.format("* COOP: test decline: guest [%d] declined; host input locked right after: %s", gid, tostring(dct.locked)))
+		return true
+	end
+	return false
+end
+
 -- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
 -- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
 local bc = { step = 0 }

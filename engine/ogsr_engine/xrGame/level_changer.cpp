@@ -112,6 +112,8 @@ void CLevelChanger::feel_touch_new(CObject* tpObject)
     VERIFY(l_tpActor);
     if (!l_tpActor->g_Alive())
         return;
+    if (strstr(Core.Params, "-coop_test_no_changers")) // COOP test: stay on the level the test jumped to
+        return;
 
     if (m_SilentMode || g_block_all_except_movement)
     {

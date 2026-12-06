@@ -68,7 +68,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
 - [x] (2026-12-06, 1.8 + after) Quest patches done: Duty capture (both players' gear), Kaligula + Bar arena (party,
       scaled), story teleports take every guest, trap artefacts, endings send guests back to the panel, kill zones
       hit guests too. LEFT: host-only zone triggers (a fight / scene starts only when the HOST enters its zone), BTR
-      (host drives), C-Consciousness "decline" by a guest freezes the host's input until the teleport.
+      (host drives). (DONE 2026-12-06: C-Consciousness "decline" by a guest no longer freezes the host's input; test part `decline` PASS.)
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each

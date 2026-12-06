@@ -22,6 +22,7 @@ function party_to_host(why)
 		coop.teleport_guest(gid, pos, d:getH())
 		log1(string.format("* COOP: quest scene [%s]: guest [%d] goes with the host to %.1f,%.1f,%.1f", why, gid, pos.x, pos.y, pos.z))
 	end
+	return coop.guest_count()
 end
 
 local function after(mod, fn)
@@ -365,10 +366,40 @@ local function wrap_ogse_timers()
 	local orig = m.__do_timer_action
 	m.__do_timer_action = function(sel, ...)
 		local r = orig(sel, ...)
-		if sel == "oso" then party_to_host("ogse timer " .. sel) end
+		if sel == "oso" then
+			local n = party_to_host("ogse timer " .. sel)
+			if decline_test_cb then decline_test_cb(n) decline_test_cb = nil end
+		end
 		return r
 	end
 	m.coop_wrapped_timers = true
+end
+
+-- C-Consciousness "decline" said by a GUEST (its dialog runs on the host's Lua): the game freezes db.actor's input,
+-- hides its weapon and hides the HUD until the "oso" teleport - that would lock the HOST's player, who did not talk.
+-- The host keeps its controls; the teleport still takes the whole party (wrap_ogse_timers).
+local function wrap_decline()
+	local m = _G.dialogs_aes -- (loads the module: it is not loaded yet when install runs)
+	if not m or type(m.osoznanie_decline) ~= "function" or m.coop_wrapped_decline then return end
+	local orig = m.osoznanie_decline
+	m.osoznanie_decline = function(npc, actor, ...)
+		local gid = decline_test_gid or coop.talking_guest()
+		decline_test_gid = nil
+		local r = orig(npc, actor, ...)
+		if gid ~= 65535 then
+			bind_stalker.restore_weapon()
+			level.enable_input()
+			level.show_indicators()
+			log1(string.format("* COOP: guest [%d] declined the C-Consciousness - the host keeps its controls until the teleport", gid))
+		end
+		return r
+	end
+	m.coop_wrapped_decline = true
+end
+-- tests: the decline as the given guest says it, after its talk has ended (what the game's script does)
+function test_decline_as_guest(gid)
+	decline_test_gid = gid
+	return dialogs_aes.osoznanie_decline(db.actor, db.actor)
 end
 
 -- an ending that disconnects the host (xr_effects.after_credits): first every guest goes back to its co-op panel
@@ -475,6 +506,7 @@ function install()
 	after_scene("ogse_quests", "set_complete_tasks")
 	after_scene("jekan_update", "af_mayatnik_effect", true, "on_item_to_belt")
 	wrap_ogse_timers()
+	wrap_decline()
 	after("jekan_work", "actor_rasstrel_travel")
 	after("jekan_work", "actor_afterstraf_travel")
 end

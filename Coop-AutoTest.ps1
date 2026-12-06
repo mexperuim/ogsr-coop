@@ -118,6 +118,7 @@ $AllParts = [ordered]@{
     bararena    = @{ Host = @("-coop_test_lua", "bararena"); Guest = @() } # run with -JumpTo l05_bar: an arena fight (4 boars) with a far guest - it fights too (banned items held), 2 extra boars, each gets its own gear back
     ending      = @{ Host = @("-coop_test_lua", "ending"); Guest = @() } # an ending disconnects the host: the guest goes back to its panel ("the host's game ended"), no reconnect attempts
     killzone    = @{ Host = @("-coop_test_lua", "killzone"); Guest = @() } # run with -JumpTo l13_generators_ogse: a guest in the warlab exit fire (freeplay) dies like the host would
+    decline     = @{ Host = @("-coop_test_lua", "decline", "-coop_test_no_changers"); Guest = @() } # run with -JumpTo l12u_control_monolith: a guest declines the C-Consciousness; the host keeps its input, the teleport takes the guest along
     arena       = @{ Host = @("-coop_test_lua", "arena"); Guest = @() } # run with -JumpTo l05_bar: Kaligula's arena - the host fights alone (guest stays out), then a guest fights (only its bag boxed, host not moved, gear back on af_ray)
     deathload   = @{ Host = @("-coop_test_lua", "deathload"); Guest = @() } # host saves, dies, loads the last save: the guest must follow and both play on
     guestdeath  = @{ Host = @("-coop_test_lua", "guestdeath"); Guest = @("-coop_test_deadload") } # host saves; the guest is shot dead and presses "load last save" (must stay dead); the host loads: the guest comes back alive with its saved kit
@@ -1008,7 +1009,7 @@ if ($Tests -contains "grenade") {
 }
 
 # script-only parts: coop_zones.test_<name> logs "* COOP: test <name>: PASS ..." or "FAIL ..."
-$LuaParts = @("hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
+$LuaParts = @("decline", "hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
 # parts whose result is what the GUEST's log shows after the host's "test <name>:" line
 $LuaGuestCheck = @{ autodoc = '(?s)\A(?=.*COOP autodoc: ogse_autodoc_ad_healing_msg_text)(?=.*COOP autodoc: bleeding stopped)(?=.*COOP autodoc: ogse_autodoc_rad_long_exposure_2_text)'; loopfx = '(?s)looped particle \[[^\]]+\] #\d+ plays here.*looped particle #\d+ stopped here'; ambient = 'world sound \[ambient\\fire2\] once' }
 $luaRes = [ordered]@{}
