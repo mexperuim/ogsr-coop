@@ -57,7 +57,7 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       player's screen - a passenger (m_coop_ride_car, not driver) with a weapon in hand is drawn ~0.35 m out of the
       window, turned to r_torso.yaw, torso aim cycle on the torso part over the seat pose (coop_ride_update). Shots
       already sync as normal weapon fire. Test part: extend `ride` (guest leans out and fires).
-- [ ] **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
+- [x] (DONE 2026-12-06: bread / sausage rebuilt - the food held close at the chest, three bites, checked in game) **More item-use animations seen by the other player** (user 2026-12-05). DONE: drinks show their own model
       (energy drink, beer, kefir, water, moonshine) in the vodka animation; pills (coagulant, psy-blocker,
       radioprotector, antidote: coop_pills_0, tube in the left hand); antirad = the injection (coop_medkit_0); items that
       are not food or medicine get no animation (they got the medkit one); standing drink / eat / bread animations

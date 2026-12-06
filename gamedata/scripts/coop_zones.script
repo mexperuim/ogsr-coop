@@ -1559,6 +1559,7 @@ function test_invuse()
 	local pos = vector():set(hp.x + d.x * 2.5, hp.y, hp.z + d.z * 2.5)
 	local back = vector():set(-d.x, 0, -d.z)
 	coop.teleport_guest(coop.guest_id(1), pos, -back:getH())
+	db.actor:activate_slot(255) -- weapon away: it would hide the guest's hands (the clips are taken from the host's view)
 	-- -coop_test_invuse_give <section>: the item the guest will use (it uses the first it has of its list)
 	local give = string.match(command_line(), "%-coop_test_invuse_give%s+([%w_]+)")
 	if give then coop.spawn_for_guest(coop.guest_id(1), give, 1, -1, 0, 0) end

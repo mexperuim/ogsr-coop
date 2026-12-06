@@ -86,8 +86,7 @@ belly_pole=lambda c: c['sp2']+RIGHT*(-0.6)+UP*(-0.6)+FWD*(-0.2)
 for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0','coop_pda_0','coop_guitar_0','coop_harmonica_0'):
     if n in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[n])
 make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8)
-make('coop_eat_0','item_1_attack_0',belly,belly_pole,0.7)
-make('coop_bread_0','item_2_attack_0',belly,belly_pole,0.7)
+# coop_eat_0 / coop_bread_0: by IK below (the campfire arm copied onto the standing idle held the food out at arm's length)
 # smoking: two drags from the campfire smoking loop (item_3_attack_0 236..422), 7 s like the engine's use time
 make('coop_smoke_0','item_3_attack_0',hip,hip_pole,0.8,N=210,a0=14,a1=194,s0=236,s1=422)
 
@@ -97,7 +96,8 @@ def build_ik(name, N, rplan, lplan, rpole, lpole, rfist, lfist, head=None):
     for f in range(N):
         base(f)
         c={'f':f,'rh':P['bip01_r_hand'].head.copy(),'lh':P['bip01_l_hand'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'hd':P['bip01_head'].head.copy(),
-           'rs':P['bip01_r_upperarm'].head.copy(),'ls':P['bip01_l_upperarm'].head.copy()}
+           'rs':P['bip01_r_upperarm'].head.copy(),'ls':P['bip01_l_upperarm'].head.copy(),
+           'hip':P['bip01_l_thigh'].head.copy()+UP*0.13+RIGHT*(-0.07)+FWD*(-0.01)}
         rt_=(c['rs']-c['ls']); rt_.z=0; rt_.normalize(); c['tr']=rt_; c['tf']=UP.cross(rt_); c['tc']=(c['rs']+c['ls'])/2
         if head:
             a=head(f)
@@ -151,6 +151,27 @@ look=lambda f: -math.radians(10)*wN(f)
 build_ik('coop_canned_0',N,lambda f,c:(r_can(f,c),wN(f)),lambda f,c:(l_can(f,c),wN(f)),
          lambda c:c['sp2']+RIGHT*0.35+UP*(-0.9)+FWD*0.05,lpole,
          wcurve([(0,0.0),(10,0.6),(108,0.6),(119,0.0)]),wcurve([(0,0.0),(10,0.8),(108,0.8),(119,0.0)]),head=look)
+
+# sausage / bread: the food held close in front of the chest in the right hand, three bites (up to the mouth, a
+# moment there, back down), the head dips a little towards it; the left fist on the hip
+N=120
+hold=lambda c: c['sp2']+FWD*0.27+UP*(-0.14)+RIGHT*0.11
+bite=lambda c: mouth(c)+FWD*0.11+UP*(-0.07)+RIGHT*0.05
+pts=[(0,lambda c:c['rh']),(14,hold)]
+for f0 in (18,50,82):
+    pts+=[(f0+8,bite),(f0+16,bite),(f0+26,hold)]
+pts+=[(108,hold),(119,lambda c:c['rh'])]
+r_eat=vcurve(pts)
+wN=wcurve([(0,0.0),(12,1.0),(108,1.0),(119,0.0)])
+def near_mouth(f):
+    for f0 in (18,50,82):
+        if f0+4<=f<=f0+22: return smooth(min(f-(f0+4),(f0+22)-f)/5.0)
+    return 0.0
+for nm in ('coop_eat_0','coop_bread_0'):
+    build_ik(nm,N,lambda f,c:(r_eat(f,c),wN(f)),lambda f,c:(c['hip'],wN(f)),rpole,
+             lambda c:c['sp2']+RIGHT*(-0.8)+UP*(-0.2)+FWD*(-0.5),
+             wcurve([(0,0.0),(12,0.7),(108,0.7),(119,0.0)]),wcurve([(0,0.0),(12,0.8),(108,0.8),(119,0.0)]),
+             head=lambda f:-math.radians(4)*wN(f)-math.radians(8)*near_mouth(f))
 
 # repair kit: the tool box in the left hand at the belt, the right hand works in it (rummages, turns), the head down
 N=150
