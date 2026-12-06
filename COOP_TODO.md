@@ -29,8 +29,9 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       is far away. Campfire stalkers never react to aiming (same in single-player).
 - [x] (FIXED 2026-12-03: both sky frames' weathers are synced now) (minor, user 2026-12-03) Fog could differ: the host's dsh_cop_weather script sets fog/wind/sun shafts on top of the
       weather (e.g. 'veryfoggy' on load); co-op only sends the weather name. Visual only - no effect on sync or AI.
-- [ ] Bodies land in different spots per player (each machine ragdolls on its own; 1.5-3.2 m apart measured).
-      Guest now moves a settled body to the host's position — needs a kill-test to confirm (no body was ever removed)
+- [x] (MEASURED 2026-12-06, not reproduced) Bodies land in different spots per player (each machine ragdolls on its
+      own; 1.5-3.2 m apart measured earlier). Kill runs (`fire` part, 3 bodies): the guest's body 0.07-0.12 m from the
+      host's position; one body logged on both sides settled 0.07 m apart. Small sample - reopen if seen in play.
 
 ## Secondary
 - [x] Guest picks up and drops world items (2026-11-28, auto-tested; host saves fine while the guest holds one).
@@ -64,6 +65,10 @@ HANDOFF.md is the up-to-date list; this file only tracks the milestones.
       the belly instead of hanging); canned food (coop_canned_0: the can in the left hand, a spoon to the mouth); smoking
       (coop_smoke_0, the game's cigarette "sigaret"); the repair kit (coop_repair_0: the tool box in the left hand, the
       right hand works in it). LEFT (refine later): clips of eating bread / sausage (checked by log + Blender only).
+- [x] (2026-12-06, 1.8 + after) Quest patches done: Duty capture (both players' gear), Kaligula + Bar arena (party,
+      scaled), story teleports take every guest, trap artefacts, endings send guests back to the panel, kill zones
+      hit guests too. LEFT: host-only zone triggers (a fight / scene starts only when the HOST enters its zone), BTR
+      (host drives), C-Consciousness "decline" by a guest freezes the host's input until the teleport.
 - [ ] **Quest patches (deferred by the user 2026-12-05, "later, with quests")**: the high-risk quests in
       QUEST_AUDIT.md (Duty capture, Kaligula/arena, Doctor knockout, Darkscape trap, Owner of the Dead City, endings,
       Yantar, BTR). (DONE 2026-12-05: Wolf's rescue quest "wear the bandit jacket" - the task step counts any player's coat, and each
