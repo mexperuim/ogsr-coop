@@ -17,5 +17,10 @@ def ofs_from_world(B_b,Q_b): return S@B_b.inverted()@Q_b@MB@S
 def mat_to_hpb(O):
     # inverse of hpb(): k=(-cp*sh, sp, cp*ch), i.y=-cp*sb, j.y=cp*cb
     i=Vector((O[0][0],O[1][0],O[2][0])); j=Vector((O[0][1],O[1][1],O[2][1])); k=Vector((O[0][2],O[1][2],O[2][2]))
-    p=math.asin(max(-1,min(1,k.y))); h=math.atan2(-k.x,k.z); b=math.atan2(-i.y,j.y)
+    p=math.asin(max(-1,min(1,k.y)))
+    if abs(k.y)>0.99999:
+        # gimbal lock (pitch +-90): only h+-b is defined - put it all in h (b=0): i=(cos h, 0, +-sin h)
+        h=math.atan2(i.z if k.y>0 else -i.z,i.x); b=0.0
+    else:
+        h=math.atan2(-k.x,k.z); b=math.atan2(-i.y,j.y)
     return (h,p,b),(O[0][3],O[1][3],O[2][3])

@@ -389,9 +389,10 @@ void CActor::coop_use_anim_start(LPCSTR section)
     if (kind == 13)
     {
         // antirad: GA's injector gun (coop_injector, from its first-person antirad model) in the right hand, the needle
-        // into the front-outer side of the right thigh (tools\anim\props_ar.py)
-        coop_use_prop_set(0, "actors\\coop_props\\coop_injector", "bip01_r_hand", Fvector{0.801504f, -0.314813f, 1.366650f},
-                          Fvector{0.039827f, 0.020829f, -0.001924f}, 300, 400);
+        // into the inside of the left forearm, held up in front, as in GA's first-person antirad. Held in the fist like a
+        // pistol, the needle along the hand's +x; the clip aims the hand (tools\anim\props_ar.py, author.py)
+        coop_use_prop_set(0, "actors\\coop_props\\coop_injector", "bip01_r_hand", Fvector{1.570796f, 1.570796f, 0.0f},
+                          Fvector{0.065f, -0.01f, 0.02f}, 300, 400);
         coop_use_prop_set(1, nullptr, nullptr, Fvector{}, Fvector{}, 0, 0);
     }
     else if (kind == 5 && KA && KA->ID_Cycle_Safe("coop_medkit_0").valid())

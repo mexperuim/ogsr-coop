@@ -40,7 +40,15 @@ def keys(kf,f):
             return v0,v1,t
     return kf[-1][1],kf[-1][1],1
 
-def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_fn=None):
+BAKED=('bip01_neck','bip01_head','bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')
+def HANDS(rh,lh): return (('bip01_r_hand',) if rh else ())+(('bip01_l_hand',) if lh else ())
+def turn_hand(side, R, w):
+    # turn the hand bone (wrist stays put) towards world rotation R, by weight w
+    if R is None or w<=0: return
+    pb=P[f'bip01_{side}_hand']; M=pb.matrix.copy()
+    q=M.to_quaternion().slerp(R.to_quaternion(),min(1.0,w))
+    pb.matrix=Matrix.Translation(M.translation)@q.to_matrix().to_4x4(); bpy.context.view_layer.update()
+def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_fn=None, rhand=None, lhand=None):
     """rplan/lplan(f, idle_hand_pos, ctx) -> (target Vector, weight)"""
     use(arm,BASE,0)
     rec=[]
@@ -55,9 +63,11 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_f
         ctx['tr']=_tr; ctx['tf']=UP.cross(_tr)
         if pose_fn: pose_fn(f,ctx)
         lt,lw=lplan(f,ctx); solve('l',lt,lpole(ctx),lw)
+        if lhand: turn_hand('l',*lhand(f,ctx))
         ctx['lua2']=P['bip01_l_upperarm'].head.copy(); ctx['lel']=P['bip01_l_forearm'].head.copy()
         rt,rw=rplan(f,ctx); solve('r',rt,rpole(ctx),rw)
-        rec.append({b:P[b].matrix.copy() for b in ('bip01_neck','bip01_head','bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm')})
+        if rhand: turn_hand('r',*rhand(f,ctx))
+        rec.append({b:P[b].matrix.copy() for b in BAKED+HANDS(rhand,lhand)})
     # bake
     if DBG: print('DBG')
     src=bpy.data.actions[BASE]
@@ -66,7 +76,7 @@ def build(name, N, rplan, lplan, rpole, lpole, rfingers=None, extra=None, pose_f
     for f in range(N):
         use(arm,BASE,f)
         b={pb.name:pb.matrix_basis.copy() for pb in P}
-        for bn in ('bip01_neck','bip01_head','bip01_r_upperarm','bip01_r_forearm','bip01_l_upperarm','bip01_l_forearm'):
+        for bn in BAKED+HANDS(rhand,lhand):
             P[bn].matrix=rec[f][bn]; bpy.context.view_layer.update()
             b[bn]=P[bn].matrix_basis.copy()
         if rfingers: rfingers(f,b)
@@ -167,33 +177,65 @@ pill_pole=lambda c:c['sp']+c['tr']*0.7+UP*(-0.6)+c['tf']*0.1   # elbow out to th
 build('coop_pills_0',N,lambda f,c:(r_pill(f,c),rw_pill(f)),lambda f,c:(l_pill(f,c),lw_pill(f)),pill_pole,lpole,
       rfingers=gripf(wcurve([(0,0.0),(8,0.5),(80,0.5),(89,0.0)])),pose_fn=pill_head)
 
-# ---------- ANTIRAD (GA's injector gun, coop_injector: drawn to the chest, the left hand cocks it, the needle goes
-# into the outer right thigh from the side, a hold while it shoots, a flinch, out, put away) ----------
+# ---------- ANTIRAD (GA's injector gun, coop_injector: drawn to the chest, the left hand cocks it, then - as in GA's
+# first-person antirad - the left arm comes up in front, fist up, and the right hand shoots it into the inside of the
+# left forearm below the elbow; a flinch, out, the arm comes down, put away; the head follows) ----------
 N=150
-ar_site=lambda c: c['sp']+c['tf']*0.03+c['tr']*0.26+UP*(-0.68)   # outer side of the right thigh, from the chest (in game
-# only the upper body plays this: the legs are the game's own, so the thigh bones here are not where the leg will be)
-ar_out=lambda c: (c['tf']*0.55+c['tr']*0.55+UP*0.6).normalized()                  # the needle comes in along -ar_out (down, back and in)
-ar_at=lambda d: (lambda c: ar_site(c)+ar_out(c)*d)
-ar_ready=lambda c: c['sp']+c['tf']*0.32+UP*(-0.33)+c['tr']*0.08
-ar_low=lambda c: c['sp']+c['tf']*0.22+UP*(-0.34)+c['tr']*0.12
-r_ar=vcurve([(0,lambda c:c['rh']),(14,ar_ready),(36,ar_ready),(52,ar_at(0.42)),(60,ar_at(0.32)),(64,ar_at(0.30)),(67,ar_at(0.295)),
-             (70,ar_at(0.305)),(86,ar_at(0.30)),(92,ar_at(0.33)),(102,ar_at(0.44)),(116,ar_low),(149,lambda c:c['rh'])])
+def ar_site(c):
+    el=wpos('bip01_l_forearm'); wr=wpos('bip01_l_hand')   # after the left arm's solve
+    return el.lerp(wr,0.35)+c['tr']*0.035                                 # inside of the left forearm (faces the right hand)
+ar_out=lambda c: (c['tr']*0.80+c['tf']*0.35+UP*0.10).normalized()      # the needle comes in from the right, a little from the front
+# the injector sits in the right fist like a pistol (offset in props_ar.py): its needle runs along the hand's +x, and
+# the tip is at AR_TIP in the hand's frame - so the hand is turned to aim +x into the arm and placed so the tip lands
+AR_TIP=Vector((0.332,0.107,-0.020))
+def ar_aim(n):
+    x=n.normalized(); y=(UP-x*UP.dot(x)).normalized(); return Matrix((x,y,x.cross(y))).transposed()
+ar_R_shot=lambda c: ar_aim(-ar_out(c))
+ar_R_ready=lambda c: ar_aim(c['tf']*0.75-c['tr']*0.65+UP*(-0.15))    # held level at the belt, needle forward-left
+ar_at=lambda d: (lambda c: ar_site(c)+ar_out(c)*d-ar_R_shot(c)@AR_TIP)   # wrist so the tip is d from the skin (d<0: in)
+ar_ready=lambda c: c['sp']+c['tf']*0.30+UP*(-0.24)+c['tr']*0.10
+ar_low=lambda c: c['sp']+c['tf']*0.24+UP*(-0.30)+c['tr']*0.12
+r_ar=vcurve([(0,lambda c:c['rh']),(14,ar_ready),(38,ar_ready),(52,ar_at(0.12)),(60,ar_at(0.035)),(64,ar_at(0.0)),(67,ar_at(-0.010)),
+             (70,ar_at(-0.008)),(86,ar_at(-0.008)),(90,ar_at(0.0)),(96,ar_at(0.05)),(106,ar_at(0.14)),(118,ar_low),(149,lambda c:c['rh'])])
 rw_ar=wcurve([(0,0.0),(10,1.0),(134,1.0),(149,0.0)])
-ar_cock=lambda c: ar_ready(c)+c['tr']*(-0.16)+UP*0.06+c['tf']*0.02
+ar_turn=wcurve([(0,0.0),(38,0.0),(52,1.0),(100,1.0),(116,0.0),(149,0.0)])   # ready -> aimed at the arm -> back
+ar_hw=wcurve([(0,0.0),(10,1.0),(128,1.0),(146,0.0)])
+def ar_rhand(f,c):
+    t=ar_turn(f); q=ar_R_ready(c).to_quaternion().slerp(ar_R_shot(c).to_quaternion(),t)
+    return q.to_matrix(),ar_hw(f)
+ar_cock=lambda c: ar_ready(c)+c['tr']*(-0.17)+UP*0.05+c['tf']*0.04
+ar_lopen=lambda c: c['sp']+c['tf']*0.40+c['tr']*(-0.14)+UP*(-0.04)    # left fist up at chest height in front, forearm upright
 l_ar=vcurve([(0,lambda c:c['lh']),(14,ar_cock),(20,ar_cock),(27,lambda c:ar_cock(c)+c['tr']*(-0.05)+c['tf']*(-0.01)),(31,ar_cock),
-             (36,ar_cock),(50,lambda c:c['lh'])])
-lw_ar=wcurve([(0,0.0),(12,1.0),(36,1.0),(50,0.0)])
-ar_look_c=wcurve([(0,0.0),(12,1.0),(36,1.0),(46,0.0),(149,0.0)])      # down at the gun in front
-ar_look_t=wcurve([(0,0.0),(38,0.0),(52,1.0),(96,1.0),(118,0.0),(149,0.0)])  # down at the thigh
-ar_jolt=wcurve([(0,0.0),(64,0.0),(67,1.0),(74,0.0),(149,0.0)])          # the flinch as it fires
+             (36,ar_cock),(52,ar_lopen),(98,ar_lopen),(122,lambda c:c['lh']),(149,lambda c:c['lh'])])
+lw_ar=wcurve([(0,0.0),(12,1.0),(110,1.0),(124,0.0)])
+ar_fist=wcurve([(0,0.0),(40,0.0),(52,1.0),(100,1.0),(116,0.0),(149,0.0)])
+_bf,_bh=arm.data.bones['bip01_l_forearm'].matrix_local,arm.data.bones['bip01_l_hand'].matrix_local
+AR_LREST=(_bf.inverted()@_bh).to_3x3()
+def ar_lhand(f,c):   # straight wrist while the fist is up (no bent-back hand)
+    return P['bip01_l_forearm'].matrix.to_3x3()@AR_LREST,ar_fist(f)
+ar_look_c=wcurve([(0,0.0),(12,1.0),(36,1.0),(48,0.0),(149,0.0)])      # down at the gun in front
+ar_look_s=wcurve([(0,0.0),(40,0.0),(54,1.0),(94,1.0),(112,0.0),(149,0.0)])  # down and left at the forearm
+ar_jolt=wcurve([(0,0.0),(66,0.0),(68,1.0),(76,0.0),(149,0.0)])          # the flinch as it fires
 def ar_head(f,c):
-    a=-math.radians(12)*ar_look_c(f)-math.radians(26)*ar_look_t(f)+math.radians(5)*ar_jolt(f)
-    if abs(a)>1e-4:
-        rot_about('bip01_neck',Matrix.Rotation(a*0.45,3,'X').to_quaternion())
-        rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
-ar_pole=lambda c: c['sp']+c['tr']*0.6+UP*(-0.2)+c['tf']*(-0.6)   # elbow out and back, clear of the body
-build('coop_antirad_0',N,lambda f,c:(r_ar(f,c),rw_ar(f)),lambda f,c:(l_ar(f,c),lw_ar(f)),ar_pole,lpole,
-      rfingers=gripf(wcurve([(0,0.0),(8,1.0),(138,1.0),(149,0.0)])),pose_fn=ar_head)
+    pitch=-math.radians(14)*ar_look_c(f)-math.radians(12)*ar_look_s(f)+math.radians(4)*ar_jolt(f)
+    yaw=math.radians(14)*ar_look_s(f)-math.radians(4)*ar_jolt(f)
+    if abs(pitch)>1e-4 or abs(yaw)>1e-4:
+        rot_about('bip01_neck',(Matrix.Rotation(yaw*0.45,3,UP)@Matrix.Rotation(pitch*0.45,3,c['tr'])).to_quaternion())
+        rot_about('bip01_head',(Matrix.Rotation(yaw*0.55,3,UP)@Matrix.Rotation(pitch*0.55,3,c['tr'])).to_quaternion())
+ar_pole=lambda c: c['sp']+c['tr']*0.60+UP*(-0.25)+c['tf']*0.05  # right elbow out to the side: the forearm lines up with the gun
+ar_lpw=wcurve([(0,0.0),(38,0.0),(50,1.0),(104,1.0),(122,0.0),(149,0.0)])
+ar_lpole=lambda c: c['sp']+c['tr']*(-0.16)+UP*(-0.60)+c['tf']*0.30  # left elbow down under the fist: the forearm stands up
+PISTOL_R=grab_fingers('norm_torso_1_aim_0',0,'r')                   # the right fist round a pistol grip
+FIST_L=grab_fingers('norm_facer_0_1',0,'l')                         # the left hand in a fist (the punch)
+def fingers(G,w_of_f):
+    def fn(f,b):
+        w=w_of_f(f)
+        for n,m in G.items(): b[n]=b[n].lerp(m,w)
+    return fn
+build('coop_antirad_0',N,lambda f,c:(r_ar(f,c),rw_ar(f)),lambda f,c:(l_ar(f,c),lw_ar(f)),ar_pole,
+      lambda c: lpole(c).lerp(ar_lpole(c),ar_lpw(c['f'])),
+      rfingers=fingers(PISTOL_R,wcurve([(0,0.0),(8,1.0),(138,1.0),(149,0.0)])),extra=fingers(FIST_L,ar_fist),
+      pose_fn=ar_head,rhand=ar_rhand,lhand=ar_lhand)
 
 bpy.ops.wm.save_as_mainfile(filepath="C:/Dev/anim_work/authored.blend")
 print("AUTHORED OK")
