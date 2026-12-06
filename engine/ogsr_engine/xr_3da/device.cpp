@@ -567,6 +567,7 @@ void CRenderDevice::Pause(BOOL bOn, BOOL bTimer, BOOL bSound, LPCSTR reason)
         if (bSound && ::Sound)
         {
             snd_emitters_ = ::Sound->pause_emitters(true);
+            Msg("* COOP: sound paused [%s] (pause depth %d)", reason ? reason : "", snd_emitters_);
 #ifdef DEBUG
 //			Log("snd_emitters_[true]",snd_emitters_);
 #endif // DEBUG
@@ -586,6 +587,7 @@ void CRenderDevice::Pause(BOOL bOn, BOOL bTimer, BOOL bSound, LPCSTR reason)
             if (snd_emitters_ > 0) // avoid crash
             {
                 snd_emitters_ = ::Sound->pause_emitters(false);
+                Msg("* COOP: sound resumed [%s] (pause depth %d)", reason ? reason : "", snd_emitters_);
 #ifdef DEBUG
 //				Log("snd_emitters_[false]",snd_emitters_);
 #endif // DEBUG
@@ -609,7 +611,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
     const BOOL fMinimized = (BOOL)HIWORD(wParam);
     const BOOL bWndActive = (fActive != WA_INACTIVE) && !fMinimized ? TRUE : FALSE;
 
-    static const bool coop_background = !!strstr(Core.Params, "-coop_background"); // COOP auto-test: windows never get focus
+    static const bool coop_background = !!strstr(Core.Params, "-coop_background") && !strstr(Core.Params, "-coop_test_focus"); // COOP auto-test: windows never get focus (-coop_test_focus: focus messages count, for tests that send them)
     const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive || coop_background) ? TRUE : FALSE;
 
     if (g_bLoaded)
