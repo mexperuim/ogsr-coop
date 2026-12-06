@@ -15,7 +15,7 @@ holds `addons/io_scene_xray`, as `blender -b --factory-startup --python <script>
 1. `make_props.py`: the two prop models -> `props/out/*.ogf` (one-bone skinned: a static model breaks the
    tessellated model shader)
 2. `author.py`: two-bone IK on both arms over the standing idle, baked to keyframes -> `authored.blend`
-2b. `author_food.py` (after author.py): `coop_drink_0` / `coop_eat_0` / `coop_bread_0` - the right arm, neck and head
+2b. `author_food.py` (always right after author.py: run on its own output again, the results drift): `coop_drink_0` / `coop_eat_0` / `coop_bread_0` - the right arm, neck and head
    copied (relative to the chest) from the NPCs' sitting campfire animations item_4 / item_1 / item_2 onto the standing
    idle, the left arm by IK (fist on the hip / food held at the belly); the props keep the game's `vodka_a` /
    `kolbasa_a` / `bread_a` offsets. `prev_food.py` renders them with the props. It also makes `coop_smoke_0` (item_3, two drags) and, by IK,

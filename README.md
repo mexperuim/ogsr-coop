@@ -62,8 +62,8 @@ that makes them is in [tools/anim/](tools/anim/). Each clip below is the guest, 
 | ![](showcase/clips/guest_harmonica_seen_by_host.gif) | | |
 | **Harmonica:** the same, both hands at the mouth | | |
 
-Bread and sausage have their own standing animations too. Items that aren't food or medicine (books, PDAs,
-instruments) show nothing.
+Bread and sausage have their own standing animations too. Items that aren't food, medicine, the PDA or an instrument (books,
+firmware) show nothing.
 
 More in [showcase/](showcase/), including every weapon in the game:
 [showcase/weapons/WEAPONS.md](showcase/weapons/WEAPONS.md).
