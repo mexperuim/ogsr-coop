@@ -703,7 +703,12 @@ void coop_kit_apply_condition(NET_Packet& P)
 // Saved in <save>.coop with the kits.
 xr_map<shared_str, xr_map<shared_str, xr_vector<SKitItem>>> g_held; // kit id -> tag -> items
 
-u32 coop_kit_hold(u16 guest, LPCSTR tag)
+static u32 kit_hold(u16 guest, LPCSTR tag, LPCSTR only);
+u32 coop_kit_hold(u16 guest, LPCSTR tag) { return kit_hold(guest, tag, nullptr); }
+// only the items of these sections ("a,b,c")
+u32 coop_kit_hold_only(u16 guest, LPCSTR tag, LPCSTR sections) { return kit_hold(guest, tag, sections ? sections : ""); }
+
+static u32 kit_hold(u16 guest, LPCSTR tag, LPCSTR only)
 {
     if (xrnet_is_guest() || !g_pGameLevel || !Level().Server || !tag || !tag[0])
         return 0;
@@ -731,6 +736,15 @@ u32 coop_kit_hold(u16 guest, LPCSTR tag)
         const shared_str& sect = E->s_name;
         if (sect == "device_pda" || sect == "device_torch") // what the game leaves the host too
             continue;
+        if (only)
+        {
+            string256 want;
+            xr_sprintf(want, ",%s,", sect.c_str());
+            string4096 list;
+            xr_sprintf(list, ",%s,", only);
+            if (!strstr(list, want))
+                continue;
+        }
         SKitItem k;
         if (!kit_item_of(id, rep, k))
             continue;

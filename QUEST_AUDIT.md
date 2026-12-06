@@ -377,6 +377,15 @@ kills only the host (the guest standing in the same fire/psy zone survives, exce
   knockout teleport with the guest 70 m away -> 0.9 m from the host; wrapped belt hook in the signal list once).
   Left out on purpose: `af_firefly/muten/chameleon` (ordinary artefacts; Question of immortality stays host-only).
 
+- **Bar arena (Arnie's fights, the arena extension `aem_manager`):** the whole party fights. Guests go into the pit
+  with the host, their banned items (`aem_manager.ltx [remove_items]`) are held and given back at the exit, arena
+  pick-ups removed. Each fight is scaled: per guest, half the fight's opponents again (rounded up; at most the
+  original count and 6 extra), same spawns at the same places, and the kill counter includes them. Bets and
+  tournaments (the host watches from the stands) unchanged. The classic 8-fight opponents do not exist in this game
+  (the extension replaced Arnie). Test part `bararena` (`-JumpTo l05_bar`): PASS 2026-12-06 (guest 40 m -> 0.8 m in
+  the pit, banned grenade held and back; 4 boars + 2 extra, fight done only after all 6; each player's gear the same
+  at the exit, guest 0.9 m from the host).
+
 ## 4. Top 10 to test first
 
 1. **Duty capture -> execution -> "Retrieve your stuff" (Rostok, Gunslinger).** Host picks up `klondaik_flash_2_fake`

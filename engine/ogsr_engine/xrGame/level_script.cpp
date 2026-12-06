@@ -1211,7 +1211,7 @@ void CLevel::script_register(lua_State* L)
                        def("guest_condition", &coop_guest_condition), def("guest_fx", &coop_lua_guest_fx),
                        def("guest_sound", &coop_lua_guest_sound), def("guest_item_spawn", &coop_lua_guest_item_spawn),
                        def("guest_item_release", &coop_lua_guest_item_release), def("release_item", &coop_lua_host_item_release),
-                       def("hold_guest_gear", &coop_kit_hold), def("give_back_gear", &coop_kit_give_back), def("held_gear_count", &coop_kit_held_count),
+                       def("hold_guest_gear", &coop_kit_hold), def("hold_guest_items", &coop_kit_hold_only), def("give_back_gear", &coop_kit_give_back), def("held_gear_count", &coop_kit_held_count),
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
                        def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
                        def("talking_guest", &coop_talk_acting_guest))];

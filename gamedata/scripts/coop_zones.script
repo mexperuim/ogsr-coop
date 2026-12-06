@@ -2224,6 +2224,88 @@ function test_scenetp()
 	return false
 end
 
+-- -coop_test_lua bararena (run with -JumpTo l05_bar): an arena-extension fight (mutants_boar, 4 boars) with the
+-- party. The guest stands 40 m away carrying a banned grenade. Measured: the guest goes into the pit with its banned
+-- items held, 2 extra boars (6 to kill), the fight ends only when all 6 are dead, and at the exit each player has
+-- exactly its own gear, the guest next to the host.
+local bt = { step = 0 }
+local function bt_sects(o)
+	local t = {}
+	o:iterate_inventory(function(_, it) t[#t + 1] = it:section() end, nil)
+	table.sort(t)
+	return table.concat(t, ",")
+end
+local function bt_boars(kill)
+	local n = 0
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsMonster(o) and o:alive() and string.find(o:section(), "^aem_boar") then
+			n = n + 1
+			if kill then o:kill(db.actor) end
+		end
+	end
+	return n
+end
+function test_bararena()
+	if level.name() ~= "l05_bar" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	bt.step = bt.step + 1
+	local now = bt.step
+	local function gap() return g:position():distance_to(db.actor:position()) end
+	if now == 3 then
+		coop.solo_teleport(true)
+		db.actor:set_actor_position(vector():set(149.91, 0.43, 71.97))
+		coop.solo_teleport(false)
+		coop.spawn_for_guest(g:id(), "grenade_f1", 1.0, -1, -1, -1)
+	elseif now == 6 then
+		local p = db.actor:position()
+		coop.teleport_guest(g:id(), vector():set(p.x, p.y, p.z + 40), 0)
+	elseif now >= 7 and not bt.started then
+		if (gap() < 30 or not g:object("grenade_f1")) and now < 30 then return false end
+		bt.h0, bt.g0, bt.gap0 = bt_sects(db.actor), bt_sects(g), gap()
+		local a = aem_manager.get_aem()
+		if db.actor:dont_has_info("aem_startup") then a:startup() end
+		bt.started = now
+		log1(string.format("* COOP: test bararena: mutants_boar starts, guest %.0f m away with a grenade %s", bt.gap0, tostring(g:object("grenade_f1") ~= nil)))
+		a:start(a.fights["mutants_boar"].dlg_id + 10)
+	elseif bt.started and not bt.begun then
+		if not has_alife_info("bar_arena_fight_begin") then
+			if now > bt.started + 40 then log1("* COOP: test bararena: FAIL the fight never began") return true end
+			return false
+		end
+		bt.begun = now
+	elseif bt.begun and now == bt.begun + 3 then
+		bt.gap_in, bt.gren_in, bt.held = gap(), g:object("grenade_f1") ~= nil, coop.held_gear_count("aem")
+		bt.extra, bt.to_kill, bt.boars = coop_quests.aem_state().extra, xr_logic.pstor_retrieve(db.actor, "aem_team1", 0), bt_boars(false)
+		log1(string.format("* COOP: test bararena: fight began - guest %.1f m from the host, grenade on it %s, %d held; %d extra, to kill %d, boars alive %d",
+			bt.gap_in, tostring(bt.gren_in), bt.held, bt.extra, bt.to_kill, bt.boars))
+		bt_boars(true)
+		bt.killed = now
+	elseif bt.killed and not bt.done then
+		if has_alife_info("aem_fight_done") then
+			bt.done = now
+			log1(string.format("* COOP: test bararena: fight done %d s after the kills", now - bt.killed))
+			xr_effects.aem_finish()
+			bt.exit = now
+		elseif now > bt.killed + 15 then
+			log1(string.format("* COOP: test bararena: FAIL no aem_fight_done (to kill left %d, boars alive %d)", xr_logic.pstor_retrieve(db.actor, "aem_team1", 0), bt_boars(false)))
+			return true
+		end
+	elseif bt.exit and now == bt.exit + 4 then
+		local h1, g1, gap1 = bt_sects(db.actor), bt_sects(g), gap()
+		local pass = bt.gap0 > 25 and bt.gap_in < 3 and not bt.gren_in and bt.held >= 1 and bt.extra == 2 and bt.to_kill == 6 and bt.boars == 6
+			and g1 == bt.g0 and h1 == bt.h0 and gap1 < 3
+		log1(string.format("* COOP: test bararena: %s (guest %.0f m -> %.1f m in the pit; banned grenade held %s; boars 4 + %d extra = %d alive, counter %d; exit: guest gear same %s, host gear same %s, guest %.1f m from the host)",
+			pass and "PASS" or "FAIL", bt.gap0, bt.gap_in, tostring(not bt.gren_in and bt.held >= 1), bt.extra, bt.boars, bt.to_kill,
+			tostring(g1 == bt.g0), tostring(h1 == bt.h0), gap1))
+		if g1 ~= bt.g0 then log1("* COOP: test bararena: guest before [" .. bt.g0 .. "] after [" .. g1 .. "]") end
+		if h1 ~= bt.h0 then log1("* COOP: test bararena: host before [" .. bt.h0 .. "] after [" .. h1 .. "]") end
+		return true
+	end
+	return false
+end
+
 -- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
 -- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
 local bc = { step = 0 }

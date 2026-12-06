@@ -195,35 +195,105 @@ local function wrap_af_ray()
 	swap_slot("on_take", orig, m.af_ray_travel)
 end
 
--- Bar arena (Arnie's bets, bar_arena_combat_triger.ltx): the host's player is teleported into the pit by an
--- sr_cutscene (xr_effects.teleport_actor) and its bag boxed. Only the host fights: guests next to it stay outside.
-local function bar_arena_fight_starting()
-	for i = 1, 8 do
-		if has_alife_info("bar_arena_fight_" .. i) and not has_alife_info("bar_arena_fight_" .. i .. "_done") then return true end
-	end
-	return false
-end
+-- ---------------------------------------------------------------------------------------------------------------
+-- Bar arena (Arnie's fights - aem_manager, the arena extension): the whole party fights.
+--  * start (CArenaext:start, a regular fight): the game spawns the fight's opponents and boxes the host's banned
+--    items (aem_manager.ltx [remove_items]); every guest's banned items are held the same way ("aem").
+--  * the fight is scaled: for each guest, half the fight's opponents again (rounded up) - at most the original count
+--    and at most 6 extra - the same spawn sections at the same places; the fight's opponent counter (aem_team1) is
+--    raised by as many, so it ends when every one is dead.
+--  * the cutscene teleport into the pit (xr_effects.teleport_actor) takes every guest along.
+--  * exit (CArenaext:finish): the host's part is the game's; each guest loses what it picked up in the arena
+--    ([arena_items]), gets its held items back and comes out with the host.
+-- Bets and tournaments (the host watches from the stands) are left as they are.
+-- ---------------------------------------------------------------------------------------------------------------
+local aem = { active = false, extra = 0 }
 
 local function wrap_bar_arena()
 	local m = _G["xr_effects"]
-	if not m or type(m.teleport_actor) ~= "function" or m.coop_wrapped_teleport_actor then return end
-	local orig = m.teleport_actor
-	m.teleport_actor = function(...)
-		if not (level.name() == "l05_bar" and bar_arena_fight_starting()) then
-			-- any other logic-script teleport (Doctor knockout -> jail, ...): every guest goes along
+	if not m then return end
+	-- every logic-script teleport of the host's player (the arena pit, the Doctor knockout -> jail, ...) takes the
+	-- guests along - not inside a guest's own dialog (that moves only the guest)
+	if type(m.teleport_actor) == "function" and not m.coop_wrapped_teleport_actor then
+		local orig = m.teleport_actor
+		m.teleport_actor = function(...)
 			local r = orig(...)
 			if coop.talking_guest() == 65535 then party_to_host("xr_effects.teleport_actor") end
 			return r
 		end
-		coop.solo_teleport(true)
-		local ok, r = pcall(orig, ...)
-		coop.solo_teleport(false)
-		if not ok then error(r) end
-		log1("* COOP: Bar arena: the host goes into the pit, guests stay outside")
+		m.coop_wrapped_teleport_actor = true
+	end
+end
+
+local function set_csv(t)
+	local l = {}
+	for k, v in pairs(t or {}) do if v == true then table.insert(l, k) end end
+	return table.concat(l, ",")
+end
+
+function aem_party_start(self, info, name)
+	local players = 1 + coop.guest_count()
+	local n = #(info.spawn or {})
+	local extra = 0
+	if players > 1 and n > 0 then
+		extra = math.min(n, 6, (players - 1) * math.ceil(n / 2))
+		local sim = alife()
+		for i = 1, extra do
+			local k = (i - 1) % n + 1
+			local place = self.places[info.place[k]]
+			if place then
+				local p = place.pos
+				sim:create(info.spawn[k], vector():set(p.x + 0.8, p.y, p.z + 0.8), place.lvid, place.gvid)
+			end
+		end
+		xr_logic.pstor_store(db.actor, "aem_team1", xr_logic.pstor_retrieve(db.actor, "aem_team1", 0) + extra)
+	end
+	local banned = set_csv(self.remove_items)
+	for i = 1, coop.guest_count() do
+		local gid = coop.guest_id(i)
+		log1(string.format("* COOP: Bar arena [%s]: guest [%d] banned items held: %d", name, gid, coop.hold_guest_items(gid, "aem", banned)))
+	end
+	aem.active, aem.extra = true, extra
+	log1(string.format("* COOP: Bar arena [%s]: %d opponent(s) + %d extra for %d player(s); to kill: %d", name, n, extra, players,
+		xr_logic.pstor_retrieve(db.actor, "aem_team1", 0)))
+end
+
+function aem_party_finish(self)
+	for i = 1, coop.guest_count() do
+		local gid = coop.guest_id(i)
+		local g = level.object_by_id(gid)
+		local left = {}
+		if g then g:iterate_inventory(function(_, it) if self.arena_items[it:section()] == true then table.insert(left, it:id()) end end, nil) end
+		for _, id in ipairs(left) do coop.release_item(id) end
+		log1(string.format("* COOP: Bar arena exit: guest [%d] arena items removed: %d", gid, #left))
+	end
+	log1(string.format("* COOP: Bar arena exit: %d guest items back", coop.give_back_gear("aem")))
+	aem.active, aem.extra = false, 0
+	party_to_host("aem_manager finish")
+end
+
+local function wrap_aem()
+	local m = _G["aem_manager"]
+	local C = m and m.CArenaext
+	if not C or m.coop_wrapped_aem then return end
+	local o_start, o_finish = C.start, C.finish
+	C.start = function(self, phr_id)
+		local r = o_start(self, phr_id)
+		local name = self:fight_by_phrase(phr_id)
+		local info = self.fights[name]
+		if info and info.group ~= "stakes" and info.group ~= "turnament" then aem_party_start(self, info, name) end
 		return r
 	end
-	m.coop_wrapped_teleport_actor = true
+	C.finish = function(self, ...)
+		local was = aem.active
+		local r = o_finish(self, ...)
+		if was then aem_party_finish(self) end
+		return r
+	end
+	m.coop_wrapped_aem = true
 end
+
+function aem_state() return aem end
 
 -- a fighter that left the game: its boxed gear goes to the host's player
 function arena_update()
@@ -306,6 +376,7 @@ function install()
 	wrap_fight("obrez")
 	wrap_af_ray()
 	wrap_bar_arena()
+	wrap_aem()
 	-- Rostok, Duty capture (pick-up of klondaik_flash_2_fake): the cell, the execution spot, the release
 	after("jekan_work", "actor_reshetka_perenos")
 	wrap_duty_gear()
