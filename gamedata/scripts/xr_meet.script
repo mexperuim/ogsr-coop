@@ -432,10 +432,22 @@ function Cmeet_manager:process_use()
 			end
 		end
 	elseif t == "self" then
-		if not is_talking then
+		-- COOP: the NPC starts the talk with the player it meets; a guest gets the talk window on its own screen
+		-- (it used to open on the host's, wherever the host was: no answers, and the host stuck in the talk).
+		-- Once per meeting: a refused start is not retried every update.
+		local subj = self.subj
+		if subj and subj:id() ~= db.actor:id() and coop and coop.mode() == "host" then
+			if not is_talking and self.coop_forced ~= subj:id() and not coop.talk_busy() then
+				self.coop_forced = subj:id()
+				log1(string.format("* COOP: [%s] starts a talk with guest [%d]", self.npc:name(), subj:id()))
+				coop.guest_forced_talk(subj:id(), self.npc:id())
+			end
+		elseif not is_talking then
 			db.actor:run_talk_dialog(self.npc)
 		end
+		return
 	end
+	self.coop_forced = nil
 end
 
 ----------------------------------------------------------------------------------------------------------------------

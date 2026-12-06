@@ -2586,6 +2586,62 @@ function test_anomaly()
 	return false
 end
 
+-- -coop_test_lua forcedtalk: a stalker whose meet logic starts the talk itself ("use = self") meets a GUEST (host far
+-- away): the talk must open for the guest, not on the host's screen (the host must not be talking or locked).
+local ftt = { step = 0 }
+function test_forcedtalk()
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	ftt.step = ftt.step + 1
+	local now = ftt.step
+	if now == 3 then
+		ftt.was = {}
+		for id, st in pairs(db.storage) do
+			local o = level.object_by_id(id)
+			if o and st.meet and IsStalker(o) then ftt.was[id] = o:position() end
+		end
+	elseif now == 5 then
+		local best, bd
+		for id, st in pairs(db.storage) do
+			local o = level.object_by_id(id)
+			if o and st.meet and st.meet.meet_manager and IsStalker(o) and o:alive() and not o:is_talking() and o:character_community() ~= "trader"
+				and ftt.was[id] and ftt.was[id]:distance_to(o:position()) < 0.2 then -- standing still
+				local d = o:position():distance_to(db.actor:position())
+				if d > 40 and (not bd or d < bd) then best, bd = o, d end
+			end
+		end
+		if not best then log1("* COOP: test forcedtalk: FAIL no standing stalker with a meet scheme 40 m from the host") return true end
+		ftt.npc = best
+		local st = db.storage[best:id()].meet
+		st.use = xr_logic.parse_condlist(best, "meet", "use", "self")
+		st.use_wpn = st.use
+		local p, d = best:position(), best:direction()
+		coop.teleport_guest(g:id(), vector():set(p.x + d.x * 1.5, p.y, p.z + d.z * 1.5), d:getH() + math.pi)
+		ftt.at = now
+		log1(string.format("* COOP: test forcedtalk: guest next to [%s], its talk forced (use = self); host %.0f m away", best:name(), bd))
+	elseif ftt.at and not ftt.ran and g:position():distance_to(ftt.npc:position()) < 6 then
+		ftt.ran = now
+		-- the meet step that starts the talk, with the guest as the player met (as when it walks up)
+		local mm = db.storage[ftt.npc:id()].meet.meet_manager
+		mm.subj = g
+		mm:process_use()
+		log1("* COOP: test forcedtalk: meet step run with the guest as the player met")
+	elseif ftt.at and not ftt.ran and now < ftt.at + 15 then
+		-- it may be walking: keep the guest at its spot
+		coop.teleport_guest(g:id(), ftt.npc:position(), ftt.npc:direction():getH() + math.pi)
+	elseif ftt.at and not ftt.ran and now >= ftt.at + 15 then
+		log1(string.format("* COOP: test forcedtalk: FAIL the guest never got next to [%s] (%.1f m)", ftt.npc:name(), g:position():distance_to(ftt.npc:position())))
+		return true
+	elseif ftt.ran and (now >= ftt.ran + 3 or now >= ftt.at + 20) then
+		local pass = coop.talk_busy() and not db.actor:is_talking() and not coop.input_locked()
+		log1(string.format("* COOP: test forcedtalk: %s (%d s after the talk started: a guest talk open %s; host talking %s; host input locked %s)", pass and "PASS" or "FAIL",
+			now - ftt.ran, tostring(coop.talk_busy() and not db.actor:is_talking()), tostring(db.actor:is_talking()), tostring(coop.input_locked())))
+		return true
+	end
+	return false
+end
+
 -- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
 -- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
 local bc = { step = 0 }

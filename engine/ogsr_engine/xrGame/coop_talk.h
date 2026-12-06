@@ -28,7 +28,8 @@ void coop_talk_guest_closed(); // the guest's talk window was closed
 
 // host
 bool coop_talk_busy(); // a guest is in a dialog (the host's player is its speaker)
-void coop_talk_host_start(u16 guest, u16 npc);
+void coop_talk_host_start(u16 guest, u16 npc, bool forced = false); // forced: the NPC starts it (meet "use = self")
+bool coop_talk_busy();
 void coop_talk_host_pick(u16 guest, NET_Packet& P);
 void coop_talk_host_end(u16 guest);
 void coop_talk_host_update(); // every frame

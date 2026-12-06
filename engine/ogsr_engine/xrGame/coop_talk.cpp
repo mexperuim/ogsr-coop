@@ -50,6 +50,7 @@ struct SCoopTalkSession
     DIALOG_SHARED_PTR cur;
     xr_vector<SCoopTalkLine> lines; // not sent yet
     xr_vector<std::pair<shared_str, shared_str>> choices;
+    bool forced = false; // the NPC started it
 };
 static SCoopTalkSession g_s;
 static bool g_capturing = false;
@@ -221,7 +222,7 @@ static void host_finish(bool tell_guest)
     g_s = SCoopTalkSession();
 }
 
-void coop_talk_host_start(u16 guest, u16 npc)
+void coop_talk_host_start(u16 guest, u16 npc, bool forced)
 {
     if (g_s.active && g_s.guest == guest)
         host_finish(false);
@@ -241,24 +242,27 @@ void coop_talk_host_start(u16 guest, u16 npc)
         return refuse(coop_msg("coop_talk_cant").c_str());
     if (N->IsTalking())
         return refuse(coop_msg("coop_talk_npc_busy").c_str());
-    if (G->Position().distance_to(NA->Position()) > 4.f)
+    if (!forced && G->Position().distance_to(NA->Position()) > 4.f)
         return refuse(coop_msg("coop_too_far").c_str());
     // a weapon out: the NPC may refuse, as it would the host's player (coop_zones.armed_talk_ok)
-    if (const u16 held = coop_guest_held(guest); held != 0xffff)
+    if (const u16 held = forced ? u16(0xffff) : coop_guest_held(guest); held != 0xffff)
         if (CWeapon* W = smart_cast<CWeapon*>(Level().Objects.net_Find(held)); W && !smart_cast<CWeaponBinoculars*>(W))
         {
             luabind::functor<bool> ok;
             if (ai().script_engine().functor<bool>("coop_zones.armed_talk_ok", ok) && !ok(smart_cast<CGameObject*>(N)->lua_game_object()))
                 return refuse(coop_msg("coop_talk_weapon").c_str());
         }
-    if (!N->OfferTalk(G)) // the NPC's talk partner is the guest's player (it faces it)
+    if (forced)
+        N->CInventoryOwner::StartTalk(G, false); // the NPC starts it (meet "use = self"): no "will it talk" check
+    else if (!N->OfferTalk(G)) // the NPC's talk partner is the guest's player (it faces it)
         return refuse(coop_msg("coop_talk_refused").c_str());
     G->CInventoryOwner::StartTalk(N, false);
 
     g_s.active = true;
+    g_s.forced = forced;
     g_s.guest = guest;
     g_s.npc = npc;
-    Msg("* COOP talk: guest [%u] talks to [%s] id[%u]", guest, smart_cast<CObject*>(N)->cName().c_str(), npc);
+    Msg("* COOP talk: guest [%u] talks to [%s] id[%u]%s", guest, smart_cast<CObject*>(N)->cName().c_str(), npc, forced ? " (the NPC started it)" : "");
 
     // the NPC's opening dialog, as CUITalkWnd::InitOthersStartDialog
     CPhraseDialogManager* our = our_mgr();
@@ -348,8 +352,10 @@ void coop_talk_host_update()
     CInventoryOwner* N = npc_of(g_s.npc);
     CEntityAlive* NA = smart_cast<CEntityAlive*>(N);
     if (!G || !G->g_Alive() || !NA || !NA->g_Alive() || !N->IsTalking() || !Actor() || !Actor()->g_Alive() ||
-        G->Position().distance_to(NA->Position()) > 6.f)
+        G->Position().distance_to(NA->Position()) > (g_s.forced ? 15.f : 6.f))
     {
+        Msg("* COOP talk: ends - guest %s, npc %s, npc talking %d, %.1f m apart", G && G->g_Alive() ? "ok" : "gone/dead", NA && NA->g_Alive() ? "ok" : "gone/dead",
+            N ? int(N->IsTalking()) : -1, G && NA ? G->Position().distance_to(NA->Position()) : -1.f);
         host_finish(true);
         return;
     }
@@ -463,15 +469,21 @@ void coop_talk_guest_receive(NET_Packet& P)
             Level().Send(E, net_flags(TRUE, TRUE));
             return;
         }
+        // whatever window is open closes first (an NPC that starts the talk itself may find a talk window there):
+        // only then is the talk ours, so that closing does not end it on the host
+        if (sp->MainInputReceiver())
+            Game().StartStopMenu(sp->MainInputReceiver(), true);
         g_open = true;
         g_npc = npc;
         g_choices.clear();
         Actor()->CInventoryOwner::StartTalk(N, false);
         N->CInventoryOwner::StartTalk(Actor(), false);
-        if (sp->MainInputReceiver())
-            Game().StartStopMenu(sp->MainInputReceiver(), true);
-        sp->StartTalk();
-        Msg("* COOP talk: guest window open with [%u]", npc);
+        const bool shown = sp->TalkMenu && sp->TalkMenu->IsShown();
+        if (shown) // (StartTalk toggles: it would close a talk window that is already up)
+            sp->TalkMenu->InitTalkDialog();
+        else
+            sp->StartTalk();
+        Msg("* COOP talk: guest window open with [%u]%s", npc, shown ? " (it was up already)" : "");
     }
     const u8 n = P.r_u8();
     for (u8 i = 0; i < n; ++i)

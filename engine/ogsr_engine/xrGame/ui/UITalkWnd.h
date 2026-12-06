@@ -53,9 +53,10 @@ public:
     void AddAnswerScript(LPCSTR text, bool is_actor = false);
     void AddIconedMessage(LPCSTR text, LPCSTR texture_name, Frect texture_rect, LPCSTR templ_name);
 
+    void InitTalkDialog(); // (public: the co-op guest re-inits a talk window that is already up)
+
 protected:
     //диалог
-    void InitTalkDialog();
     void AskQuestion();
 
     void SayPhrase(const shared_str& phrase_id);
