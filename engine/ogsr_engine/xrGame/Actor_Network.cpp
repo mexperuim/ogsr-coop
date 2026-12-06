@@ -566,6 +566,18 @@ bool CActor::InventoryAllowSprint()
 
 void CActor::On_B_NotCurrentEntity() { inventory().Items_SetCurrentEntityHud(false); }
 
+void CActor::coop_net_smooth()
+{
+    if (!m_coop_net_has || g_actor == this || m_coop_ride_car != u16(-1) || !g_Alive())
+        return;
+    Fvector cur = XFORM().c;
+    const float k = 1.f - expf(-Device.fTimeDelta * 15.f); // ~70 ms behind; frame-rate independent
+    cur.lerp(cur, m_coop_net_pos, k);
+    if (character_physics_support() && character_physics_support()->movement())
+        character_physics_support()->movement()->SetPosition(cur);
+    XFORM().c.set(cur);
+}
+
 void CActor::coop_net_ImportCSE(CSE_ALifeCreatureActor* A)
 {
     if (!A || g_actor == this)
@@ -573,12 +585,22 @@ void CActor::coop_net_ImportCSE(CSE_ALifeCreatureActor* A)
 
     // капсула персонажа — авторитет по позиции; XFORM подтянется физикой
     // (a player riding in a car sits in its seat - coop_ride_update; the network spot would flick it out of the car)
+    // Updates arrive unevenly: putting the actor on each spot at once made it hop. The spot is the target, and
+    // coop_net_smooth (every frame) moves it there; a big jump (a teleport, a respawn) is still taken at once.
     if (m_coop_ride_car == u16(-1))
     {
-        if (character_physics_support() && character_physics_support()->movement())
-            character_physics_support()->movement()->SetPosition(A->o_Position);
-        XFORM().c.set(A->o_Position);
+        const bool jump = !m_coop_net_has || XFORM().c.distance_to(A->o_Position) > 3.f || strstr(Core.Params, "-coop_no_actor_smooth");
+        m_coop_net_pos.set(A->o_Position);
+        m_coop_net_has = true;
+        if (jump)
+        {
+            if (character_physics_support() && character_physics_support()->movement())
+                character_physics_support()->movement()->SetPosition(A->o_Position);
+            XFORM().c.set(A->o_Position);
+        }
     }
+    else
+        m_coop_net_has = false;
 
     r_model_yaw = A->o_model;
     unaffected_r_torso.yaw = A->o_torso.yaw;

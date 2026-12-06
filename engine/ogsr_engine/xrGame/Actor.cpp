@@ -770,6 +770,7 @@ bool Is3dssZoomed{};
 
 void CActor::UpdateCL()
 {
+    coop_net_smooth(); // COOP: another player's actor glides to where the network puts it
     if (m_feel_touch_characters > 0)
     {
         for (xr_vector<CObject*>::iterator it = feel_touch.begin(); it != feel_touch.end(); it++)

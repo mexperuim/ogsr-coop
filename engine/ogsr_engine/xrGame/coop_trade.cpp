@@ -1195,6 +1195,12 @@ static void coop_trader_anim_host_update()
         CAI_Trader* T = smart_cast<CAI_Trader*>(Level().Objects.o_get_by_iterator(i));
         if (!T || T->getDestroy())
             continue;
+        // the engine moves a model's animation only while it is drawn: a trader the host cannot see (the host outside
+        // his bunker) never finishes his animation, never picks the next, and a guest watching him sees the same one
+        // over and over. With guests in, every trader's animation runs (once a frame at most - UpdateTracks checks).
+        if (!guests.empty())
+            if (IKinematicsAnimated* KA = smart_cast<IKinematicsAnimated*>(T->Visual()))
+                KA->UpdateTracks();
         LPCSTR anim = T->animation().m_coop_anim_global.c_str();
         static u32 trace_next = 0;
         if (strstr(Core.Params, "-coop_trace") && Device.dwTimeGlobal >= trace_next)

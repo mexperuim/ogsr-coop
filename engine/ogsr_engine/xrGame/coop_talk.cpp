@@ -631,6 +631,13 @@ void coop_talk_test_update()
                 if (!n || !isdigit((unsigned char)nm[n - 1]) || strstr(nm, "guard"))
                     continue;
             }
+            if (LPCSTR want = strstr(Core.Params, "-coop_test_talk_name ")) // -coop_test_talk_name <part of its name>
+            {
+                string64 nm{};
+                sscanf(want + xr_strlen("-coop_test_talk_name "), "%63s", nm);
+                if (!strstr(O->cName().c_str(), nm))
+                    continue;
+            }
             if (strstr(Core.Params, "-coop_test_talk_medkit")) // the wounded stalker the host's test part spawned
             {
                 if (!strstr(O->cName().c_str(), "respawn"))
@@ -674,6 +681,12 @@ void coop_talk_test_update()
             return;
         if (smart_cast<CObject*>(N)->Position().distance_to(Actor()->Position()) > 2.5f)
             return;
+        // (unarmed, as a player would be: some NPCs - Duty - refuse anyone with a gun out)
+        if (!strstr(Core.Params, "-coop_test_armed") && smart_cast<CWeapon*>(Actor()->inventory().ActiveItem()))
+        {
+            Actor()->inventory().Activate(NO_ACTIVE_SLOT);
+            return;
+        }
         // -coop_test_armed: talk with a weapon out (the NPC may refuse: "put your weapon away")
         if (strstr(Core.Params, "-coop_test_armed"))
         {
@@ -714,7 +727,7 @@ void coop_talk_test_update()
         {
             // -coop_test_talk_medkit: the wounded man's script may end the talk at once - ask again (60 frames on)
             static u32 waited = 0;
-            if (strstr(Core.Params, "-coop_test_talk_medkit") && stage == 2 && ++waited > 60)
+            if ((strstr(Core.Params, "-coop_test_talk_medkit") || strstr(Core.Params, "-coop_test_talk_name")) && stage == 2 && ++waited > 120)
                 waited = 0, stage = 1;
             return;
         }
@@ -761,8 +774,20 @@ void coop_talk_test_update()
             stage = 1;
             return;
         }
+        bool picked = false;
+        if (LPCSTR want = strstr(Core.Params, "-coop_test_talk_pick ")) // -coop_test_talk_pick <part of a choice's id>
+        {
+            string64 id{};
+            sscanf(want + xr_strlen("-coop_test_talk_pick "), "%63s", id);
+            for (auto& c : g_choices)
+                if (strstr(sz(c.second), id))
+                {
+                    pick = c, picked = true;
+                    break;
+                }
+        }
         for (auto& c : g_choices)
-            if (medkit)
+            if (medkit || picked)
                 break;
             else if (!strstr(sz(c.second), "break") && !strstr(sz(c.second), "exit") && !strstr(sz(c.second), "bye"))
             {

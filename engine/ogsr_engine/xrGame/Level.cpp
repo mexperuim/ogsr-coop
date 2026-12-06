@@ -806,6 +806,11 @@ void CLevel::OnFrame()
                 {
                     stage = 1;
                     at = Device.dwTimeGlobal + 3000;
+                    // trading needs the players together (a save may have the guest come back somewhere else)
+                    extern void coop_teleport_guest(u16 guest, const Fvector& pos, float yaw);
+                    Fvector to_spot = Actor()->Position();
+                    to_spot.x += 1.5f;
+                    coop_teleport_guest(other->ID(), to_spot, -1000.f);
                 }
                 else if (stage == 1 && Device.dwTimeGlobal >= at)
                 {

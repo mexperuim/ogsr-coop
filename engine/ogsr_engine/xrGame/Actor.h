@@ -586,6 +586,10 @@ public:
     void coop_net_ImportCSE(CSE_ALifeCreatureActor* A);
     // COOP: another player riding as a passenger in a car (its own machine has it in the seat): sit it there
     u16 m_coop_ride_car{u16(-1)};
+    // COOP: another player's actor: where the network last put it; drawn there smoothly (coop_net_smooth)
+    Fvector m_coop_net_pos{};
+    bool m_coop_net_has{false};
+    void coop_net_smooth();
     bool m_coop_ride_driver{false}; // ... at the wheel (else the mirrored passenger seat)
     void coop_set_ride(u16 car_id, const Fvector& out_pos, bool driver = false);
     void coop_ride_update();

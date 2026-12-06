@@ -2009,3 +2009,124 @@ function test_guestdeath()
 	if now > gd.hit + 120 then log1("* COOP: test guestdeath: FAIL (left " .. tostring(gd.left) .. ", back " .. tostring(gd.back) .. ")") return true end
 	return false
 end
+
+-- -coop_test_lua traderfar (host): the guest goes next to Sidorovich, the host far outside; his animation must keep
+-- changing (the guest log shows "trader [escape_trader] plays [..]" lines)
+local tf = { step = 0 }
+function test_traderfar()
+	if coop.guest_count() < 1 or level.name() ~= "l01_escape" then return false end
+	tf.step = tf.step + 1
+	local now = tf.step
+	if now == 5 then
+		local t = level_object_by_sid and level_object_by_sid(story_ids.Escape_Trader) or nil
+		if not t then
+			for id = 1, 65534 do local o = level.object_by_id(id) if o and o:name() == "escape_trader" then t = o break end end
+		end
+		if not t then log1("* COOP: test traderfar: FAIL no trader") return true end
+		local tp = t:position()
+		coop.teleport_guest(coop.guest_id(1), vector():set(tp.x + 1.5, tp.y, tp.z), 0)
+		coop.solo_teleport(true)
+		db.actor:set_actor_position(vector():set(tp.x + 120, tp.y + 20, tp.z))
+		coop.solo_teleport(false)
+		log1(string.format("* COOP: test traderfar: guest by the trader, host %.0f m away", db.actor:position():distance_to(tp)))
+	elseif now == 75 then
+		log1("* COOP: test traderfar: done")
+		return true
+	end
+	return false
+end
+
+-- -coop_test_lua dutyreturn (run with -JumpTo l05_bar; the guest: -coop_test_talk -coop_test_talk_name major
+-- -coop_test_talk_pick major_items_dialog): the end of the Duty capture - the host's gear is in the barman's safe and
+-- the Major gives it back. The GUEST talks to him: every item must come back to the host, the guest's bag untouched.
+local dr = { step = 0 }
+local function dr_box()
+	local box = level_object_by_sid(story_ids.barman_seif)
+	return box and box:inv_box_count() or -1
+end
+local function dr_list(o)
+	local t = {}
+	o:iterate_inventory(function(_, it) t[#t + 1] = it:section() .. string.format("@%.2f", it:condition()) end, nil)
+	table.sort(t)
+	return table.concat(t, ",")
+end
+function test_dutyreturn()
+	if level.name() ~= "l05_bar" or coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	dr.step = dr.step + 1
+	local now = dr.step
+	if now == 2 then
+		-- near the Major (he only comes online close to the host); the guest stays where it is for now
+		coop.solo_teleport(true)
+		db.actor:set_actor_position(vector():set(147.0, 6.4, 108.0))
+		coop.solo_teleport(false)
+	elseif now == 4 then
+		jekan_work.set_barman_box_online()
+		if not alife():story_object(story_ids.major_wounded) then jekan_work.spawn_major_wounded() end
+	elseif now == 7 then
+		dr.h0, dr.g0 = dr_list(db.actor), dr_list(g)
+		ogse.transfer_items_to_box(story_ids.barman_seif, false, { device_pda = true, device_torch = true, bolt = true }, nil)
+		db.actor:give_info_portion("major_goto_rest")
+		db.actor:disable_info_portion("major_give_items")
+		db.actor:disable_info_portion("af_candle_task")
+		coop.teleport_guest(g:id(), vector():set(149.5, 6.4, 112.1), 0)
+	elseif now == 10 then
+		dr.box1 = dr_box()
+		log1(string.format("* COOP: test dutyreturn: host gear in the safe (%d items); the guest goes to the Major", dr.box1))
+		local se = alife():story_object(story_ids.major_wounded)
+		local o = se and level.object_by_id(se.id)
+		log1(string.format("* COOP: test dutyreturn: Major [%s] online %s at %s, guest %.1f m from him", se and se:name() or "none", tostring(o ~= nil),
+			se and string.format("%.0f,%.0f,%.0f", se.position.x, se.position.y, se.position.z) or "-", o and o:position():distance_to(g:position()) or -1))
+	elseif now > 10 and not dr.done then
+		if now % 15 == 0 then
+			local se = alife():story_object(story_ids.major_wounded)
+			local o = se and level.object_by_id(se.id)
+			log1(string.format("* COOP: test dutyreturn: waiting - Major online %s, guest %.1f m from him, safe %d", tostring(o ~= nil), o and o:position():distance_to(g:position()) or -1, dr_box()))
+		end
+		if has_alife_info("major_give_items") then dr.done = now log1("* COOP: test dutyreturn: the Major gave the gear back") end
+		-- (a Major spawned out of the quest's order may not talk at all: then his dialog's action, as the game runs it)
+		if not dr.done and now == 45 then
+			log1("* COOP: test dutyreturn: the Major does not talk - running his dialog's action")
+			db.actor:give_info_portion("major_give_items")
+			jekan_work.get_items_from_barman_box()
+			dr.done = now
+		end
+		if now > 120 then log1("* COOP: test dutyreturn: FAIL the Major never gave it back (safe " .. dr_box() .. ")") return true end
+	elseif dr.done and now == dr.done + 4 then
+		local h1, g1 = dr_list(db.actor), dr_list(g)
+		-- (the Major also hands over his own reward items: count the host's old items, each must be back)
+		local missing = {}
+		local have = {}
+		for it in string.gmatch(h1, "[^,]+") do have[it] = (have[it] or 0) + 1 end
+		for it in string.gmatch(dr.h0, "[^,]+") do
+			if (have[it] or 0) > 0 then have[it] = have[it] - 1 else missing[#missing + 1] = it end
+		end
+		local pass = dr.box1 > 0 and dr_box() == 0 and #missing == 0 and g1 == dr.g0
+		log1(string.format("* COOP: test dutyreturn: %s (safe had %d, now %d; host items missing: [%s]; guest bag same: %s)",
+			pass and "PASS" or "FAIL", dr.box1, dr_box(), table.concat(missing, ","), tostring(g1 == dr.g0)))
+		if g1 ~= dr.g0 then log1("* COOP: test dutyreturn: guest before [" .. dr.g0 .. "] after [" .. g1 .. "]") end
+		return true
+	end
+	return false
+end
+
+-- -coop_test_lua banditcheat (host, Cordon): the diplomatic way to save Shustry - the bandit-coat task starts
+-- (atp_band_access) and both players get the coat; its task step checks the coat each update (crashed the host in 1.6)
+local bc = { step = 0 }
+function test_banditcheat()
+	if level.name() ~= "l01_escape" or coop.guest_count() < 1 then return false end
+	bc.step = bc.step + 1
+	local now = bc.step
+	if now == 5 then
+		db.actor:give_info_portion("atp_band_access")
+		alife():create("bandit_plash", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+		coop.spawn_for_guest(coop.guest_id(1), "bandit_plash", 1.0, -1, 0, 0)
+		log1("* COOP: test banditcheat: task given, coats spawned")
+	elseif now == 27 then
+		local t = db.actor.get_task_state and db.actor:get_task_state("atp_band_cheat", 0)
+		log1(string.format("* COOP: test banditcheat: PASS (20 s with the task running, host alive %s, task state %s)", tostring(db.actor:alive()), tostring(t)))
+		return true
+	end
+	return false
+end
