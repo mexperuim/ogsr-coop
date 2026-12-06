@@ -145,11 +145,11 @@ build('coop_bandage_0',N,r_band,l_band,rpole,lpole_b,rfingers=gripf(wcurve([(0,0
 # head back; the left hand rests low in front, then both go back) ----------
 N=90
 mouth=lambda c: c['hd']+FWD*0.125+UP*0.005
-tube_l=lambda c: c['sp']+FWD*0.30+UP*(-0.17)+RIGHT*(-0.01)
-palm_r=lambda c: c['sp']+FWD*0.31+UP*(-0.25)+RIGHT*0.07
-rest_l=lambda c: c['sp']+FWD*0.24+UP*(-0.40)+RIGHT*(-0.13)
-rest_r=lambda c: c['sp']+FWD*0.22+UP*(-0.40)+RIGHT*0.17
-at_mouth=lambda c: mouth(c)+FWD*0.035+UP*(-0.05)+RIGHT*0.02
+tube_l=lambda c: c['sp']+c['tf']*0.30+UP*(-0.17)+c['tr']*(-0.01)   # the chest's own frame (the idle torso is turned)
+palm_r=lambda c: c['sp']+c['tf']*0.31+UP*(-0.25)+c['tr']*0.07
+rest_l=lambda c: c['sp']+c['tf']*0.24+UP*(-0.40)+c['tr']*(-0.13)
+rest_r=lambda c: c['sp']+c['tf']*0.22+UP*(-0.40)+c['tr']*0.17
+at_mouth=lambda c: mouth(c)+c['tf']*0.05+UP*(-0.05)+c['tr']*0.02
 r_pill=vcurve([(0,lambda c:c['rh']),(14,palm_r),(26,palm_r),(38,at_mouth),(50,at_mouth),(62,rest_r),(70,rest_r),(89,lambda c:c['rh'])])
 rw_pill=wcurve([(0,0.0),(10,1.0),(76,1.0),(89,0.0)])
 l_pill=vcurve([(0,lambda c:c['lh']),(14,tube_l),(18,lambda c:tube_l(c)+UP*0.02),(22,lambda c:tube_l(c)+UP*(-0.01)+RIGHT*0.02),(27,tube_l),
@@ -162,7 +162,7 @@ def pill_head(f,c):
     if abs(a)>1e-4:
         rot_about('bip01_neck',Matrix.Rotation(a*0.45,3,'X').to_quaternion())
         rot_about('bip01_head',Matrix.Rotation(a*0.55,3,'X').to_quaternion())
-pill_pole=lambda c:c['sp']+RIGHT*0.35+UP*(-0.9)+FWD*0.05   # elbow down: the forearm stands up to the mouth
+pill_pole=lambda c:c['sp']+c['tr']*0.7+UP*(-0.6)+c['tf']*0.1   # elbow out to the side (down and in sank the arm into the chest)
 build('coop_pills_0',N,lambda f,c:(r_pill(f,c),rw_pill(f)),lambda f,c:(l_pill(f,c),lw_pill(f)),pill_pole,lpole,
       rfingers=gripf(wcurve([(0,0.0),(8,0.5),(80,0.5),(89,0.0)])),pose_fn=pill_head)
 

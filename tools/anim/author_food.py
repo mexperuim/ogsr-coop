@@ -49,9 +49,9 @@ def wcurve(pts):
         return pts[-1][1]
     return w
 
-def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0, s1=None, ik_blend=False):
+def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0, s1=None, ik_blend=False, lweight=1.0):
     src_n=int(bpy.data.actions[src].frame_range[1]) if s1 is None else s1
-    lw=wcurve([(0,0.0),(16,1.0),(N-16,1.0),(N-1,0.0)])
+    _lw=wcurve([(0,0.0),(16,1.0),(N-16,1.0),(N-1,0.0)]); lw=lambda f: _lw(f)*lweight
     frames=[]
     for f in range(N):
         if f<a0: sf,w=s0,smooth(f/a0)
@@ -83,6 +83,7 @@ def make(name, src, ltarget, lpole, lfist, N=108, a0=12, a1=96, head_w=1.0, s0=0
                 P[n].matrix_basis=blend(P[n].matrix_basis,S[n],w)
             bpy.context.view_layer.update()
         ctx={'sp':P['bip01_spine'].head.copy(),'sp2':P['bip01_spine2'].head.copy(),'lt':P['bip01_l_thigh'].head.copy(),'pel':P['bip01_pelvis'].head.copy()}
+        _tr=P['bip01_r_upperarm'].head-P['bip01_l_upperarm'].head; _tr.z=0; _tr.normalize(); ctx['tr']=_tr; ctx['tf']=UP.cross(_tr)
         solve('l',ltarget(ctx),lpole(ctx),lw(f))
         b={pb.name:pb.matrix_basis.copy() for pb in P}
         for n in LFING: b[n]=blend(b[n],LGRIP[n],lw(f)*lfist)
@@ -104,7 +105,9 @@ belly=lambda c: c['sp2']+FWD*0.25+UP*(-0.31)+RIGHT*(-0.03)
 belly_pole=lambda c: c['sp2']+RIGHT*(-0.6)+UP*(-0.6)+FWD*(-0.2)
 for n in ('coop_drink_0','coop_eat_0','coop_bread_0','coop_smoke_0','coop_canned_0','coop_repair_0','coop_pda_0','coop_guitar_0','coop_harmonica_0'):
     if n in bpy.data.actions: bpy.data.actions.remove(bpy.data.actions[n])
-make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.8,ik_blend=True)   # (the hand comes up on a straight path: the joint blend swung the arm out wide)
+# drink: the left arm stays relaxed at the side (the idle's own arm): the fist on the hip flared the elbow and pushed
+# the left shoulder up into a lump
+make('coop_drink_0','item_4_attack_0',hip,hip_pole,0.0,ik_blend=True,lweight=0.0)
 # smoking: two drags from the campfire smoking loop (item_3_attack_0 236..422), 7 s like the engine's use time
 make('coop_smoke_0','item_3_attack_0',hip,hip_pole,0.8,N=210,a0=14,a1=194,s0=236,s1=422)
 # coop_eat_0 / coop_bread_0: by IK below (the campfire arm copied onto the standing idle held the food out at arm's length)
@@ -159,10 +162,10 @@ mouth=lambda c: c['hd']+FWD*0.125+UP*0.005
 
 # canned food: the can (the item's own model) in the left hand at the chest, the right hand spoons from it to the mouth 3x
 N=120
-can=lambda c: c['sp2']+FWD*0.30+UP*(-0.26)+RIGHT*(-0.03)
-dip_hi=lambda c: can(c)+RIGHT*0.07+UP*0.13+FWD*0.01
-dip_lo=lambda c: can(c)+RIGHT*0.07+UP*0.07+FWD*0.01
-at_m=lambda c: mouth(c)+FWD*0.09+UP*(-0.06)+RIGHT*0.05
+can=lambda c: c['sp2']+c['tf']*0.30+UP*(-0.26)+c['tr']*(-0.03)   # the chest's own frame (the idle torso is turned)
+dip_hi=lambda c: can(c)+c['tr']*0.07+UP*0.13+c['tf']*0.01
+dip_lo=lambda c: can(c)+c['tr']*0.07+UP*0.07+c['tf']*0.01
+at_m=lambda c: mouth(c)+c['tf']*0.10+UP*(-0.06)+c['tr']*0.04
 pts=[(0,lambda c:c['rh']),(16,dip_hi)]
 for k,f0 in enumerate((16,44,72)):
     pts+=[(f0+5,dip_lo),(f0+9,dip_hi),(f0+18,at_m),(f0+24,at_m),(f0+28,dip_hi)]
@@ -172,7 +175,7 @@ l_can=vcurve([(0,lambda c:c['lh']),(14,can),(106,can),(119,lambda c:c['lh'])])
 wN=wcurve([(0,0.0),(10,1.0),(108,1.0),(119,0.0)])
 look=lambda f: -math.radians(10)*wN(f)
 build_ik('coop_canned_0',N,lambda f,c:(r_can(f,c),wN(f)),lambda f,c:(l_can(f,c),wN(f)),
-         lambda c:c['sp2']+RIGHT*0.35+UP*(-0.9)+FWD*0.05,lpole,
+         lambda c:c['sp2']+c['tr']*0.7+UP*(-0.6)+c['tf']*0.1,lpole,   # elbow out to the side (down and in sank it into the chest)
          wcurve([(0,0.0),(10,0.6),(108,0.6),(119,0.0)]),wcurve([(0,0.0),(10,0.8),(108,0.8),(119,0.0)]),head=look)
 
 # sausage / bread: the food held close in front of the chest in the right hand, three bites (up to the mouth, a
@@ -213,16 +216,37 @@ build_ik('coop_repair_0',N,lambda f,c:(r_rep(f,c),wN(f)),lambda f,c:(l_rep(f,c),
          wcurve([(0,0.0),(12,0.8),(136,0.8),(149,0.0)]),wcurve([(0,0.0),(12,0.9),(136,0.9),(149,0.0)]),
          head=lambda f:-math.radians(22)*wN(f))
 # ---------- loops (played while it lasts): the PDA, instruments ----------
-# PDA: held in the left hand at the chest, the right index finger taps it, the head looks down
-N=90
-pda=lambda c: c['tc']+c['tf']*0.30+UP*(-0.30)+c['tr']*(-0.04)   # the chest's own frame (the idle torso is turned)
-tap=lambda c,dx,dz: pda(c)+c['tr']*(0.11+dx)+UP*(0.05+dz)+c['tf']*0.02
-pts=[(0,lambda c:tap(c,0,0.02))]
-for i,(dx,dz) in enumerate(((0.01,0.0),(0.0,0.02),(-0.015,0.0),(0.0,0.02),(0.02,-0.005),(0.0,0.02))):
-    f0=i*15
-    pts+=[(f0+7,lambda c,dx=dx,dz=dz:tap(c,dx,dz)),(f0+15,lambda c:tap(c,0,0.02))]
-r_pda=vcurve(pts); l_pda=lambda f,c:(pda(c),1.0)
-build_ik('coop_pda_0',N,lambda f,c:(r_pda(f,c),1.0),l_pda,rpole,lpole,lambda f:0.3,lambda f:0.8,head=lambda f:-math.radians(20))
+# PDA: held in the left hand at the lower chest, well in front (forearm level), the right index finger reads it:
+# taps in different spots, a swipe across, a pause; the head looks down at it, glances up once, breathes a little.
+# All in the chest's own frame (the idle torso is turned). Loops: the last frame meets the first.
+N=180
+def pda(c,f=0):
+    br=math.sin(2*math.pi*f/90)*0.006                     # breathing: two slow rises per loop
+    return c['tc']+c['tf']*0.38+UP*(-0.14+br)+c['tr']*(-0.06)
+def scr(c,f,dx,dz,lift=0.0):                               # a point on the screen (dx right, dz up), lift off it
+    return pda(c,f)+c['tr']*(0.08+dx)+UP*(0.05+dz)+c['tf']*(0.02+lift)
+hov=lambda dx,dz: (lambda c,f: scr(c,f,dx,dz,0.03))
+tch=lambda dx,dz: (lambda c,f: scr(c,f,dx,dz,0.0))
+keys=[(0,hov(0,0)),
+      (10,hov(0.01,0.02)),(14,tch(0.01,0.02)),(20,hov(0.01,0.02)),              # tap
+      (32,hov(-0.02,0.0)),(36,tch(-0.02,0.0)),(42,hov(-0.02,0.0)),             # tap
+      (54,hov(-0.03,0.03)),(58,tch(-0.03,0.03)),(70,tch(0.03,0.03)),(76,hov(0.03,0.03)),   # swipe across
+      (96,hov(0.0,0.0)),                                                        # pause, reading
+      (108,hov(0.02,-0.01)),(112,tch(0.02,-0.01)),(117,hov(0.02,-0.01)),       # double tap
+      (121,tch(0.02,-0.01)),(127,hov(0.02,-0.01)),
+      (140,hov(0.0,0.035)),(150,tch(0.0,0.035)),(150,tch(0.0,0.035)),(156,tch(0.0,0.0)),(164,hov(0.0,0.0)),  # scroll down
+      (179,hov(0,0))]
+def r_pda(f,c):
+    for i in range(len(keys)-1):
+        f0,p0=keys[i]; f1,p1=keys[i+1]
+        if f0<=f<=f1 and f1>f0:
+            t=smooth((f-f0)/(f1-f0)); return p0(c,f).lerp(p1(c,f),t)
+    return keys[-1][1](c,f)
+l_pda=lambda f,c:(pda(c,f),1.0)
+glance=wcurve([(0,0.0),(80,0.0),(86,1.0),(94,1.0),(100,0.0),(179,0.0)])
+nod=lambda f: math.sin(2*math.pi*f/60)*math.radians(1.5)
+look=lambda f: -math.radians(14)*(1-glance(f))+math.radians(2)*glance(f)+nod(f)
+build_ik('coop_pda_0',N,lambda f,c:(r_pda(f,c),1.0),l_pda,rpole,lpole,lambda f:0.3,lambda f:0.8,head=look)
 
 # instruments: both arms, the neck and the head from the NPCs' campfire loops (guitar_0, harmonica_0), relative to the
 # chest, on the standing idle
