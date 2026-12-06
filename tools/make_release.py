@@ -7,7 +7,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(root)
 
 readme = os.path.join("release_src", "README-COOP.txt")
-m = re.search(rb"CO-OP (\d+\.\d+)", open(readme, "rb").read())
+m = re.search(rb"CO-OP (\d+(?:\.\d+)+)", open(readme, "rb").read())
 if not m:
     sys.exit("no version in README-COOP.txt")
 version = m.group(1).decode()
