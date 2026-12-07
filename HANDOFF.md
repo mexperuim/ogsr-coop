@@ -1,3 +1,12 @@
+# >>> 2026-12-06 - CO-OP 1.9.1 RELEASED <<<
+
+v1.9.1 tagged and on GitHub (network version 10, joins 1.9). New since 1.9: first-person smoking (coop_items.ltx
+merged into the game's settings at start), antirad animation into the left forearm (injector held like a pistol),
+drink/pills/canned/PDA fixes, xrCore Params buffer 512 -> 4096 (long command lines aborted the game).
+Discord showcase: release/ogsr_coop_1.9.1_showcase.mp4 + release/discord_post_1.9.1.md (git-ignored).
+Animation / prop / sound / video know-how: tools/anim/README.md "Know-how" - read it before touching animations.
+Weapons add-on work runs in its own session (stock engine bin_x64; keep launch command lines short anyway).
+
 # >>> 2026-12-05 - RESTORED AFTER THE WIPE - READ THIS FIRST <<<
 
 The game folder (and the repo inside it) was wiped 2026-12-04 by an installer. Source now lives in C:\Dev\ogsr-coop
