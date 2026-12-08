@@ -101,8 +101,11 @@ void CUICursor::SetUICursorPosition(const Fvector2& pos)
 {
     vPos = pos;
 
-    const int x = iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.dwWidth));
-    const int y = iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.dwHeight));
-
-    SetCursorPos(x, y);
+    // COOP: never move the user's cursor while our window is not in front (a menu opening in a background window - the
+    // main menu at startup - used to pull it over); window coordinates are mapped to the screen (windowed mode)
+    if (!Device.m_hWnd || GetForegroundWindow() != Device.m_hWnd)
+        return;
+    POINT p{iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.dwWidth)), iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.dwHeight))};
+    ClientToScreen(Device.m_hWnd, &p);
+    SetCursorPos(p.x, p.y);
 }

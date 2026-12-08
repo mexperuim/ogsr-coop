@@ -645,6 +645,21 @@ if ($Tests -contains "outfit" -and $result.Guest -eq "OK" -and $H.Log -and $G.Lo
     Write-Host "[autotest] outfit    : $($result.Outfit)"
 }
 
+# exofit (-coop_test_lua exofit + -coop_test_exofit): the guest puts an exoskeleton on and takes it off, then the host
+# does; each side must show the other's model change (COOP visual: player [id] now wears [...])
+$result.Exo = "n/a"
+if ($Tests -contains "exofit" -and $result.Guest -eq "OK" -and $H.Log -and $G.Log) {
+    $gT = Read-Shared $G.Log.FullName; $hT = Read-Shared $H.Log.FullName
+    $gOn = $gT -match "test exofit: PASS"; $gOff = $gT -match "test exofit: off PASS"
+    $hOn = $hT -match "test exofit host: fit PASS"; $hOff = $hT -match "test exofit host: off PASS"
+    $hSaw = @([regex]::Matches($hT, "COOP visual: player \[\d+\] (?:now )?wears \[([^\]]*)\]") | ForEach-Object { $_.Groups[1].Value })
+    $gSaw = @([regex]::Matches($gT, "COOP visual: player \[\d+\] (?:now )?wears \[([^\]]*)\]") | ForEach-Object { $_.Groups[1].Value })
+    $ok = $gOn -and $gOff -and $hOn -and $hOff -and @($hSaw -match 'exo').Count -ge 1 -and @($gSaw -match 'exo').Count -ge 1
+    $result.Exo = $(if ($hT -notmatch "test exofit: the guest gets") { "NOT RUN" } elseif ($ok) { "OK" } else { "BROKEN" }) +
+        " (guest on/off: $gOn/$gOff, host on/off: $hOn/$hOff; host saw the guest wear: $($hSaw -join ' > '); guest saw the host wear: $($gSaw -join ' > '))"
+    Write-Host "[autotest] exofit    : $($result.Exo)"
+}
+
 # marks (-coop_test_marks): host adds a map marker; the guest adds one, renames the host's and removes its own (via the host)
 $result.Marks = "n/a"
 if ($result.Guest -eq "OK" -and $H.Log -and $G.Log) {

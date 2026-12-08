@@ -555,6 +555,12 @@ u16 CInput::DikToChar(const int dik, const bool utf) const
 // https://stackoverflow.com/a/36827574
 void CInput::clip_cursor(bool clip)
 {
+    // COOP: ClipCursor is system-wide - only confine the cursor while our window is the one in front. A window in the
+    // background (auto-test windows, or the game alt-tabbed during loading) used to lock the user's cursor into its
+    // rectangle at startup and after a device reset; WM_ACTIVATE clips it once the window really comes to the front.
+    static bool clipped = false;
+    if (clip && (!Device.m_hWnd || GetForegroundWindow() != Device.m_hWnd))
+        return;
     if (clip)
     {
         while (ShowCursor(FALSE) >= 0)
@@ -583,12 +589,17 @@ void CInput::clip_cursor(bool clip)
             rect.bottom = lr.y;
 
             ClipCursor(&rect);
+            clipped = true;
         }
     }
     else
     {
         while (ShowCursor(TRUE) < 0)
             ;
-        ClipCursor(nullptr);
+        if (clipped) // COOP: don't release another program's clip
+        {
+            ClipCursor(nullptr);
+            clipped = false;
+        }
     }
 }

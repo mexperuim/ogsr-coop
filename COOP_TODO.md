@@ -2,6 +2,14 @@
 
 HANDOFF.md is the up-to-date list; this file only tracks the milestones.
 
+## Decisions (user, 2026-12-08)
+- Death stays as it is: the host reloads a save (no revive / respawn).
+- The guest's armour bar is NOT missing (old note closed).
+- The small shake for a guest in a moving car is acceptable (closed).
+- Exoskeletons get an auto-test: put on and take off, both players.
+- Steam join: under a STALKER game the host owns on Steam (SoC, Clear Sky, CoP, STALKER 2; maybe Spacewar last);
+  the join code carries which one; the guest must own the same game. IP join stays.
+
 ## Now (M3)
 - [x] **Guest can shoot** — loadout copied from host's weapons; guest hits NPCs, host and gets shot (confirmed 2026-11-23)
 - [x] Host sees the guest's shots (weapon state events; auto-tested)

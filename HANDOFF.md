@@ -311,7 +311,7 @@ hostaway, heli, helirockets, npcview, talk, talkstalker, talkvillage, talkfx, ta
 2. Commit (git add -f gamedata/scripts/xr_meet.script), rebuild the 1.2 zip (python zipfile: Play Co-op.bat,
    README-COOP.txt, bin_x64_coop\xrEngine.exe, every git-tracked gamedata file; check no Windows username inside), extract
    into C:\Games\_FreshOGSR. Add xr_meet.script to the README's uninstall list.
-3. Open (user): HUD blue (armor) bar missing on the guest - probably only because the guest has no suit; check with one.
+3. CLOSED (user 2026-12-08: not missing): HUD blue (armor) bar missing on the guest - probably only because the guest has no suit; check with one.
 
 ## State right now
 - Committed 2026-12-01 (see git log): passenger seat, guest player items, backpack, story triggers, zone sounds,

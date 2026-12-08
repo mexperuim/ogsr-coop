@@ -1588,15 +1588,65 @@ function test_hero()
 	return true
 end
 
--- test part exofit (-coop_test_lua exofit, host, once; the guest runs -coop_test_exofit): the guest gets a rookie
--- outfit and an exoskeleton (exo1); the guest's own player scripts fit it (ui_ogse_exo_control): the guest logs the result
+-- test part exofit (-coop_test_lua exofit, host, each second; the guest runs -coop_test_exofit): the guest gets a rookie
+-- outfit and an exoskeleton (exo1) and fits / takes it off with its own player scripts (ui_ogse_exo_control); then the
+-- host does the same on its own player. Both log each step; each side logs the other's model change (COOP visual).
+-- Taking off = GA's inventory button (ui_ogse_exo_control's local detach_exo): the exoskeleton back into the bag, the
+-- outfit converted back (convert_outfit)
+function coop_exo_detach()
+	local o = db.actor:item_in_slot(6)
+	if not o then return false end
+	local w, e = get_string(o:section(), "without_exoskeleton"), get_string(o:section(), "exo_section")
+	if not (w and e and ui_ogse_exo_control.can_detach_exo(o:section())) then return false end
+	ogse.spawn_item_in_inv(e)
+	ui_ogse_exo_control.convert_outfit(o, w)
+	return true
+end
+local xf_step, xf_at = 0, 0
 function test_exofit()
 	if coop.guest_count() < 1 then return false end
-	local gid = coop.guest_id(1)
-	coop.spawn_for_guest(gid, "novice_outfit", 1, -1, 0, 0)
-	coop.spawn_for_guest(gid, "exo1", 1, -1, 0, 0)
-	log1("* COOP: test exofit: the guest gets a rookie outfit and an exoskeleton")
-	return true
+	local now = time_global()
+	if now < xf_at then return false end
+	local function find(sect)
+		local r
+		db.actor:iterate_inventory(function(_, it) if not r and it:section() == sect then r = it end end, nil)
+		return r
+	end
+	local worn = db.actor:item_in_slot(6)
+	if xf_step == 0 then
+		local gid = coop.guest_id(1)
+		coop.spawn_for_guest(gid, "novice_outfit", 1, -1, 0, 0)
+		coop.spawn_for_guest(gid, "exo1", 1, -1, 0, 0)
+		log1("* COOP: test exofit: the guest gets a rookie outfit and an exoskeleton")
+		-- the host's own turn starts once the guest is done (about 40 s)
+		xf_step, xf_at = 1, now + 45000
+	elseif xf_step == 1 then
+		ogse.spawn_item_in_inv("novice_outfit")
+		ogse.spawn_item_in_inv("exo1")
+		log1("* COOP: test exofit host: got a rookie outfit and an exoskeleton")
+		xf_step, xf_at = 2, now + 2000
+	elseif xf_step == 2 then
+		local o = find("novice_outfit")
+		if o then db.actor:move_to_slot(o, true) end
+		xf_step, xf_at = 3, now + 3000
+	elseif xf_step == 3 then
+		local e = find("exo1")
+		if worn and worn:section() == "novice_outfit" and e then
+			log1("* COOP: test exofit host: using the exoskeleton")
+			db.actor:eat(e)
+		end
+		xf_step, xf_at = 4, now + 8000
+	elseif xf_step == 4 then
+		local on = worn and worn:section() == "novice_outfit_exo1"
+		log1("* COOP: test exofit host: fit " .. (on and "PASS" or "FAIL") .. " (wearing [" .. (worn and worn:section() or "-") .. "])")
+		if on then log1("* COOP: test exofit host: taking it off: " .. tostring(coop_exo_detach())) end
+		xf_step, xf_at = 5, now + 8000
+	elseif xf_step == 5 then
+		local off = worn and worn:section() == "novice_outfit" and find("exo1") ~= nil
+		log1("* COOP: test exofit host: off " .. (off and "PASS" or "FAIL") .. " (wearing [" .. (worn and worn:section() or "-") .. "]; exoskeleton in the bag " .. tostring(find("exo1") ~= nil) .. ")")
+		return true
+	end
+	return false
 end
 
 -- test part banditcoat (-coop_test_lua banditcoat, host; guest -coop_test_wear bandit_plash): the guest wears the

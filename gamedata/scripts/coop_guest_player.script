@@ -636,6 +636,23 @@ function exofit_test_update()
 		if done or time_global() > exo_at + 20000 then
 			log1(string.format("* COOP: test exofit: %s (wearing [%s]; exo outfit in the bag %s; exoskeleton left %s)",
 				done and "PASS" or "FAIL", worn and worn:section() or "-", tostring(find("novice_outfit_exo1") ~= nil), tostring(find("exo1") ~= nil)))
+			exo_step, exo_at = (done and worn and worn:section() == "novice_outfit_exo1") and 3 or 9, time_global() + 6000
+		end
+	elseif exo_step == 3 and time_global() > exo_at then
+		-- take it off the way GA's inventory button does (ui_ogse_exo_control's local detach_exo)
+		local o = worn
+		local w, e = get_string(o:section(), "without_exoskeleton"), get_string(o:section(), "exo_section")
+		if w and e then
+			ogse.spawn_item_in_inv(e)
+			ui_ogse_exo_control.convert_outfit(o, w)
+		end
+		log1("* COOP: test exofit: taking it off")
+		exo_step, exo_at = 4, time_global()
+	elseif exo_step == 4 then
+		local off = worn and worn:section() == "novice_outfit" and find("exo1") ~= nil
+		if off or time_global() > exo_at + 15000 then
+			log1(string.format("* COOP: test exofit: off %s (wearing [%s]; exoskeleton in the bag %s)",
+				off and "PASS" or "FAIL", worn and worn:section() or "-", tostring(find("exo1") ~= nil)))
 			exo_step = 9
 		end
 	end
