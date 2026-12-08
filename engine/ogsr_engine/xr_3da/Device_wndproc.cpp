@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "XR_IOConsole.h"
 
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
@@ -17,6 +18,9 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
     }
     case WM_SYSCOMMAND: {
         // Prevent moving/sizing and power loss in fullscreen mode
+        // a window with a title bar (rs_fullscreen off) can be dragged
+        if ((wParam & 0xFFF0) == SC_MOVE && !psDeviceFlags.test(rsFullscreen))
+            return (false);
         switch (wParam)
         {
         case SC_MOVE:
@@ -27,6 +31,9 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
         return (false);
     }
     case WM_CLOSE: {
+        // the title bar's X (rs_fullscreen off) quits, as the main menu's Quit does
+        if (!psDeviceFlags.test(rsFullscreen) && Console)
+            Console->Execute("quit");
         result = 0;
         return (true);
     }

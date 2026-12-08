@@ -446,6 +446,24 @@ public:
     }
 };
 
+// rs_fullscreen: on = borderless full screen (the game's look), off = a window with a title bar (move / minimize / close);
+// switches at once (a device reset puts the window in its new form)
+class CCC_Fullscreen : public CCC_Mask
+{
+    using inherited = CCC_Mask;
+
+public:
+    CCC_Fullscreen(const char* N, Flags32* V, u32 M) : inherited(N, V, M) {}
+
+    void Execute(const char* args) override
+    {
+        const bool was = GetValue();
+        inherited::Execute(args);
+        if (was != GetValue() && Device.b_is_Ready)
+            Device.Reset();
+    }
+};
+
 class ENGINE_API CCC_HideConsole : public IConsole_Command
 {
 public:
@@ -525,7 +543,7 @@ void CCC_Register()
     CMD3(CCC_Token, "r_fps_lock", &g_dwFPSlimit, FpsLockToken);
 
     CMD3(CCC_Mask, "rs_v_sync", &psDeviceFlags, rsVSync);
-    //CMD3(CCC_Mask, "rs_fullscreen", &psDeviceFlags, rsFullscreen);
+    CMD3(CCC_Fullscreen, "rs_fullscreen", &psDeviceFlags, rsFullscreen);
     //CMD3(CCC_Mask, "rs_refresh_60hz", &psDeviceFlags, rsRefresh60hz);
     CMD3(CCC_Mask, "rs_stats", &psDeviceFlags, rsStatistic);
     CMD4(CCC_Float, "rs_vis_distance", &psVisDistance, 0.4f, 1.1f);

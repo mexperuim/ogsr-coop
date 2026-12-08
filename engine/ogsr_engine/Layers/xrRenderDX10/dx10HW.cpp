@@ -452,7 +452,12 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
     LONG_PTR dwWindowStyle = 0;
 
     // Set window properties depending on what mode were in.
-    static const bool bBordersMode = !!strstr(Core.Params, "-draw_borders");
+    // a title bar: -draw_borders, or Options > Video > Fullscreen off (rs_fullscreen)
+    const bool bBordersMode = !!strstr(Core.Params, "-draw_borders") || !psDeviceFlags.test(rsFullscreen);
+    // already a window with a title bar (the player may have moved it): it stays where it is
+    const bool had_borders = (GetWindowLongPtr(m_hWnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+    RECT old_rect{};
+    GetWindowRect(m_hWnd, &old_rect);
     //dwWindowStyle = WS_VISIBLE;
     if (bBordersMode)
         dwWindowStyle |= WS_BORDER | WS_DLGFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
@@ -493,15 +498,33 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
             (DesktopRect.right + dxgi_mode_desc.Width) / 2, 
             (DesktopRect.bottom + dxgi_mode_desc.Height) / 2);
     }
+    else if (bBordersMode)
+    {
+        // a window with a title bar: where it was, else centred on the desktop's free area
+        SetRect(&m_rcWindowBounds, 0, 0, dxgi_mode_desc.Width, dxgi_mode_desc.Height);
+        AdjustWindowRect(&m_rcWindowBounds, DWORD(dwWindowStyle), FALSE);
+        const int w = m_rcWindowBounds.right - m_rcWindowBounds.left, h = m_rcWindowBounds.bottom - m_rcWindowBounds.top;
+        int x, y;
+        if (had_borders)
+        {
+            x = old_rect.left;
+            y = old_rect.top;
+        }
+        else
+        {
+            RECT wa;
+            SystemParametersInfo(SPI_GETWORKAREA, 0, &wa, 0);
+            x = wa.left + (int(wa.right - wa.left) > w ? int(wa.right - wa.left - w) / 2 : 0);
+            y = wa.top + (int(wa.bottom - wa.top) > h ? int(wa.bottom - wa.top - h) / 2 : 0);
+        }
+        SetRect(&m_rcWindowBounds, x, y, x + w, y + h);
+    }
     else
     {
-        if (bBordersMode)
-            fYOffset = GetSystemMetrics(SM_CYCAPTION); // size of the window title bar
-
         SetRect(&m_rcWindowBounds, 0, 0, dxgi_mode_desc.Width, dxgi_mode_desc.Height);
     }
 
-    if (bBordersMode)
+    if (bBordersMode && (coop_tile_side() || bCenter))
         AdjustWindowRect(&m_rcWindowBounds, DWORD(dwWindowStyle), FALSE);
 
     SetWindowPos(m_hWnd, HWND_NOTOPMOST
@@ -510,7 +533,7 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
         , (m_rcWindowBounds.right - m_rcWindowBounds.left)
         , (m_rcWindowBounds.bottom - m_rcWindowBounds.top)
         
-        , /*SWP_SHOWWINDOW | */SWP_NOCOPYBITS | SWP_DRAWFRAME
+        , /*SWP_SHOWWINDOW | */SWP_NOCOPYBITS | SWP_DRAWFRAME | SWP_FRAMECHANGED
             | (strstr(Core.Params, "-coop_background") ? (SWP_NOACTIVATE | SWP_NOZORDER) : 0)); // COOP auto-test: stay behind
 }
 
