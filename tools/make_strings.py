@@ -95,6 +95,7 @@ S = [
 # the co-op panel
 ("coop_panel_name", "Your name (your guest character on any host)", "Ваше имя (ваш персонаж-гость на любом хосте)", "Ваше ім'я (ваш персонаж-гість на будь-якому хості)"),
 ("coop_panel_address", "Host address (IP, IP:port, or a Steam code)", "Адрес хоста (IP, IP:порт или Steam-код)", "Адреса хоста (IP, IP:порт або Steam-код)"),
+("coop_opt_borderless", "Borderless window", "Окно без рамки", "Вікно без рамки"),
 ("coop_panel_steam_code", "Steam code", "Steam-код", "Steam-код"),
 ("coop_panel_steam_copied",
  "Your Steam join code (copied to the clipboard):\\n%s\\nSend it to your friend, then host. Friends can also click Join Game on you in their Steam friends list while their co-op game is open. Steam runs as %s: your friend needs it on Steam too.",

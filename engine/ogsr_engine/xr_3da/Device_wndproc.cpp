@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "XR_IOConsole.h"
+#include "xr_input.h"
 
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
@@ -8,11 +9,21 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
     case WM_SYSKEYDOWN: {
         return true;
     }
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN: {
+        // a click on the game after the Windows key let the mouse go: the game has it again
+        CInput::win_key_release(false);
+        return (false);
+    }
     case WM_ACTIVATE: {
         OnWM_Activate(wParam, lParam);
         return (false);
     }
     case WM_SETCURSOR: {
+        // windowed: the title bar and edges get Windows' cursor; over the picture the game draws its own
+        if (LOWORD(lParam) != HTCLIENT && !psDeviceFlags.test(rsFullscreen))
+            return (false);
+        SetCursor(nullptr);
         result = 1;
         return (true);
     }

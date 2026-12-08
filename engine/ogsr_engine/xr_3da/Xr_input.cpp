@@ -167,6 +167,9 @@ void CInput::KeyUpdate()
         if (KBState[i])
             cbStack.back()->IR_OnKeyboardHold(i);
 
+    if ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000)
+        win_key_release(true);
+
     if (!b_altF4 && iGetAsyncKeyState(DIK_F4) && (iGetAsyncKeyState(DIK_RMENU) || iGetAsyncKeyState(DIK_LMENU)))
     {
         b_altF4 = TRUE;
@@ -553,8 +556,49 @@ u16 CInput::DikToChar(const int dik, const bool utf) const
 }
 
 // https://stackoverflow.com/a/36827574
+static bool g_menu_cursor = false;
+static bool g_win_key_released = false;
+
+bool CInput::mouse_free() { return g_win_key_released || g_menu_cursor; } // a menu frees it in either mode (other monitors, other windows)
+
+void CInput::win_key_release(bool released)
+{
+    if (released == g_win_key_released)
+        return;
+    g_win_key_released = released;
+    if (pInput)
+        pInput->refresh_mouse_mode();
+}
+
+void CInput::menu_cursor(bool shown)
+{
+    if (shown == g_menu_cursor)
+        return;
+    g_menu_cursor = shown;
+    if (pInput)
+        pInput->refresh_mouse_mode();
+}
+
+// the mouse's DirectInput mode follows: exclusive (the setting) hides and holds the Windows cursor, so a free mouse is
+// non-exclusive; then the cursor is clipped (or not) again
+void CInput::refresh_mouse_mode()
+{
+    static int applied = -1;
+    const int want = (is_exclusive_mode && !mouse_free()) ? 1 : 0;
+    if (pMouse && want != applied && Device.m_hWnd)
+    {
+        applied = want;
+        pMouse->Unacquire();
+        pMouse->SetCooperativeLevel(Device.m_hWnd, (want ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND | DISCL_NOWINKEY);
+        pMouse->Acquire();
+    }
+    clip_cursor(true);
+}
+
 void CInput::clip_cursor(bool clip)
 {
+    if (clip && mouse_free()) // windowed, in a menu: the mouse may leave the window
+        clip = false;
     // COOP: ClipCursor is system-wide - only confine the cursor while our window is the one in front. A window in the
     // background (auto-test windows, or the game alt-tabbed during loading) used to lock the user's cursor into its
     // rectangle at startup and after a device reset; WM_ACTIVATE clips it once the window really comes to the front.

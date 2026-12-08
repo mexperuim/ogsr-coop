@@ -25,6 +25,6 @@ public:
     void UpdateCursorPosition(const int _dx, const int _dy);
 
     bool IsVisible() const { return bVisible; }
-    void Show() { bVisible = true; }
-    void Hide() { bVisible = false; }
+    void Show();
+    void Hide();
 };

@@ -460,7 +460,11 @@ public:
         const bool was = GetValue();
         inherited::Execute(args);
         if (was != GetValue() && Device.b_is_Ready)
+        {
             Device.Reset();
+            if (pInput)
+                pInput->refresh_mouse_mode();
+        }
     }
 };
 

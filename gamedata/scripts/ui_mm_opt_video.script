@@ -25,7 +25,7 @@ function opt_video:InitControls(x, y, xml, handler)
 
 	-- COOP: Fullscreen (rs_fullscreen) again: unticked = a window with a title bar. Only the co-op engine has the setting.
 	if rawget(_G, "coop") then
-		xml:InitStatic("tab_video:cap_fullscreen", self)
+		xml:InitStatic("tab_video:cap_fullscreen", self):SetText(game.translate_string("coop_opt_borderless")) -- ticked: no title bar
 		local btn = xml:InitCheck("tab_video:check_fullscreen", self)
 		handler:Register(btn, "check_fullscreen")
 	end

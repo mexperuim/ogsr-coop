@@ -92,6 +92,13 @@ public:
     
     bool get_dik_name(int dik, LPSTR dest, int dest_sz) const;
     static void clip_cursor(bool clip);
+    // while a menu shows its cursor, the mouse is free (the title bar, other monitors and windows can be
+    // clicked); playing, it is held in the window as in full screen
+    static void menu_cursor(bool shown);
+    // the Windows key lets the mouse go (out of the window, to the taskbar...) until the game window is clicked again
+    static void win_key_release(bool released);
+    static bool mouse_free();
+    void refresh_mouse_mode();
 };
 
 extern ENGINE_API CInput* pInput;

@@ -521,7 +521,11 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
     }
     else
     {
-        SetRect(&m_rcWindowBounds, 0, 0, dxgi_mode_desc.Width, dxgi_mode_desc.Height);
+        // borderless: the screen's size fills it; a smaller resolution sits in the middle of the screen
+        const int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+        const int w = int(dxgi_mode_desc.Width), h = int(dxgi_mode_desc.Height);
+        const int x = sw > w ? (sw - w) / 2 : 0, y = sh > h ? (sh - h) / 2 : 0;
+        SetRect(&m_rcWindowBounds, x, y, x + w, y + h);
     }
 
     if (bBordersMode && (coop_tile_side() || bCenter))

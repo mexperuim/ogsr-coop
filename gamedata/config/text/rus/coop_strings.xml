@@ -199,6 +199,9 @@
 	<string id="coop_panel_address">
 		<text>Адрес хоста (IP, IP:порт или Steam-код)</text>
 	</string>
+	<string id="coop_opt_borderless">
+		<text>Окно без рамки</text>
+	</string>
 	<string id="coop_panel_steam_code">
 		<text>Steam-код</text>
 	</string>

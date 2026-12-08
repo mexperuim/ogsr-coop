@@ -199,6 +199,9 @@
 	<string id="coop_panel_address">
 		<text>Host address (IP, IP:port, or a Steam code)</text>
 	</string>
+	<string id="coop_opt_borderless">
+		<text>Borderless window</text>
+	</string>
 	<string id="coop_panel_steam_code">
 		<text>Steam code</text>
 	</string>

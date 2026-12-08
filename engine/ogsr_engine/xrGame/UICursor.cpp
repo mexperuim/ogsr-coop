@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "uicursor.h"
+#include "../xr_3da/xr_input.h"
 #include "ui/UIStatic.h"
 
 CUICursor::CUICursor()
@@ -58,6 +59,19 @@ void CUICursor::OnRender()
     m_static->SetWndPos(vPos);
     m_static->Update();
     m_static->Draw();
+}
+
+// windowed: a menu's cursor frees the mouse (CInput::menu_cursor)
+void CUICursor::Show()
+{
+    bVisible = true;
+    CInput::menu_cursor(true);
+}
+
+void CUICursor::Hide()
+{
+    bVisible = false;
+    CInput::menu_cursor(false);
 }
 
 Fvector2 CUICursor::GetCursorPosition() const { return vPos; }
