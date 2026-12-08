@@ -68,7 +68,7 @@ frame(c, a, 90, 330, 'Guest, seen by the host'); frame(c, b, W - 90 - b.width, 3
 save(c, '03_see_each_other.jpg')
 
 # 06 item animations
-c = Image.new('RGB', (W, H), BG); header(c, 'Item animations made for co-op', 'Your partner sees you eat, drink, heal, smoke, read the PDA and play music', 'NEW')
+c = Image.new('RGB', (W, H), BG); header(c, 'Item animations made for co-op', 'Your partner sees you eat, drink, heal, smoke, read the PDA and play music')
 G = ['guest_medkit_seen_by_host.gif', 'guest_antirad_seen_by_host.gif', 'guest_bandage_seen_by_host.gif', 'guest_pills_seen_by_host.gif',
      'guest_energy_drink_seen_by_host.gif', 'guest_canned_food_seen_by_host.gif', 'guest_smoking_seen_by_host.gif', 'guest_repair_kit_seen_by_host.gif',
      'guest_pda_seen_by_host.gif', 'guest_guitar_seen_by_host.gif']
@@ -79,12 +79,12 @@ for i, (g, lab) in enumerate(zip(G, L)):
 save(c, '04_item_animations.jpg')
 
 # 07 antirad + first-person smoking
-c = Image.new('RGB', (W, H), BG); header(c, 'New in 1.9.1', 'Antirad shot into the forearm, and smoking in first person', 'NEW')
+c = Image.new('RGB', (W, H), BG); header(c, 'Antirad and smoking', 'An injector shot into the forearm, and a cigarette on your own screen')
 a = fit(gif_frame('antirad_animation_closeup.gif', 15), 520, 680); frame(c, a, 90, 320, 'Antirad')
 b = fit(gif_frame('guest_antirad_seen_by_host.gif', 20), 520, 680); frame(c, b, 90 + a.width + 40, 320, 'In game')
 s = fit(gif_frame('guest_first_person_smoking.gif', 14), W - (90 + a.width + 40 + b.width + 40) - 90, 680)
 frame(c, s, W - 90 - s.width, 320, 'Smoking, first person')
-save(c, '05_new_in_1_9_1.jpg')
+save(c, '05_antirad_and_smoking.jpg')
 
 # 08 whole campaign
 c = backdrop(shot('guest_radiation_zone')); header(c, 'The whole campaign', 'All 23 story levels checked, travelling together')

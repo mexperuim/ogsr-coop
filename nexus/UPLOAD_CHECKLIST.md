@@ -17,7 +17,7 @@ Upload at https://next.nexusmods.com/games/stalkershadowofchernobyl?uploadMod=tr
 
 ## Images tab (in this order)
 1. `images/01_main.jpg` - set as the **main image** (thumbnail)
-2. `images/05_new_in_1_9_1.jpg` - "New in 1.9.1: antirad shot and first-person smoking"
+2. `images/05_antirad_and_smoking.jpg` - "Antirad shot and first-person smoking"
 3. `images/04_item_animations.jpg` - "Item animations made for co-op"
 4. `images/03_see_each_other.jpg` - "See your partner in full"
 5. `images/02_ride_together.jpg` - "Ride together"
