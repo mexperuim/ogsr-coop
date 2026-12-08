@@ -12,6 +12,13 @@ Weapons add-on work runs in its own session (stock engine bin_x64; keep launch c
 The game folder (and the repo inside it) was wiped 2026-12-04 by an installer. Source now lives in C:\Dev\ogsr-coop
 (private GitHub repo), rebuilt from the session logs; `tools/deploy.sh` installs only built files into the game.
 
+## Installs (2026-12-08) - only these two OGSR installs exist
+- `C:\Games\OGSR Gunslinger Addon` = mod development and test install: `sh tools/deploy.sh` (default target), Coop-AutoTest.ps1,
+  clip capture, weapon/SEVA tests.
+- `C:\Games\OGSR_Fresh` = clean stock GA 07.04.2026, no mods (game data hardlinked to the dev install). Copy it for a new rig.
+- `C:\Games\_FreshOGSR` and `C:\Games\OGSR` were removed; the user's campaign mods (S.G.C., OptiScaler) and saves are in
+  `C:\Games\_OGSR_saved_for_new_game`.
+
 ## Verified on the rebuilt engine (2026-12-05, user's saves "day 1. 06-05. cordon" / "...blood stone artifact")
 PASS one by one: fire, fireaimed, phys, rules, pickup, trade, quest, ammo, hostammo, gear, outfit, marks, names,
 integrity, artbelt, teleport, hud, scene, monsterfx, autodoc, devices, zonehit, suicide, relations, lamps, story,

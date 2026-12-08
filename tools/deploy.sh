@@ -1,9 +1,9 @@
 #!/bin/sh
 # Deploy the built co-op engine + co-op game files INTO a game install. Only built/shipped files go there - the source
 # and the git repo stay in this repo (a game installer once wiped a repo kept inside the game folder).
-# Usage (repo root): sh tools/deploy.sh "/c/Games/OGSR Gunslinger Addon"
+# Usage (repo root): sh tools/deploy.sh [game folder]   (default: the mod development install C:\Games\OGSR Gunslinger Addon)
 set -e
-GAME="${1:-/c/Games/OGSR Gunslinger Addon}"
+GAME="${1:-/c/Games/OGSR Gunslinger Addon}"   # default: the mod development install (HANDOFF "Installs")
 [ -f "$GAME/bin_x64/xrEngine.exe" ] || { echo "not a game folder: $GAME"; exit 1; }
 # only a game started from THIS folder blocks (another install may be running its own test)
 WIN_GAME=$(cd "$GAME" && pwd -W 2>/dev/null || echo "$GAME")
