@@ -1567,6 +1567,27 @@ function test_invuse()
 	return true
 end
 
+-- test part hero (-coop_test_lua hero, host; showcase pictures): the guest is put -coop_hero_dist m (default 5) ahead
+-- of the host's player, turned -coop_hero_turn degrees (default 70) from facing it, so its drawn weapon shows side-on
+local hero_step = 0
+function test_hero()
+	if coop.guest_count() < 1 then return false end
+	hero_step = hero_step + 1
+	if hero_step < 2 then return false end
+	local cl = command_line()
+	local dist = tonumber(string.match(cl, "%-coop_hero_dist%s+([%d%.]+)")) or 5
+	local turn = math.rad(tonumber(string.match(cl, "%-coop_hero_turn%s+(%-?[%d%.]+)")) or 70)
+	local d = db.actor:direction()
+	d.y = 0
+	d:normalize()
+	local hp = db.actor:position()
+	local pos = vector():set(hp.x + d.x * dist, hp.y, hp.z + d.z * dist)
+	local back = vector():set(-d.x, 0, -d.z)
+	coop.teleport_guest(coop.guest_id(1), pos, -back:getH() + turn)
+	log1("* COOP: test hero: the guest stands " .. dist .. " m ahead of the host, turned " .. math.deg(turn) .. " deg")
+	return true
+end
+
 -- test part exofit (-coop_test_lua exofit, host, once; the guest runs -coop_test_exofit): the guest gets a rookie
 -- outfit and an exoskeleton (exo1); the guest's own player scripts fit it (ui_ogse_exo_control): the guest logs the result
 function test_exofit()

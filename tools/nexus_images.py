@@ -43,39 +43,29 @@ def footer(c):
 
 def save(c, n): footer(c); c.save(os.path.join(OUT, n), quality=90); print(n)
 
-# 01 main image
-c = backdrop(shot('guest_campfire')); c = Image.blend(c, Image.new('RGB', (W, H), BG), 0.15)
-big = fit(shot('both_views_campfire'), 1780, 520); frame(c, big, (W - big.width) // 2, 470)
+# 01 main image: one screen, the host with a partner walking ahead (no split views anywhere)
+c = shot('host_and_partner_cordon').resize((W, H))
+grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
+for x in range(W): gd.line((x, 0, x, H), fill=max(0, int(230 - x * 0.32)))
+c = Image.composite(Image.new('RGB', (W, H), (12, 13, 9)), c, grad)
 d = ImageDraw.Draw(c)
-d.text((W // 2, 150), 'OGSR GUNSLINGER ADDON', font=font(96), fill=INK, anchor='mm')
-d.text((W // 2, 275), 'CO-OP', font=font(150), fill=HOT, anchor='mm')
-d.text((W // 2, 395), 'The whole campaign with a friend. Your own character, gear and health.', font=font(40, False), fill=INK, anchor='mm')
+d.text((90, 330), 'OGSR GUNSLINGER ADDON', font=font(64), fill=INK, anchor='lm')
+d.text((84, 455), 'CO-OP', font=font(190), fill=HOT, anchor='lm')
+d.text((92, 585), "Don't walk the Zone alone.", font=font(50), fill=INK, anchor='lm')
+d.text((92, 650), 'The whole campaign with a friend.', font=font(38, False), fill=SOFT, anchor='lm')
+d.text((92, 700), 'Your own character, gear and health.', font=font(38, False), fill=SOFT, anchor='lm')
 save(c, '01_main.jpg')
 
-# 02 two players
-c = backdrop(shot('both_views_bunker')); header(c, 'Two players, one Zone', 'One hosts the world and the story, the other joins with their own character')
-for i, (n, lab) in enumerate((('both_views_bunker', 'HOST  |  GUEST'), ('both_views_campfire', 'HOST  |  GUEST'))):
-    im = fit(shot(n), 1780, 330); frame(c, im, (W - im.width) // 2, 300 + i * 360, lab)
-save(c, '02_two_players.jpg')
-
-# 03 shared story
-c = backdrop(shot('host_talks_to_sidorovich')); header(c, 'The story is shared', 'Tasks, map marks, dialogs, rewards and cutscenes for both players')
-im = fit(shot('shared_tasks_pda_both'), 1780, 330); frame(c, im, (W - im.width) // 2, 295, 'Shared tasks: host and guest PDA')
-a = fit(shot('host_reward_choice'), 860, 340); b = fit(shot('guest_reward_choice'), 860, 340)
-frame(c, a, W // 2 - 30 - a.width, 660, 'Host picks a reward'); frame(c, b, W // 2 + 30, 660, 'Guest picks its own')
-save(c, '03_shared_story.jpg')
-
-# 04 riding together
-c = backdrop(shot('riding_together_car')); header(c, 'Ride together', 'Driver and passenger, and the passenger can lean out and shoot')
-for i, n in enumerate(('riding_together_car', 'car_both_views')):
-    im = fit(shot(n), 1780, 330); frame(c, im, (W - im.width) // 2, 300 + i * 360, 'HOST  |  GUEST')
-save(c, '04_ride_together.jpg')
+# 02 ride together (one screen)
+c = backdrop(shot('guest_in_car_seen_by_host')); header(c, 'Ride together', 'Driver and passenger, and the passenger can lean out and shoot')
+im = fit(shot('guest_in_car_seen_by_host'), 1500, 720); frame(c, im, (W - im.width) // 2, 300, 'Your partner in the passenger seat')
+save(c, '02_ride_together.jpg')
 
 # 05 see each other
 c = backdrop(shot('host_sees_guest_armed')); header(c, 'See your partner in full', 'Outfit, weapon and addons, aiming, firing, reloads, grenades, flashlight')
 a = fit(shot('host_sees_guest_armed'), 860, 600); b = fit(shot('guest_sees_host_talking'), 860, 600)
 frame(c, a, 90, 330, 'Guest, seen by the host'); frame(c, b, W - 90 - b.width, 330, 'Host at Sidorovich, seen by the guest')
-save(c, '05_see_each_other.jpg')
+save(c, '03_see_each_other.jpg')
 
 # 06 item animations
 c = Image.new('RGB', (W, H), BG); header(c, 'Item animations made for co-op', 'Your partner sees you eat, drink, heal, smoke, read the PDA and play music', 'NEW')
@@ -86,7 +76,7 @@ L = ['Medkit', 'Antirad', 'Bandage', 'Pills', 'Drinks', 'Canned food', 'Smoking'
 for i, (g, lab) in enumerate(zip(G, L)):
     im = ImageEnhance.Brightness(fit(gif_frame(g), 330, 300)).enhance(1.35); x = 95 + (i % 5) * 352 + (330 - im.width) // 2; y = 300 + (i // 5) * 370
     frame(c, im, x, y); ImageDraw.Draw(c).text((95 + (i % 5) * 352 + 165, y + 325), lab, font=font(32), fill=INK, anchor='mm')
-save(c, '06_item_animations.jpg')
+save(c, '04_item_animations.jpg')
 
 # 07 antirad + first-person smoking
 c = Image.new('RGB', (W, H), BG); header(c, 'New in 1.9.1', 'Antirad shot into the forearm, and smoking in first person', 'NEW')
@@ -94,7 +84,7 @@ a = fit(gif_frame('antirad_animation_closeup.gif', 15), 520, 680); frame(c, a, 9
 b = fit(gif_frame('guest_antirad_seen_by_host.gif', 20), 520, 680); frame(c, b, 90 + a.width + 40, 320, 'In game')
 s = fit(gif_frame('guest_first_person_smoking.gif', 14), W - (90 + a.width + 40 + b.width + 40) - 90, 680)
 frame(c, s, W - 90 - s.width, 320, 'Smoking, first person')
-save(c, '07_new_in_1_9_1.jpg')
+save(c, '05_new_in_1_9_1.jpg')
 
 # 08 whole campaign
 c = backdrop(shot('guest_radiation_zone')); header(c, 'The whole campaign', 'All 23 story levels checked, travelling together')
@@ -104,4 +94,4 @@ for t in ('Shared quests and rewards', 'Same NPCs, fights, loot and weather', 'A
           'Own inventory, health, radiation, food, sleep', 'Trade with each other', 'Encrypted, optional password',
           'Tailscale, ZeroTier, Radmin VPN or a port', 'Single-player stays untouched'):
     d.text((1060, y), '+', font=font(40), fill=HOT, anchor='lm'); d.text((1105, y), t, font=font(36, False), fill=INK, anchor='lm'); y += 82
-save(c, '08_whole_campaign.jpg')
+save(c, '06_whole_campaign.jpg')

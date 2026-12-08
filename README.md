@@ -85,7 +85,7 @@ Download the zip from **[Releases](../../releases/latest)** and follow `README-C
 
 ## Community
 
-OGSR Gunslinger Addon itself (downloads, updates, support) lives on the official **[OGSR Discord](https://discord.com/servers/ogsr-508530704674455562)**.
+OGSR Gunslinger Addon itself (downloads, updates, support) lives on the official **[OGSR Discord](https://discord.gg/ogsr-508530704674455562)**.
 Questions about the addon go to its English OGSR-GA discussion channel there.
 
 ## Repository
