@@ -1238,7 +1238,8 @@ void CLevel::script_register(lua_State* L)
     module(L, "coop")[(def("saved_name", &coop_saved_name), def("saved_address", &coop_saved_address), def("take_refusal", &coop_take_refusal),
                        def("panel_requested", &coop_panel_requested), def("mode", &coop_mode), def("launch_host", &coop_launch_host),
                        def("launch_guest", &coop_launch_guest), def("saved_password", &coop_saved_password),
-                       def("set_password", &coop_set_password))];
+                       def("set_password", &coop_set_password), def("steam_start", &coop_steam_start), def("steam_code", &coop_steam_code),
+                       def("steam_game", &coop_steam_game), def("steam_join_request", &coop_steam_join_request))];
 
     module(L, "relation_registry")[(def("community_goodwill", &g_community_goodwill), def("set_community_goodwill", &g_set_community_goodwill),
                                    def("change_community_goodwill", &g_change_community_goodwill), def("get_personal_goodwill", &g_get_personal_goodwill),

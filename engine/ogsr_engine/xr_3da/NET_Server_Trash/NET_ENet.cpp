@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "NET_ENet.h"
+#include "NET_Steam.h"
 
 #include <enet/enet.h>
 #include <thread>
@@ -568,6 +569,13 @@ bool XRNetServer::Listen(u16 port, IXRNetServerSink* sink)
     impl->sink = sink;
     impl->worker = std::thread([this] { impl->loop(); });
     Msg("* XRNET: listening on port [%u]%s", port, xrnet_password().empty() ? "" : " (password set)");
+    // -coop_steam <appid>: friends can also join through Steam (the bridge feeds them into this server on 127.0.0.1)
+    if (const char* p = strstr(Core.Params, "-coop_steam "))
+    {
+        u32 app = 0;
+        sscanf(p + xr_strlen("-coop_steam "), "%u", &app);
+        xrsteam_start_host(app, port);
+    }
     return true;
 }
 
@@ -875,6 +883,11 @@ const char* xrnet_connect_address()
     static string64 addr;
     addr[0] = 0;
     sscanf(p + xr_strlen("-coop_connect "), "%63s", addr);
+    // a Steam join code: the ENet client connects to the local end of the Steam bridge (xrnet_port)
+    u32 app;
+    u64 id;
+    if (xrsteam_parse_code(addr, app, id))
+        return "127.0.0.1";
     return addr[0] ? addr : nullptr;
 }
 
@@ -882,6 +895,20 @@ bool xrnet_is_guest() { return !strstr(Core.Params, "-coop_nettest") && strstr(C
 
 u16 xrnet_port()
 {
+    if (const char* p = strstr(Core.Params, "-coop_connect "))
+    {
+        string64 code = "";
+        sscanf(p + xr_strlen("-coop_connect "), "%63s", code);
+        u32 app;
+        u64 id;
+        if (xrsteam_parse_code(code, app, id))
+        {
+            const u16 port = xrsteam_start_guest(app, id);
+            if (!port)
+                Msg("! STEAM: can't join through Steam: %s", xrsteam_last_error());
+            return port;
+        }
+    }
     if (const char* p = strstr(Core.Params, "-coop_port "))
     {
         u32 port = 0;

@@ -97,6 +97,9 @@
 	<string id="coop_news_hosted">
 		<text>Co-op game hosted. Friends join with your IP address (UDP port %s).</text>
 	</string>
+	<string id="coop_news_hosted_steam">
+		<text>Co-op game hosted. Friends join with your IP address (UDP port %s), or through Steam: Join Game on you in their Steam friends list, or your Steam code %s</text>
+	</string>
 	<string id="coop_news_host_here">
 		<text>%s is here.</text>
 	</string>
@@ -194,7 +197,16 @@
 		<text>Your name (your guest character on any host)</text>
 	</string>
 	<string id="coop_panel_address">
-		<text>Host address (IP, or IP:port)</text>
+		<text>Host address (IP, IP:port, or a Steam code)</text>
+	</string>
+	<string id="coop_panel_steam_code">
+		<text>Steam code</text>
+	</string>
+	<string id="coop_panel_steam_copied">
+		<text>Your Steam join code (copied to the clipboard):\n%s\nSend it to your friend, then host. Friends can also click Join Game on you in their Steam friends list while their co-op game is open. Steam runs as %s: your friend needs it on Steam too.</text>
+	</string>
+	<string id="coop_panel_steam_off">
+		<text>No Steam join: %s</text>
 	</string>
 	<string id="coop_panel_password">
 		<text>Password (optional; host and guest type the same one)</text>
@@ -212,7 +224,7 @@
 		<text>Join</text>
 	</string>
 	<string id="coop_panel_help">
-		<text>Host a save: pick the save to play; the game restarts into it, ready for a friend to join.\nHost new game: the same, with a new game.\nJoin: enter your name and the host's address; the game restarts and joins the host's game.</text>
+		<text>Host a save: pick the save to play; the game restarts into it, ready for a friend to join.\nHost new game: the same, with a new game.\nJoin: enter your name and the host's address; the game restarts and joins the host's game.\nSteam: press Steam code and send it to your friend (no IP or ports needed), or friends click Join Game on you in Steam.</text>
 	</string>
 	<string id="coop_panel_hosting">
 		<text>You are hosting. Start a new game or load a save; your friend joins with your IP address (UDP port 5445 must be open).</text>
@@ -230,7 +242,7 @@
 		<text>Could not start the game.</text>
 	</string>
 	<string id="coop_panel_need_address">
-		<text>Enter the host's IP address.</text>
+		<text>Enter the host's IP address or Steam code.</text>
 	</string>
 	<string id="coop_need_coop_build">
 		<text>Co-op needs the co-op version of the game (bin_x64_coop).</text>

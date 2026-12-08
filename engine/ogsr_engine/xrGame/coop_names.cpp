@@ -6,6 +6,7 @@
 #include "coop_names.h"
 #include "string_table.h"
 #include "../xr_3da/NET_Server_Trash/NET_ENet.h"
+#include "../xr_3da/NET_Server_Trash/NET_Steam.h"
 #include <random>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
@@ -236,6 +237,50 @@ LPCSTR coop_saved_address()
     return s.c_str();
 }
 
+// Steam join (NET_Steam.h) ------------------------------------------------------------------------------------------
+static void clipboard_set(LPCSTR text)
+{
+    if (!OpenClipboard(nullptr))
+        return;
+    EmptyClipboard();
+    const size_t n = xr_strlen(text) + 1;
+    if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, n))
+    {
+        memcpy(GlobalLock(h), text, n);
+        GlobalUnlock(h);
+        if (!SetClipboardData(CF_TEXT, h))
+            GlobalFree(h);
+    }
+    CloseClipboard();
+}
+
+// start Steam (the menu: so a friend's "Join Game" / invite reaches us); "" = running, else why not
+LPCSTR coop_steam_start()
+{
+    if (strstr(Core.Params, "-coop_background")) // auto-test runs: no Steam
+        return "off";
+    const xr_string app = ident_read("steam", "appid"); // the game of the last Steam join, else the first STALKER owned
+    return xrsteam_init(app.empty() ? 0 : (u32)atoi(app.c_str()));
+}
+
+// the host's join code ("steam:<appid>:<id>", also put on the clipboard), or why there's none (no "steam:" in front)
+LPCSTR coop_steam_code()
+{
+    static string512 s;
+    LPCSTR err = coop_steam_start();
+    if (*err)
+    {
+        xr_strcpy(s, err);
+        return s;
+    }
+    xr_sprintf(s, "steam:%u:%llu", xrsteam_appid(), xrsteam_my_id());
+    clipboard_set(s);
+    return s;
+}
+
+LPCSTR coop_steam_game() { return xrsteam_appid() ? xrsteam_game_name(xrsteam_appid()) : ""; }
+LPCSTR coop_steam_join_request() { return xrsteam_take_join_request(); }
+
 LPCSTR coop_take_refusal()
 {
     static xr_string s;
@@ -313,11 +358,15 @@ LPCSTR coop_launch_host(LPCSTR save)
 {
     if (save && (strchr(save, '(') || strchr(save, ')') || strchr(save, '/')))
         return tr("coop_panel_bad_save_name");
+    // Steam running here (the menu starts it): the hosted game takes Steam joins too, under the same game
+    string32 steam = "";
+    if (xrsteam_appid())
+        xr_sprintf(steam, " -coop_steam %u", xrsteam_appid());
     string512 args;
     if (save && *save)
-        xr_sprintf(args, "-multi_instances -coop_listen -start server(%s/single/alife/load)client(localhost)", save);
+        xr_sprintf(args, "-multi_instances -coop_listen%s -start server(%s/single/alife/load)client(localhost)", steam, save);
     else
-        xr_sprintf(args, "-multi_instances -coop_listen -start server(all/single/alife/new)client(localhost)");
+        xr_sprintf(args, "-multi_instances -coop_listen%s -start server(all/single/alife/new)client(localhost)", steam);
     if (!coop_relaunch(args))
         return tr("coop_panel_cant_start");
     Console->Execute("quit");
@@ -332,7 +381,22 @@ LPCSTR coop_launch_guest(LPCSTR name_typed, LPCSTR address)
         return coop_kick_text(ckBadName);
     string64 host = "";
     u32 port = 0;
-    if (!address || sscanf(address, " %63[^: ]:%u", host, &port) < 1 || !host[0])
+    u32 steam_app;
+    u64 steam_host;
+    const bool steam = xrsteam_parse_code(address, steam_app, steam_host);
+    if (steam)
+    {
+        // Steam must start under the host's game here (the guest owns it too); the joining game starts it again
+        static string512 err;
+        xr_strcpy(err, xrsteam_init(steam_app));
+        if (err[0])
+            return err;
+        string32 app;
+        xr_sprintf(app, "%u", steam_app);
+        ident_write("steam", "appid", app);
+        xr_sprintf(host, "steam:%u:%llu", steam_app, steam_host);
+    }
+    else if (!address || sscanf(address, " %63[^: ]:%u", host, &port) < 1 || !host[0])
         return tr("coop_panel_need_address");
     xr_string n, k;
     coop_identity(n, k, name); // saves the name (and makes our claim key the first time)

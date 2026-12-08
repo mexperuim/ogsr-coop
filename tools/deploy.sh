@@ -12,6 +12,7 @@ if powershell -NoProfile -Command "Get-Process xrEngine -ErrorAction SilentlyCon
 fi
 mkdir -p "$GAME/bin_x64_coop"
 cp engine/bin_x64/xrEngine.exe engine/bin_x64/xrEngine.pdb "$GAME/bin_x64_coop/"
+cp engine/redist/steam_api64.dll "$GAME/bin_x64_coop/"   # Steam join (Valve redistributable)
 for f in OpenAL32.dll dbghelp.dll discord-rpc.dll ffx_fsr2_api_dx11_x64.dll ffx_fsr2_api_x64.dll nvngx_dlss.dll splash.png; do
     [ -f "$GAME/bin_x64/$f" ] && cp "$GAME/bin_x64/$f" "$GAME/bin_x64_coop/"
 done

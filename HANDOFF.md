@@ -727,3 +727,17 @@ fsgame_guest.ltx (the engine makes it), no Coop-Launch.ps1. The Start Coop*.bat 
 Release rule (user): nothing shipped may contain the user's Windows user name or personal paths (check PDBs, logs and
 configs; engine screenshots are named ss_<user>_...). Testing: precise, only the parts being changed (`-Tests ...`), full run before commit.
 Accepted as-is by the user: bodies land ~1-3 m apart per screen (snapping was tried and reverted).
+
+## Steam join (2026-12-08, not yet tested between two Steam accounts)
+- Engine: `xr_3da/NET_Server_Trash/NET_Steam.cpp` carries ENet's datagrams over ISteamNetworkingMessages (Steam relay);
+  the co-op protocol is unchanged. `steam_api64.dll` (Valve redistributable, `engine/redist/`) is loaded at run time;
+  deploy.sh and make_release.py ship it in `bin_x64_coop`.
+- Join code `steam:<appid>:<steamid64>`. Host tries SoC 4500, CS 20510, CoP 41700, STALKER 2 1643320, then Spacewar 480;
+  the guest must own the code's game. The main menu starts Steam (not with -coop_background); hosting then adds
+  `-coop_steam <appid>`; the guest relaunches with `-coop_connect steam:...`. Panel: "Steam code" button (copies it).
+  Rich presence `connect` = the code, so friends get Join Game / Invite in the Steam friends list (their co-op game
+  must already be open; no Shift+Tab overlay, since Steam didn't launch the exe).
+- One PC can't test the Steam hop (Steam refuses a self-connection). `-coop_steam_fake` swaps the hop for local UDP:
+  `Coop-AutoTest.ps1 -HostExtra -coop_steam,0,-coop_steam_fake -GuestExtra -coop_steam_fake -Connect steam:480:1`
+  (PASS incl. rejoin). The user owns SoC on Steam, so codes here are `steam:4500:...`.
+- Still to do: a real test with a friend on another PC and Steam account.

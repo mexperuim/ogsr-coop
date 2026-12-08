@@ -35,7 +35,8 @@ param(
     [ValidateSet("", "eng", "rus", "ukr")]
     [string]$Lang = "",          # co-op text language for both sides this run (-coop_lang_rus / -coop_lang_ukr)
     [string[]]$HostExtra = @(),  # extra command-line switches for the host (e.g. -coop_car_20hz), to compare variants
-    [string[]]$GuestExtra = @()  # ... and for the guest
+    [string[]]$GuestExtra = @(), # ... and for the guest
+    [string]$Connect = "127.0.0.1" # the guest joins this (an IP, or a Steam code steam:<appid>:<id>: then the host needs -HostExtra -coop_steam,<appid>)
 )
 
 $ErrorActionPreference = "Stop"
@@ -298,7 +299,7 @@ Write-Host "[autotest] host load : $($result.Host)"
 
 $G = @{ Name = "GUEST"; LogDir = $GuestLogDir; Since = (Get-Date).AddSeconds(-1); Log = $null; Proc = $null }
 if ($result.Host -eq "OK") {
-    $script:GuestArgList = @("-multi_instances", "-fsltx", "fsgame_guest.ltx", "-coop_connect", "127.0.0.1") + $portArgs + $tileGuest + @("-start", "server(all/single/alife/new)client(localhost)")
+    $script:GuestArgList = @("-multi_instances", "-fsltx", "fsgame_guest.ltx", "-coop_connect", $Connect) + $portArgs + $tileGuest + @("-start", "server(all/single/alife/new)client(localhost)")
     $G.Proc = Start-Process -FilePath $Exe -WorkingDirectory $Bin -PassThru -ArgumentList $script:GuestArgList
     $result.Guest = Wait-Stage $G "End of synchronization" $StageTimeoutSec
     Write-Host "[autotest] guest join: $($result.Guest)"

@@ -14,7 +14,8 @@ version = m.group(1).decode()
 
 files = [("Play Co-op.bat", os.path.join("release_src", "Play Co-op.bat")),
          ("README-COOP.txt", readme),
-         ("bin_x64_coop/xrEngine.exe", os.path.join("engine", "bin_x64", "xrEngine.exe"))]
+         ("bin_x64_coop/xrEngine.exe", os.path.join("engine", "bin_x64", "xrEngine.exe")),
+         ("bin_x64_coop/steam_api64.dll", os.path.join("engine", "redist", "steam_api64.dll"))]  # Steam join
 tracked = subprocess.run(["git", "ls-files", "gamedata"], capture_output=True, text=True, check=True).stdout.split()
 files += [(t, t) for t in tracked]
 

@@ -25,6 +25,8 @@ function coop_panel:__init() super()
 	self:Register(xml:Init3tButton("form:btn_host_new", form), "btn_host_new")
 	self:Register(xml:Init3tButton("form:btn_join", form), "btn_join")
 	self:Register(xml:Init3tButton("form:btn_cancel", form), "btn_cancel")
+	self:Register(xml:Init3tButton("form:btn_steam_code", form), "btn_steam_code")
+	self:AddCallback("btn_steam_code", ui_events.BUTTON_CLICKED, self.OnSteamCode, self)
 	self:AddCallback("btn_host", ui_events.BUTTON_CLICKED, self.OnHost, self)
 	self:AddCallback("btn_host_new", ui_events.BUTTON_CLICKED, self.OnHostNew, self)
 	self:AddCallback("btn_join", ui_events.BUTTON_CLICKED, self.OnJoin, self)
@@ -68,6 +70,8 @@ end
 -- full-screen game to the front)
 function coop_panel:Update()
 	CUIScriptWnd.Update(self)
+	local steam_join = coop.steam_join_request()
+	if steam_join ~= "" then self:JoinSteamCode(steam_join) end
 	local show = self.check_show_pw:GetCheck()
 	if show ~= (self.pw_shown or false) then
 		self.pw_shown = show
@@ -137,6 +141,25 @@ function coop_panel:OnJoin()
 	coop.set_password(self.edit_password:GetText())
 	local err = coop.launch_guest(self.edit_name:GetText(), self.edit_address:GetText())
 	if err ~= "" then self.status:SetText("%c[255,255,90,70]" .. err) end
+end
+
+-- Steam code: this player's join code (copied to the clipboard) for the friend; hosting then takes Steam joins too
+function coop_panel:OnSteamCode()
+	local code = coop.steam_code()
+	if string.sub(code, 1, 6) == "steam:" then
+		local t = string.gsub(tr("coop_panel_steam_copied"), "%%s", function() return code end, 1)
+		t = string.gsub(t, "%%s", function() return coop.steam_game() end, 1)
+		self.status:SetText(t)
+	else
+		local t = string.gsub(tr("coop_panel_steam_off"), "%%s", function() return code end, 1)
+		self.status:SetText("%c[255,255,90,70]" .. t)
+	end
+end
+
+-- a "Join Game" click on the host in Steam (or an accepted Steam invite): join with that code
+function coop_panel:JoinSteamCode(code)
+	self.edit_address:SetText(code)
+	self:OnJoin()
 end
 
 function coop_panel:OnBack()

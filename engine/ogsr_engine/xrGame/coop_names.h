@@ -29,7 +29,11 @@ LPCSTR coop_take_refusal(); // why the host last refused us ("" = it didn't); cl
 bool coop_panel_requested(); // -coop_panel: open the panel at the main menu
 LPCSTR coop_mode(); // "host" / "guest" / ""
 LPCSTR coop_launch_host(LPCSTR save); // "" = new game
-LPCSTR coop_launch_guest(LPCSTR name, LPCSTR address);
+LPCSTR coop_launch_guest(LPCSTR name, LPCSTR address); // address: an IP[:port] or a Steam join code
+LPCSTR coop_steam_start(); // "" = Steam running (friends' "Join Game" reaches us), else why not
+LPCSTR coop_steam_code(); // "steam:<appid>:<id>" (copied to the clipboard), else why not
+LPCSTR coop_steam_game(); // the game Steam runs as ("" = none)
+LPCSTR coop_steam_join_request(); // a "Join Game" / accepted invite in Steam: the host's code, once
 void coop_guest_back_to_panel(LPCSTR why);
 LPCSTR coop_saved_password();
 void coop_set_password(LPCSTR pw); // saves it and hands it to the network layer

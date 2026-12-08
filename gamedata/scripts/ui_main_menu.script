@@ -64,6 +64,16 @@ function main_menu:Update()
 		self.coop_checked = true
 		local coop = rawget(_G, "coop") -- nil in the regular (single-player) build
 		if coop and coop.panel_requested() and not level.present() then self:OnButton_coop_clicked() end
+		-- Steam (if it runs and steam_api64.dll is there): friends can join us, and our "Join Game" clicks reach us
+		if coop and coop.mode() == "" and not level.present() then coop.steam_start() end
+	end
+	local coop = rawget(_G, "coop")
+	if coop and coop.mode() == "" then
+		local steam_join = coop.steam_join_request()
+		if steam_join ~= "" then
+			self:OnButton_coop_clicked()
+			self.coop_dlg:JoinSteamCode(steam_join)
+		end
 	end
 	local screen = device()
 	local new_ar = screen.width / screen.height

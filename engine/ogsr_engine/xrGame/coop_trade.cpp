@@ -1,5 +1,6 @@
 #include "stdafx.h"
 u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an address can repeat after a rejoin)
+#include "../xr_3da/NET_Server_Trash/NET_Steam.h"
 #include "ai/trader/ai_trader.h"
 #include "ai/trader/trader_animation.h"
 #include "Helicopter.h"
@@ -4696,6 +4697,12 @@ void coop_news_update()
         {
             const CSE_Abstract* me = Level().coop_cse(Actor()->ID()); // our name, as the host knows us
             coop_notice(coop_msg("coop_news_joined", {me && me->name_replace()[0] ? me->name_replace() : "player"}).c_str());
+        }
+        else if (xrsteam_appid())
+        {
+            string64 code;
+            xr_sprintf(code, "steam:%u:%llu", xrsteam_appid(), xrsteam_my_id());
+            coop_notice(coop_msg("coop_news_hosted_steam", {std::to_string(xrnet_port()).c_str(), code}).c_str());
         }
         else
             coop_notice(coop_msg("coop_news_hosted", {std::to_string(xrnet_port()).c_str()}).c_str());

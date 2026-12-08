@@ -215,6 +215,7 @@
     <ClInclude Include="NET_Server_Trash\NET_Messages.h" />
     <ClInclude Include="NET_Server_Trash\NET_Server.h" />
     <ClInclude Include="NET_Server_Trash\NET_ENet.h" />
+    <ClInclude Include="NET_Server_Trash\NET_Steam.h" />
     <ClInclude Include="NET_Server_Trash\NET_Shared.h" />
     <ClInclude Include="NET_Server_Trash\NET_utils.h" />
     <ClInclude Include="os_clipboard.h" />
@@ -295,6 +296,7 @@
     <ClCompile Include="NET_Server_Trash\NET_Client.cpp" />
     <ClCompile Include="NET_Server_Trash\NET_Server.cpp" />
     <ClCompile Include="NET_Server_Trash\NET_ENet.cpp" />
+    <ClCompile Include="NET_Server_Trash\NET_Steam.cpp" />
     <ClCompile Include="enet\callbacks.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
