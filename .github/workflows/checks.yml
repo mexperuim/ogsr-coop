@@ -54,7 +54,9 @@ jobs:
     # The co-op engine (Release x64), the way build_engine.cmd builds it. Long: runs on
     # pull requests that touch the engine, on main, and by hand.
     if: github.event_name != 'release' && github.event_name != 'schedule'
-    runs-on: windows-latest
+    # Visual Studio 2022 (toolset v143), as the release is built. windows-latest has VS 2026,
+    # whose MSVC 14.5x rejects incomplete types in xrGame's *_memory_manager_inline.h (C2027).
+    runs-on: windows-2022
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
