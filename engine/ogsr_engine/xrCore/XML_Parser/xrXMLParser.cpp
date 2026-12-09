@@ -131,6 +131,16 @@ bool CXml::Init(LPCSTR path_alias, LPCSTR path, LPCSTR _xml_filename)
 //инициализация и загрузка XML файла
 bool CXml::Init(LPCSTR path, LPCSTR xml_filename)
 {
+    // COOP: a guest keeps its own copy of the file the game rewrites at run time (coop_guest_player.script) - two
+    // games on one PC would otherwise race on it
+    string_path guest_fn;
+    if (strstr(Core.Params, "-coop_connect") && strstr(xml_filename, "ui_dynamic.xml"))
+    {
+        strcpy_s(guest_fn, xml_filename);
+        *strstr(guest_fn, "ui_dynamic.xml") = 0;
+        strcat_s(guest_fn, "ui_dynamic_guest.xml");
+        xml_filename = guest_fn;
+    }
     strcpy_s(m_xml_file_name, xml_filename);
     // Load and parse xml file
 

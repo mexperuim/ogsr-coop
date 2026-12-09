@@ -1,7 +1,7 @@
 -- COOP quest tests: one regression test per quest, run on the host by Coop-QuestTests.ps1
 -- (Coop-AutoTest.ps1 -Tests qt -Quest <id>; engine: -coop_test_lua qt -coop_qtest <id>).
 --
--- Each test is data: the save it loads, the task it watches, and steps run in order, one a second.
+-- Each test is data: the save it loads (jump = "<level>": then a shared level change there first), the task it watches, and steps run in order, one a second.
 -- The steps do what a GUEST would do (carry the quest item, talk to the NPC, kill the target); the quest must move
 -- on as it does for the host's own player. The last line is "* COOP: test qt: PASS|FAIL <id> ...". The harness then
 -- checks the guest's PDA holds the same task states as the host's (its "quest: guest [task] states" log line).
@@ -13,6 +13,7 @@
 --   { "go", npc = "<name part>" }          the party (host + the guest next to it) moves next to that NPC; waits until
 --                                           it is online
 --   { "host_away" }                         move the host's player 60 m off (checks near "the actor" must use the guest)
+--   (npc = "<name part>" matches names containing it; "=<name>" only that exact name)
 --   { "talk", npc = "<name part>", picks = { "<phrase id>", ... } }
 --                                           the guest walks up and talks; each time one of the picks is offered it is
 --                                           chosen; when none is, the talk ends
@@ -71,6 +72,1638 @@ Q.wounded_flash = { save = "day 1. 06-18. cordon", task = nil,
 		{ "wait_info", "tutorial_wounded_give_info" },
 	} }
 
+-- Cordon (rest) / Garbage / Agroprom / Dark Valley (drafted from the game files 2026-12-08) ---------------------------
+
+-- DRAFT A (research only, not deployed): quest tests for Cordon (rest), Garbage, Agroprom (+underground),
+-- Dark Valley + X18. Same format as gamedata\scripts\coop_qtest.script; paste the entries under the matching
+-- level comment there.
+--
+-- Paths: scripts\X:N = C:\Games\OGSR_DevRig\_appdata_\scripts\X line N (the rig's copy, co-op overrides
+-- included); dialogs_*.xml:N = ...\_appdata_\config\gameplay\dialogs_*.xml, line of <dialog id=...>.
+--
+-- Two things these tests depend on (from HANDOFF.md, "turn-ins for the whole party", coop_party.cpp):
+--   * WHILE A DIALOG RUNS, db.actor:object(sect) / first_speaker:object(sect) also finds a guest's item, and
+--     transfer/relocate "out" takes it from whoever holds it. So item PRECONDITIONS on dialogs work with the
+--     item in the guest's bag -> those turn-in tests are expected to PASS.
+--   * OUTSIDE a dialog (task <function_complete> checks, run on the host's actor update) db.actor:object() is the
+--     host's bag only -> the "found it" objective never ticks when only the guest holds it -> known gap.
+--   * iterate_inventory is host-only EVEN inside a dialog (HANDOFF: "Not covered: scripts counting items by
+--     iterating the inventory").
+-- NPC names: object names are not in the unpacked files (all.spawn). Names marked (seen) were in a rig log
+-- ("stalkers near: ..."); the rest are guesses from the profile / story id, so they are substrings.
+-- Talk picks: player phrases only (odd depth in an NPC start_dialog, even depth after the dialog id in an
+-- actor_dialog). Extra ids in a pick list are harmless (only offered ones are picked, first listed wins).
+
+-- Cordon ----------------------------------------------------------------------------------------------------------
+
+-- Wolf's dynamite: item check outside a dialog. pma_escape.script:438 have_esc_dynamite = db.actor:object("dynamite")
+-- (host only) is the task step (tasks_escape.xml:306) that sets esc_dinamit_pma_gain; the turn-in dialog
+-- esc_dinamit_to_volk_end (dialogs_escape.xml:4051) needs has_info esc_dinamit_pma_gain, so it stays hidden too.
+-- Expected: known gap (same as blood_stone).
+Q.wolf_dynamite = { save = "day 1. 07-14. cordon", task = "esc_rma_dinamit_to_volk",
+	about = "Get Wolf the dynamite: the guest carries the dynamite - the 'found it' step must tick",
+	known = "the task step checks the host's bag only (pma_escape.script:438 have_esc_dynamite)",
+	steps = {
+		{ "info", "esc_dinamit_pma_start" },
+		{ "guest_item", "dynamite" },
+		{ "wait_info", "esc_dinamit_pma_gain" },
+		{ "task", "x,2" },
+	} }
+
+-- Fox (replaces the TODO): two NPC start_dialog talks, escape_fox_hello_dialog (dialogs_escape.xml:2218, start_dialog
+-- of esc_fox). Talk 1: [13] (dont_has escape_fox_heal) -> NPC 5 -> [55] precondition dialogs.actor_have_medkit
+-- (party-aware in a dialog) -> escape_dialog.transfer_medikit_to_fox gives escape_fox_heal (escape_dialog.script:251).
+-- Talk 2: [11] (has escape_fox_heal, dont_has escape_stalker_done) -> [31] -> NPC 311 gives escape_stalker_done ->
+-- [3111] -> NPC 31111000 -> [31111001]. Objective 0 = escape_tasks.task_fox_complete (escape_stalker_done).
+-- Expected PASS. UNSURE: the open issue from the TODO stands - in "help the stalkers" Fox is offline at 134,0,315
+-- and the go step put the host 185 m under the map (log); this save is a guess, Fox may need a later one.
+Q.fox = { save = "day 1. get information from the scout", task = "esc_help_wounded_from_raid",
+	about = "Help Fox: the guest heals Fox with its own medkit, then hears about Strelok",
+	steps = {
+		{ "info", "escape_stalker_meet" },
+		{ "noinfo", "escape_fox_heal" },
+		{ "noinfo", "escape_stalker_done" },
+		{ "guest_item", "medkit" },
+		{ "go", npc = "esc_fox" },
+		{ "talk", npc = "esc_fox", picks = { "13", "55" } },
+		{ "wait_info", "escape_fox_heal" },
+		{ "task", "x,x,2" },
+		{ "talk", npc = "esc_fox", picks = { "11", "31", "3111", "31111001" } },
+		{ "wait_info", "escape_stalker_done" },
+		{ "task", "2" },
+	} }
+
+-- Get information from the scout (Wolf): escape_lager_volk_talk (dialogs_escape.xml:3846, start_dialog of esc_wolf).
+-- Talk 1 takes the job: [1] (has wolf_start_dialogs, tutorial_wounded_start, shustriy_start; dont_has
+-- esc_kill_bandits_quest_have, tutorial_wounded_give_info) -> 111 -> 11111 -> 1111111 -> 111111111 (gives
+-- esc_kill_bandits_quest_have) -> 11111111111. The car park fight is setup (+esc_kill_bandits_quest_kill).
+-- Talk 2 reports: [2] -> 211 (if esc_bandits_start) / 212 -> 21111 / 21211; gives esc_kill_bandits_quest_done +
+-- esc_petruha_great (escape_tasks.script:102 petruha_talk). Objectives (tasks_escape.xml:170): 1 have, 2 petruha,
+-- 3 kill. Dialog only, no item -> expected PASS. Name esc_wolf (seen).
+Q.wolf_scout = { save = "day 1. 07-14. cordon", task = "esc_flash_task",
+	about = "Get information from the scout: the guest takes Wolf's car park job and reports back",
+	steps = {
+		{ "info", "wolf_start_dialogs" },
+		{ "info", "tutorial_wounded_start" },
+		{ "info", "shustriy_start" },
+		{ "noinfo", "esc_kill_bandits_quest_have" },
+		{ "noinfo", "esc_kill_bandits_quest_done" },
+		{ "noinfo", "tutorial_wounded_give_info" },
+		{ "go", npc = "esc_wolf" },
+		{ "talk", npc = "esc_wolf", picks = { "1", "111", "11111", "1111111", "111111111", "11111111111" } },
+		{ "wait_info", "esc_kill_bandits_quest_have" },
+		{ "task", "x,2" },
+		{ "info", "esc_kill_bandits_quest_kill" },
+		{ "talk", npc = "esc_wolf", picks = { "2", "211", "212", "21111", "21211" } },
+		{ "wait_info", "esc_kill_bandits_quest_done" },
+		{ "task", "x,2,2,2" },
+	} }
+
+-- Protect the rookie camp: report to Fanatic after the fight. escape_lager_leader_hello (dialogs_escape.xml:1650,
+-- start_dialog of esc_fanat): [3] (has escape_lager_killers_die, dont_has escape_lager_complete) -> [311] gives
+-- escape_lager_complete; objective 0 = escape_tasks.task_lager_complete (escape_tasks.script:61). The mercs' death
+-- is setup (several NPCs; guest_kill hits one). Expected PASS. UNSURE: object name - Fanatic's profile is esc_fanat
+-- (xr_conditions checks profile_name == "esc_fanat"), his object may be one of esc_lager1..7 instead.
+Q.lager_defend = { save = "day 1. 07-14. cordon", task = "esc_defend_lager",
+	about = "Protect the rookie camp: the guest reports the mercs dead to Fanatic",
+	steps = {
+		{ "info", "escape_lager_help" },
+		{ "info", "escape_lager_killers_die" },
+		{ "noinfo", "escape_lager_complete" },
+		{ "go", npc = "fanat" },
+		{ "talk", npc = "fanat", picks = { "3", "311" } },
+		{ "wait_info", "escape_lager_complete" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Kuzya's Fort (Sidorovich's job via the bridge major): esc_bridge_soldiers_start (dialogs_escape.xml:2390,
+-- start_dialog of esc_soldier_commander). [1] (no pass) or [2] (pass) -> [12_21] whose ACTIONS
+-- escape_dialog.actor_has_af / actor_has_vodka (escape_dialog.script:478,489, db.actor:object - party-aware while the
+-- dialog runs) give esc_actor_has_af/_vodka -> NPC 12_25 -> [12_26] gives find_af_and_vodka_for_kuzya_done ->
+-- [12_13]. Expected PASS. UNSURE: the major's object name (all bridge soldiers share this meet_dialog,
+-- gulag_escape.ltx:1434); do not use plain "commander" - esc_blokpost_commander exists (seen).
+Q.kuzya_fort = { save = "day 1. 07-14. cordon", task = "find_af_and_vodka",
+	about = "Fort for Sidorovich: the guest carries the meat chunk and the vodka to the bridge major",
+	steps = {
+		{ "info", "find_af_and_vodka_for_kuzya" },
+		{ "guest_item", "af_mincer_meat" },
+		{ "guest_item", "vodka" },
+		{ "go", npc = "esc_soldier_commander" },
+		{ "talk", npc = "esc_soldier_commander", picks = { "1", "2", "12_21", "12_26", "12_13" } },
+		{ "wait_info", "find_af_and_vodka_for_kuzya_done" },
+		{ "task", "2" },
+	} }
+
+-- Tolik's vodka: find_vodka (dialogs_escape.xml:1126, actor_dialog of esc_tutorial_wounded) precondition
+-- ogsm_quests.has_five_vodkas = db.actor:object("vodka") (ogsm_quests.script:303) - party-aware in a dialog.
+-- [0] -> NPC 1 -> [2] gives find_tolik_vodka (objective 0) -> NPC 3 -> [4]. The task's own vodka step (objective 1,
+-- vodka_tolik_have) is host-only, not checked. Expected PASS. Name esc_vagon_wounded (seen).
+Q.tolik_vodka = { save = "day 1. 07-14. cordon", task = "tolik_vodka",
+	about = "Tolik's vodka: the guest brings the bottle in its own bag",
+	steps = {
+		{ "info", "look_tolik_vodka" },
+		{ "guest_item", "vodka" },
+		{ "go", npc = "esc_vagon_wounded" },
+		{ "talk", npc = "esc_vagon_wounded", picks = { "find_vodka", "2", "4" } },
+		{ "wait_info", "find_tolik_vodka" },
+		{ "task", "2" },
+	} }
+
+-- Meat chunk for the medic (Lekar): lekar_soul_dialog (dialogs_escape.xml:4307, actor_dialog of esc_lekar)
+-- precondition jekan_work.have_af_mincer_meat = db.actor:object (jekan_work.script:205) - party-aware in a dialog;
+-- phrase 0 gives lekar_af_mincer_meat_out (objective 0). Expected PASS. Name esc_lekar (seen).
+Q.lekar_meat = { save = "day 1. 07-14. cordon", task = "lekar_goto_af_mincer_meat",
+	about = "Artifact for the wounded stalker: the guest hands the medic the meat chunk from its own bag",
+	steps = {
+		{ "info", "lekar_goto_af_mincer_meat" },
+		{ "guest_item", "af_mincer_meat" },
+		{ "go", npc = "esc_lekar" },
+		{ "talk", npc = "esc_lekar", picks = { "lekar_soul_dialog" } },
+		{ "wait_info", "lekar_af_mincer_meat_out" },
+		{ "task", "2" },
+	} }
+
+-- Stone Flower for the medic: bridge_lekar_second_dialog (dialogs_escape.xml:4644, actor_dialog of esc_lekar)
+-- precondition jekan_work.have_af_flover (jekan_work.script:237, db.actor:object) - party-aware in a dialog.
+-- [0] -> NPC 1 -> [2] gives lekar_give_info (objective 0) -> [4] -> [6]. The task's objective 1 (have_lekar_flover,
+-- jekan_work.script:231, gives flover_in) is host-only - not checked. Expected PASS. UNSURE: the "bridge" Lekar is
+-- spawned later (spawn_bridge_lekar); the camp Lekar has the same profile, so the dialog should be offered there.
+Q.lekar_flower = { save = "day 1. 07-14. cordon", task = "lekar_find_flover",
+	about = "Stone Flower: the guest hands the medic the artifact from its own bag",
+	steps = {
+		{ "info", "lekar_find_flover" },
+		{ "guest_item", "af_cristall_flower" },
+		{ "go", npc = "esc_lekar" },
+		{ "talk", npc = "esc_lekar", picks = { "bridge_lekar_second_dialog", "2", "4", "6" } },
+		{ "wait_info", "lekar_give_info" },
+		{ "task", "2" },
+	} }
+
+-- Digger's safe: after the safe (setup +safe_1_opened), digger_second_dialog (dialogs_escape.xml:4495, actor_dialog
+-- of esc_digger) precondition jekan_work.have_book_2 (jekan_work.script:2084, db.actor:object) - party-aware in a
+-- dialog. Actor phrases 0,2,4,6,8; NPC 9 gives digger_give_info (objective 2). Expected PASS. UNSURE: object name
+-- (story id esc_digger; not seen in the 07-14 "stalkers near" list - may be offline, the go step handles that).
+Q.digger_book = { save = "day 1. 07-14. cordon", task = "digger_seif_task",
+	about = "Digger's safe: the guest shows the book from the safe and gets told where Veteran's flash is",
+	steps = {
+		{ "info", "digger_seif_task" },
+		{ "info", "safe_1_opened" },
+		{ "guest_item", "book_2" },
+		{ "go", npc = "esc_digger" },
+		{ "talk", npc = "esc_digger", picks = { "digger_second_dialog", "2", "4", "6", "8" } },
+		{ "wait_info", "digger_give_info" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Mystery of the old house: the four bones. muzikant_quest_dialog_2 (dialogs_escape.xml:4830, actor_dialog of
+-- hohol) precondition jekan_work.have_all_bones2 = first_speaker:object x4 (jekan_work.script:667) - the host's
+-- player object, party-aware in a dialog. [0] -> [2] -> [4] gives secret_villager_birth (bones_out takes them).
+-- The task's bone objectives (have_bone_N, jekan_work.script:674+) are host-only and objective 0 needs the later
+-- poltergeist fight, so only the info is checked. Expected PASS. Name hohol (seen: hohol33770).
+Q.villager_bones = { save = "day 1. 07-14. cordon", task = "secret_villager_task",
+	about = "Mystery of the old house: the guest brings Muzikant the four bones",
+	steps = {
+		{ "info", "muzikant_start_talk" },
+		{ "info", "secret_villager_task" },
+		{ "guest_item", "villager_bone_1" },
+		{ "guest_item", "villager_bone_2" },
+		{ "guest_item", "villager_bone_3" },
+		{ "guest_item", "villager_bone_4" },
+		{ "go", npc = "hohol" },
+		{ "talk", npc = "hohol", picks = { "muzikant_quest_dialog_2", "2", "4" } },
+		{ "wait_info", "secret_villager_birth" },
+	} }
+
+-- Veteran's tablet (find_first_shron): objective 1 = jekan_work.first_planshet_in (jekan_work.script:225,
+-- db.actor:object("first_neutral_planshet") -> +first_planshet_in), task check outside a dialog. No Cordon turn-in.
+-- Expected: known gap.
+Q.first_planshet = { save = "day 1. 07-14. cordon", task = "find_first_shron",
+	about = "Veteran's tablet: the guest carries it - the 'found it' step must tick",
+	known = "the task step checks the host's bag only (jekan_work.script:225 first_planshet_in)",
+	steps = {
+		{ "info", "first_quest_info" },
+		{ "guest_item", "first_neutral_planshet" },
+		{ "wait_info", "first_planshet_in" },
+	} }
+
+-- Sidorovich's artifact set: objective 1 = ogse_quests.actor_has_artnabor (ogse_quests.script:676, five
+-- db.actor:object checks), outside a dialog. The turn-in escape_trader_jobs_extend_2 (dialogs_escape.xml:2819) is
+-- Sidorovich's, who is not a stalker class (npc_find/IsStalker skip him), so the turn-in cannot be tested.
+-- Expected: known gap.
+Q.trader_artnabor = { save = "day 1. 07-14. cordon", task = "escape_trader_artnabor",
+	about = "Sidorovich's artifact set: the guest carries all five - the 'have them' step must tick",
+	known = "the task step checks the host's bag only (ogse_quests.script:676 actor_has_artnabor)",
+	steps = {
+		{ "info", "escape_trader_artnabor_start" },
+		{ "guest_item", "af_dummy_glassbeads" },
+		{ "guest_item", "af_dummy_spring" },
+		{ "guest_item", "af_dummy_dummy" },
+		{ "guest_item", "af_dummy_battery" },
+		{ "guest_item", "af_dummy_pellicle" },
+		{ "task", "x,2" },
+	} }
+
+-- Sidorovich's guitar (OGSE): objective 1 = tasks_functor.dostal_guitar_of_sidor (tasks_functor.script:508,
+-- db.actor:object("guitar_sidr")), outside a dialog; turn-in is Sidorovich's script dialog (tasks_dialogs.script:85-97,
+-- not testable, see above). Expected: known gap.
+Q.sidor_guitar = { save = "day 1. 07-14. cordon", task = "esc_kvest_search_guitar",
+	about = "Sidorovich's guitar: the guest carries it - the 'got it' step must tick",
+	known = "the task step checks the host's bag only (tasks_functor.script:508 dostal_guitar_of_sidor)",
+	steps = {
+		{ "info", "escape_kvest_search_guitar_start" },
+		{ "guest_item", "guitar_sidr" },
+		{ "task", "x,2" },
+	} }
+
+-- ATP captive, peaceful way: atp_cheat_dialog (dialogs_escape.xml:5228, actor_dialog of atp_band_lider) precondition
+-- jekan_work.can_talk_with_atp_leader = actor_in_zone(esc_fabrika_bandit_space_restrictor) AND
+-- db.actor:object("petruha_zapis") (jekan_work.script:3737). The note in the guest's bag is party-aware in a dialog;
+-- the zone part is the HOST's position (xr_conditions.script:119) - the go step brings the host along, so this test
+-- checks the note only. Path: 0,2,4,6 (malyava_out takes the note),8, 11 (not 10 = fail), 22 (not 13 = ambush
+-- fail), 24, 26 gives atp_prisoner_freedom (objective 2). Expected PASS. UNSURE: the guest wears no bandit jacket -
+-- the bandits' combat check (xr_conditions.actor_wears_bandit_outfit, co-op version) may make them shoot the guest.
+-- Leader is spawned with section atp_lider (ogse_spawn_db.script:1117), so its name starts "atp_lider".
+Q.atp_cheat = { save = "day 1. peacefully free the captive at the atp", task = "atp_band_cheat",
+	about = "Free the captive peacefully: the guest hands the ATP leader Petruha's note from its own bag",
+	steps = {
+		{ "info", "atp_band_access" },
+		{ "noinfo", "atp_prisoner_freedom" },
+		{ "guest_item", "petruha_zapis" },
+		{ "go", npc = "atp_lider" },
+		{ "talk", npc = "atp_lider", picks = { "atp_cheat_dialog", "2", "4", "6", "8", "11", "22", "24", "26" } },
+		{ "wait_info", "atp_prisoner_freedom" },
+		{ "task", "x,x,2" },
+	} }
+
+-- Protect the youngest brother: Petya's talk at the freezer. zona_brother2_freezer_dialog (dialogs_escape.xml:5095,
+-- actor_dialog of zona_brother2) has_info freez_bandos_kulgband_info; actor 0,2,4,6,8 -> 8 gives brother2_goto_rest,
+-- which GIVES defend_bro2 (info_l01escape.xml); his logic then walks home and sets bro2_on_place on arrival
+-- (cfg\scripts\jek@n\zona_brother2.ltx:62,70 - no player check). Expected PASS. UNSURE: the info is setup out of
+-- order (the freezer scene did not run); the walk time is unknown (t = 180).
+Q.brother2 = { save = "day 1. 07-14. cordon", task = "defend_bro2",
+	about = "Protect the youngest brother: the guest talks Petya into going home; he must get there",
+	steps = {
+		{ "info", "freez_bandos_kulgband_info" },
+		{ "go", npc = "zona_brother2" },
+		{ "talk", npc = "zona_brother2", picks = { "zona_brother2_freezer_dialog", "2", "4", "6", "8" } },
+		{ "wait_info", "brother2_goto_rest" },
+		{ "wait_info", "bro2_on_place", t = 180 },
+		{ "task", "x,2" },
+	} }
+
+-- Garbage -----------------------------------------------------------------------------------------------------------
+
+-- Respond to the call (Bes / Hellcar): gar_hellcar_start (dialogs_garbage.xml:91, start_dialog of gar_hellcar):
+-- [1] -> [111] -> [11111] (precondition xr_conditions.gar_not_damaged_bandits: gulag gar_bandit_agr > 5, not player
+-- based) gives gar_hellcar_help (objective 0) and starts gar_help_dymon. Expected PASS. UNSURE: if the raid gulag
+-- is not populated (<= 5) only [11113] "I've killed them all" is offered and the test fails at wait_info.
+Q.hellcar = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "gar_car_graveyard_quest",
+	about = "Respond to the call: the guest agrees to help Bes against the bandit raid",
+	steps = {
+		{ "info", "gar_start_quest" },
+		{ "go", npc = "hellcar" },
+		{ "talk", npc = "hellcar", picks = { "1", "111", "11111" } },
+		{ "wait_info", "gar_hellcar_help" },
+		{ "task", "2" },
+	} }
+
+-- Veteran's flash from the artifact hunter (meet_arthunter): arthunter_reward_dialog (dialogs_garbage.xml:607,
+-- actor_dialog of garb_novice_arthunter) precondition jekan_work.have_af_puzir (jekan_work.script:1076,
+-- db.actor:object) - party-aware in a dialog. 0,2,4; NPC 3 gives arthunter_quest_reward (objective 0) and
+-- arthunter_obmen hands over klondaik_flash_1 (quest item -> host). The Bubble puzzle is setup (+have_af_puzir,
+-- xr_effects.script:2549). Expected PASS. UNSURE: object name (story id garb_novice_arthunter).
+Q.arthunter_flash = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "meet_arthunter",
+	about = "Veteran's flash: the guest gives the artifact hunter the Bubble from its own bag",
+	steps = {
+		{ "info", "digger_give_info" },
+		{ "info", "arthunter_task" },
+		{ "info", "have_af_puzir" },
+		{ "guest_item", "af_puzir" },
+		{ "go", npc = "arthunter" },
+		{ "talk", npc = "arthunter", picks = { "arthunter_reward_dialog", "2", "4" } },
+		{ "wait_info", "arthunter_quest_reward" },
+		{ "task", "2" },
+	} }
+
+-- A strange anomaly (Bubble): objective 1 = jekan_work.have_af_puzir (jekan_work.script:1076) outside a dialog.
+-- (The real pick-up goes through the on_take hook, jekan_update.script:325, host-only; guest_item does not pick up.)
+-- Expected: known gap.
+Q.bubble = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "arthunter_task",
+	about = "A strange anomaly: the guest carries the Bubble - the 'got it' step must tick",
+	known = "the task step checks the host's bag only (jekan_work.script:1076 have_af_puzir)",
+	steps = {
+		{ "info", "arthunter_task" },
+		{ "guest_item", "af_puzir" },
+		{ "task", "x,2" },
+	} }
+
+-- Agroprom ----------------------------------------------------------------------------------------------------------
+
+-- Military documents: agroprom_tasks.have_quest_case_02 (agroprom_tasks.script:80) is the task step
+-- (tasks_agroprom.xml) setting agroprom_military_case_have, which gates the Barkeep / Garbage turn-ins
+-- (QUEST_AUDIT 3A). Expected: known gap (main-story blocker).
+Q.agr_case = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agroprom_get_military_documents",
+	about = "Military documents: the guest carries the case - the 'got it' step must tick",
+	known = "the task step checks the host's bag only (agroprom_tasks.script:80 have_quest_case_02)",
+	steps = {
+		{ "info", "agroprom_military_case" },
+		{ "guest_item", "quest_case_02" },
+		{ "wait_info", "agroprom_military_case_have" },
+		{ "task", "x,2" },
+	} }
+
+-- Strelok's stash: agroprom_tasks.have_gunslingers_flash (agroprom_tasks.script:99) gives
+-- agr_find_gunslinger_cache_final + agr_find_ghost_start. Expected: known gap (main-story blocker).
+Q.agr_flash = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agroprom_find_gunslinger_cache",
+	about = "Strelok's stash: the guest carries Strelok's flash drive - the stash step must complete",
+	known = "the task step checks the host's bag only (agroprom_tasks.script:99 have_gunslingers_flash)",
+	steps = {
+		{ "info", "agr_find_gunslinger_cache_start" },
+		{ "guest_item", "gunslinger_flash" },
+		{ "wait_info", "agr_find_gunslinger_cache_final" },
+	} }
+
+-- Mole's ammo boxes (OGSE): agr_krot_find_ammo_box_end (dialogs_agroprom.xml:521, actor_dialog of agr_krot)
+-- precondition jekan_work.check_avail_ammo_box and action check_remove_ammo_box (jekan_work.script:4735-4760) WALK
+-- the host's inventory (iterate_inventory) - not covered by the dialog party lookup. With the boxes in the guest's
+-- bag the dialog is not offered. Expected: known gap. Name agr_krot (story id 302; profile agr_krot).
+Q.krot_ammo = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agr_help_krot_ammo_box_find",
+	about = "Mole's ammo boxes: the guest brings all four boxes in its own bag",
+	known = "the turn-in walks the host's inventory only (jekan_work.script:4735 check_ammo_box, iterate_inventory)",
+	steps = {
+		{ "info", "agr_help_krot_done" },
+		{ "info", "agr_find_gunslinger_cache_start" },
+		{ "info", "agr_help_krot_ammo_box_start" },
+		{ "info", "agr_help_krot_ammo_box_find" },
+		{ "guest_item", "box_amm_1" },
+		{ "guest_item", "box_amm_2" },
+		{ "guest_item", "box_amm_3" },
+		{ "guest_item", "box_amm_4" },
+		{ "go", npc = "agr_krot" },
+		{ "talk", npc = "agr_krot", picks = { "agr_krot_find_ammo_box_end", "1" } },
+		{ "wait_info", "agr_help_krot_ammo_box_complete" },
+		{ "task", "2" },
+	} }
+
+-- Help the deserter (OGSE): objective 1 = tasks_functor.agr_swamp_ratcatcher_actor_has_stalker_outfit
+-- (tasks_functor.script:3335, db.actor:object("novice_outfit"/"stalker_outfit")), outside a dialog.
+-- Expected: known gap.
+Q.dezerter_outfit = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agr_dezerter_quest",
+	about = "Help the deserter: the guest carries a rookie suit for him - the 'got the suit' step must tick",
+	known = "the task step checks the host's bag only (tasks_functor.script:3335)",
+	steps = {
+		{ "info", "agr_swamp_ratcatcher_go_to_novice_outfit" },
+		{ "guest_item", "novice_outfit" },
+		{ "task", "x,2" },
+	} }
+
+-- Dark Valley + X18 ---------------------------------------------------------------------------------------------------
+
+-- Barkeep's documents for Borov (gets the X18 key): borov_enter_bandit_2 (dialogs_darkvalley.xml:222, actor_dialog
+-- of val_bandit_borov) phrase 3 precondition dialogs_darkvalley.barman_document_have (dialogs_darkvalley.script:27,
+-- db.actor:object) - party-aware in a dialog. 0 -> 3 -> NPC 6 gives barman_document_done + val_actor_has_borov_key
+-- -> 8 (stay a loner) -> 10. Expected PASS. UNSURE: Borov's object name (story id val_borov, profile
+-- val_bandit_borov - "borov" covers both); whether the bandits leave a non-bandit guest alone.
+Q.borov_document = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "barman_document",
+	about = "Barkeep's documents for Borov: the guest hands them over from its own bag and gets the X18 key",
+	steps = {
+		{ "info", "barman_document_start" },
+		{ "guest_item", "borov_document" },
+		{ "go", npc = "borov" },
+		{ "talk", npc = "borov", picks = { "borov_enter_bandit_2", "3", "8", "10" } },
+		{ "wait_info", "barman_document_done" },
+		{ "wait_info", "val_actor_has_borov_key" },
+		{ "task", "2" },
+	} }
+
+-- Kill Friar (Borov's job): objective 1 = ogsm_quests.fraer_dead (ogsm_quests.script:64-76: alife story object
+-- val_fraer not alive - no killer check) sets kill_fraer_dome; turn-in kill_fraer_dome (dialogs_darkvalley.xml:92,
+-- actor_dialog of val_bandit_borov), phrase 0 gives kill_fraer_complete. Expected PASS. UNSURE: Friar's object
+-- name (story id val_fraer, profile sim_bandit_master_fraer) - "fraer" should match either.
+Q.kill_fraer = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "kill_fraer",
+	about = "Kill Friar: the guest kills him and reports to Borov",
+	steps = {
+		{ "info", "kill_fraer_start" },
+		{ "go", npc = "fraer" },
+		{ "guest_kill", npc = "fraer" },
+		{ "wait_info", "kill_fraer_dome" },
+		{ "go", npc = "borov" },
+		{ "talk", npc = "borov", picks = { "kill_fraer_dome" } },
+		{ "wait_info", "kill_fraer_complete" },
+		{ "task", "2" },
+	} }
+
+-- Kill Bullet (the half-dead bandit's job): objective 1 = ogsm_quests.pula_dead (ogsm_quests.script:107-119: story
+-- object val_escort_nap1 not alive) sets kill_pula_complete = objective 0. Expected PASS. UNSURE: name (story id
+-- val_escort_nap1); Bullet is the escorted Duty captive, so killing him also ends val_captive_help.
+Q.kill_pula = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "kill_pula",
+	about = "Kill Bullet: the guest kills the captive Dutyer for the half-dead bandit",
+	steps = {
+		{ "info", "kill_pula_start" },
+		{ "go", npc = "val_escort_nap1" },
+		{ "guest_kill", npc = "val_escort_nap1" },
+		{ "wait_info", "kill_pula_complete" },
+		{ "task", "2" },
+	} }
+
+-- Skull's stash: objective 1 = ogsm_quests.has_cherep_svd (ogsm_quests.script:122, db.actor:object("cherep_svd"))
+-- sets cherep_treasure_complete, outside a dialog; no turn-in. Expected: known gap.
+Q.cherep_svd = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "cherep_treasure",
+	about = "Skull's stash: the guest carries Skull's SVD - the quest must complete",
+	known = "the task step checks the host's bag only (ogsm_quests.script:122 has_cherep_svd)",
+	steps = {
+		{ "info", "cherep_treasure_start" },
+		{ "guest_item", "cherep_svd" },
+		{ "wait_info", "cherep_treasure_complete" },
+		{ "task", "2" },
+	} }
+
+-- X18 documents: darkvalley_tasks.has_darklab_documents (darkvalley_tasks.script:104, all five, db.actor:object)
+-- sets bar_darklab_document_gain, which gates the Barkeep turn-in (dialogs_bar.xml:4214). Expected: known gap
+-- (main-story blocker).
+Q.x18_documents = { save = "day 1. 07-14. cordon", jump = "l04u_labx18", task = "bar_darklab_documents2",
+	about = "X18 documents: the guest carries all five - the 'found them' step must tick",
+	known = "the task step checks the host's bag only (darkvalley_tasks.script:104 has_darklab_documents)",
+	steps = {
+		{ "info", "dar_run_quest" },
+		{ "guest_item", "dar_document1" },
+		{ "guest_item", "dar_document2" },
+		{ "guest_item", "dar_document3" },
+		{ "guest_item", "dar_document4" },
+		{ "guest_item", "dar_document5" },
+		{ "wait_info", "bar_darklab_document_gain" },
+		{ "task", "x,2" },
+	} }
+
+-- Gold Fish for Zheka (X18, peaceful documents): dar_explorer_dialog (dialogs_labx18.xml:4, start_dialog of
+-- dar_stalker_explorer), second visit: [63] (has dar_explorer_dlg_open) ACTION dar_dialogs.explorer_has_af
+-- (dar_dialogs.script:37, db.actor:object - party-aware while the dialog runs) gives dar_explorer_has_af -> NPC 6304
+-- (find_af, has_af, no docs) -> [63041] gives find_af_gold_fish_done (objective 0), explorer_take_away_af takes the
+-- fish -> 41111 -> [5] -> 51 -> [71]. Expected PASS. UNSURE: object name (profile dar_stalker_explorer).
+Q.zheka_goldfish = { save = "day 1. 07-14. cordon", jump = "l04u_labx18", task = "find_af_gold_fish",
+	about = "Gold Fish for Zheka: the guest hands over the artifact from its own bag",
+	steps = {
+		{ "info", "dar_explorer_dlg_open" },
+		{ "info", "dar_explorer_find_af" },
+		{ "noinfo", "dar_explorer_dlg_completed" },
+		{ "guest_item", "af_gold_fish" },
+		{ "go", npc = "explorer" },
+		{ "talk", npc = "explorer", picks = { "63", "63041", "5", "71" } },
+		{ "wait_info", "find_af_gold_fish_done" },
+		{ "task", "2" },
+	} }
+
+-- NOT WRITTEN (reason) ---------------------------------------------------------------------------------------------
+-- Cordon
+--   find_railroad_passage: completion info esc_find_railroad_passage_done has no setter in the unpacked files (all.spawn).
+--   esc_trader_job: completes on agroprom_military_case (Agroprom story), nothing to do on the Cordon.
+--   esc_dinamit_to_volk: no info gives it (script-given duplicate of esc_flash_task, covered by Q.wolf_scout).
+--   esc_rma_antigas_mis: no info/dialog gives the task (dead content).
+--   atp_lider_work1: its <task> is commented out (info_l01escape.xml:617).
+--   atp_band_cheat "wear the bandit jacket" step: no step kind to WEAR an item (the co-op xr_conditions version
+--     already checks every player's outfit); the leader's host-zone check (jekan_work.script:3738) would need
+--     host_away, which also fails the control run.
+--   brother_trap_task: freezer talk needs jekan_work.is_near_freezer = HOST within 3 m of the freezer
+--     (jekan_work.script:2929) - no step kind to move the party to an object; real host-only gap, test by hand.
+--   esc_tunnel_task (Cheburashka): pick-up/use hooks (jekan_update.script:68,274) - guest_item does not pick up.
+--   unic_krovosos/pseudodog: the monster must be carried to a zone (xr_conditions.script:1608); not a player check.
+--   digger_weapon_quest1/2/5: Sinyak is at the Bar (other level); placeholder "111" completions.
+--   meet_arthunter/find_flash_1 flash step (jekan_work.fleshka_1_find): the flash is a quest item that goes to the
+--     host via the arthunter turn-in, nothing for the guest to hold.
+--   OGSE esc_kvest_* (mils near anomaly, killers mined lager, elevator, last request, healing, Teterev, blockpost
+--     prisoner): start/turn-in at Sidorovich (script dialogs in tasks_dialogs.script; trader class, not reachable by
+--     the runner's IsStalker lookup) and host distance/zone/car/teleport steps (QUEST_AUDIT "Cordon").
+--   Kill Strelok / Meet with Doctor: story knockout teleport.
+-- Garbage
+--   garbage_meet_stalker (Seriy): gar_seriy_start needs xr_conditions.gar_bandits_seryi_die (gulag empty,
+--     xr_conditions.script:836); the bandits are alive on arrival and guest_kill hits one NPC.
+--   gar_help_dymon: gar_bandits_killed from the raid gulag (many NPCs).
+--   gar_kill_boars: boars are monsters (runner's npc_find only finds stalkers); counter in xr_effects.script:849.
+-- Agroprom
+--   agr_help_krot / agr_help_stalkers: fights start from host-only zones (agr_krot_combat_trigger.ltx:8,
+--     agr_factory_assault_trigger.ltx:7) and end on gulag deaths.
+--   agr_meet_krot_band: Mole's info talk (agr_factory_krot_start) is a meet_dialog only in his walker@well2 state
+--     (cfg\scripts\agr\agr_krot.ltx:119-140), reached through a walk/remark chain - not set up by infos.
+--   agroprom_find_stalker_phantom / agr_find_ghost / agr_help_krot_give_info_about_lc: Yantar / report USE hook.
+--   captive_on_agr_mill_base_*: host zone/distance (tasks_functor.script:1510,1556).
+-- Dark Valley + X18
+--   val_prisoner_help / val_captive_help: zone logic (val_prisoner_captive.ltx, val_ambush_*: on_actor_in_zone, host).
+--   bar_darklab_documents: X18 door + start zone (val_opendoor_start_zone.ltx:5, host); the key part is in
+--     Q.borov_document.
+--   dar_codedoor_1/2: code lock use, no step kind.
+--   find_money (Zheka): money is per player; explorer_has_money checks db.actor:money() (dar_dialogs.script:56),
+--     no step kind to give the guest money.
+--   val_come_to_trader: level changer.
+
+-- Bar / Rostok / Yantar / Military / Radar (drafted from the game files 2026-12-08) ---------------------------------
+
+-- DRAFT B: quest tests for Bar / Rostok / Wild Territory, Yantar + X16, Military, Radar + X10.
+-- Format = coop_qtest.script (C:\Dev\ogsr-coop\gamedata\scripts). All on save "day 1. 07-14. cordon" + jump.
+-- Paths: cfg\ = C:\Games\OGSR_DevRig\_appdata_\config\gameplay\ ; scr\ = C:\Games\OGSR_DevRig\_appdata_\scripts\
+--
+-- Talk rules used (checked against Q.tolik and coop_talk.cpp:300-317):
+--   * actor_dialog: first pick = dialog id; the host then says phrase "0" (the player's line) by itself.
+--   * start_dialog (NPC greeting) runs first: phrase "0" is the NPC's; the next layer is the player's.
+--   * an empty-text ("dummy") phrase is auto-said ONLY when it is the single phrase on offer, so every setup below
+--     gives/keeps infos so that exactly ONE dummy branch of the greeting is open.
+-- NPC names (object names, not profiles), how sure:
+--   bar_barman        medium  (amkii_equip.script:20 lists "bar_barman"; corpse_detection.ltx:27 says "bar_barmen").
+--                             NOTE "bar_barman" also matches "bar_barman_guard2" (script_sound.ltx:532): if the talk
+--                             lands on a guard, the harness needs an exact-name match.
+--   bar_dolg_leader   high    (death_manager.script:78 matches npc:name() at :284)
+--   bar_dolg_petrenko high    (death_manager.script:79)
+--   bar_bar_hunter    medium  (profile id character_desc_bar.xml; script_sound.ltx:8)
+--   yantar_ecolog_general high (amkii_equip.script excluded_npcs; corpse_detection.ltx comment "Сахаров")
+-- A wrong name fails cleanly: "go" says "no NPC [..] in the world", "talk" lists the stalkers near.
+
+-- Bar / Rostok -----------------------------------------------------------------------------------------------------
+
+-- Barkeep job 1 (bar_barman_job_1): pure dialog. Barkeep's greeting bar_bar_barmen_start: 0 -> dummy 15 (needs
+-- bar_dolg_base_rules_start, no bar_darklab_document_start) -> 151 -> player 1511 -> 15111 -> player 15112 gives
+-- bar_darklab_document_start (cfg\dialogs_bar.xml:4086, 15112 at :4371). Setup shuts the other dummy branches:
+-- 1 (needs no case_done), 11 (needs no base_rules_start), 113 (needs no agroprom_military_case).
+-- Expected PASS. (barman_job_1 also runs bar_spawn.vibros3 - info_l07rostok.xml:458.)
+Q.barman_job_1 = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_barman_job_1",
+	about = "Barkeep job 1: the guest talks to the Barkeep and takes the X18 documents job",
+	steps = {
+		{ "noinfo", "bar_barman_stay_room" },
+		{ "info", "agroprom_military_case" },
+		{ "info", "agroprom_military_case_done" },
+		{ "info", "bar_dolg_base_rules_start" },
+		{ "info", "barman_job_1" },
+		{ "go", npc = "=bar_barman" },
+		{ "talk", npc = "=bar_barman", picks = { "1511", "15112" } },
+		{ "wait_info", "bar_darklab_document_start" },
+		{ "task", "2" },
+	} }
+
+-- Barkeep job 2 (bar_barman_job_2): pure dialog. Greeting 0 -> dummy 19 (needs bar_darklab_document_done, no
+-- bar_x16_documents_start) -> 1721 -> player 17211 -> 17212 -> player 17213 gives bar_x16_documents_start
+-- (cfg\dialogs_bar.xml:4232). darklab_document_gain shuts branch 18, darklab_done shuts 17, start shuts 15.
+-- Expected PASS.
+Q.barman_job_2 = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_barman_job_2",
+	about = "Barkeep job 2: the guest talks to the Barkeep and takes the X16 documents job",
+	steps = {
+		{ "noinfo", "bar_barman_stay_room" },
+		{ "info", "agroprom_military_case" },
+		{ "info", "agroprom_military_case_done" },
+		{ "info", "bar_dolg_base_rules_start" },
+		{ "info", "bar_darklab_document_start" },
+		{ "info", "bar_darklab_document_gain" },
+		{ "info", "bar_darklab_document_done" },
+		{ "info", "barman_job_2" },
+		{ "go", npc = "=bar_barman" },
+		{ "talk", npc = "=bar_barman", picks = { "17211", "17213" } },
+		{ "wait_info", "bar_x16_documents_start" },
+		{ "task", "2" },
+	} }
+
+-- Barkeep job 3 (bar_barman_job_3): pure dialog. Greeting 0 -> dummy 13 (needs bar_x16_documents_done, no
+-- bar_deactivate_radar_start) -> 131 -> player 1312 gives bar_deactivate_radar_start (cfg\dialogs_bar.xml:4253)
+-- -> 13121 -> 1313 -> 1314 -> 1315 -> 1316. Expected PASS.
+Q.barman_job_3 = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_barman_job_3",
+	about = "Barkeep job 3: the guest talks to the Barkeep and takes the Brain Scorcher job",
+	steps = {
+		{ "noinfo", "bar_barman_stay_room" },
+		{ "info", "agroprom_military_case" },
+		{ "info", "agroprom_military_case_done" },
+		{ "info", "bar_dolg_base_rules_start" },
+		{ "info", "bar_darklab_document_start" },
+		{ "info", "bar_darklab_document_gain" },
+		{ "info", "bar_darklab_document_done" },
+		{ "info", "bar_x16_documents_start" },
+		{ "info", "yan_x16_documents_gain" },
+		{ "info", "bar_x16_documents_done" },
+		{ "info", "barman_job_3" },
+		{ "go", npc = "=bar_barman" },
+		{ "talk", npc = "=bar_barman", picks = { "1312", "1313", "1315" } },
+		{ "wait_info", "bar_deactivate_radar_start" },
+		{ "task", "2" },
+	} }
+
+-- X16 documents turn-in (bar_x16_documents): the guest carries lab_x16_documents. Greeting 0 -> dummy 12 (needs
+-- yan_x16_documents_gain, no bar_x16_documents_done) -> 121 -> player 1211 (precondition
+-- bar_dialogs.have_x16_documents = first_speaker:object, scr\bar_dialogs.script:155-157; party-aware in a dialog)
+-- gives bar_x16_documents_done (cfg\dialogs_bar.xml:4264). The 'found it' step is given here as setup (see
+-- Q.x16_documents_found for that step). Expected PASS.
+Q.x16_documents_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_x16_documents",
+	about = "Bring the Barkeep the X16 documents: the guest carries them and hands them over",
+	steps = {
+		{ "noinfo", "bar_barman_stay_room" },
+		{ "info", "agroprom_military_case" },
+		{ "info", "agroprom_military_case_done" },
+		{ "info", "bar_dolg_base_rules_start" },
+		{ "info", "bar_darklab_document_start" },
+		{ "info", "bar_darklab_document_gain" },
+		{ "info", "bar_darklab_document_done" },
+		{ "info", "bar_x16_documents_start" },
+		{ "info", "yan_x16_documents_gain" },
+		{ "guest_item", "lab_x16_documents" },
+		{ "go", npc = "=bar_barman" },
+		{ "talk", npc = "=bar_barman", picks = { "1211" } },
+		{ "wait_info", "bar_x16_documents_done" },
+		{ "task", "2" },
+	} }
+
+-- Hunter's family rifle, 'found it' step (bar_hunter_rifle): objective 1 is
+-- bar_rostok_tasks.has_hunter_rifle = db.actor:object("hunters_toz") (scr\bar_rostok_tasks.script:23-27), a task
+-- check outside any dialog -> host's bag only. It also sets bar_bar_hunter_quest_find_rifle (cfg\tasks_bar.xml:68),
+-- which the turn-in dialog REQUIRES (cfg\dialogs_bar.xml:2588) -> with the rifle in the guest's bag the turn-in is
+-- never offered. Expected KNOWN gap.
+Q.hunter_rifle_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_hunter_rifle",
+	about = "Find the hunter's rifle: the guest carries it - the 'found it' step must tick",
+	known = "bar_rostok_tasks.has_hunter_rifle checks the host's bag only (bar_rostok_tasks.script:25); the turn-in needs its info",
+	steps = {
+		{ "info", "bar_bar_hunter_quest_start" },
+		{ "guest_item", "hunters_toz" },
+		{ "wait_info", "bar_bar_hunter_quest_find_rifle" },
+		{ "task", "x,2" },
+	} }
+
+-- Hunter's rifle turn-in: actor dialog bar_bar_hunter_quest_finish (cfg\dialogs_bar.xml:2585): precondition
+-- bar_dialogs.have_hunters_toz = first_speaker:object (scr\bar_dialogs.script:219-220); phrase 0 (player, auto)
+-- gives the rifle and bar_bar_hunter_quest_finish. find_rifle given as setup. Expected PASS.
+Q.hunter_rifle_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_hunter_rifle",
+	about = "Bring the hunter his rifle: the guest carries it and hands it over",
+	steps = {
+		{ "info", "bar_bar_hunter_quest_start" },
+		{ "info", "bar_bar_hunter_quest_find_rifle" },
+		{ "guest_item", "hunters_toz" },
+		{ "go", npc = "bar_bar_hunter" },
+		{ "talk", npc = "bar_bar_hunter", picks = { "bar_bar_hunter_quest_finish" } },
+		{ "wait_info", "bar_bar_hunter_quest_finish" },
+		{ "task", "2" },
+	} }
+
+-- RG-6 for Voronin, 'found it' step (mil_freedom_rg6_task): objectives 1-3 are mil_tasks.mil_task_rg6_have =
+-- db.actor:object("mil_m202") (scr\mil_tasks.script:53-54), host's bag only; objective 3 sets mil_svoboda_rg6_gain
+-- (cfg\tasks_military.xml:286). Expected KNOWN gap.
+Q.rg6_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_freedom_rg6_task",
+	about = "Get the RG-6 for Duty: the guest carries it - the 'got it' step must tick",
+	known = "mil_tasks.mil_task_rg6_have checks the host's bag only (mil_tasks.script:54)",
+	steps = {
+		{ "info", "bar_svoboda_rg6_start" },
+		{ "guest_item", "mil_m202" },
+		{ "wait_info", "mil_svoboda_rg6_gain" },
+		{ "task", "x,x,x,2" },
+	} }
+
+-- RG-6 turn-in to Voronin: greeting bar_dolg_leader_start takes dummy 1 (bar_dialogs.dont_have_rg6 is true while
+-- mil_svoboda_rg6_gain is missing, scr\bar_dialogs.script:204-206) -> 11; then actor dialog
+-- bar_dolg_leader_quest_rg6_finish (cfg\dialogs_bar.xml:4770): precondition have_rg6 = first_speaker:object
+-- (bar_dialogs.script:200-201), phrase 0 (player, auto) gives the RG-6 + bar_svoboda_rg6_done. Expected PASS.
+Q.rg6_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_freedom_rg6_task",
+	about = "Bring Voronin the RG-6: the guest carries it and hands it over",
+	steps = {
+		{ "info", "bar_svoboda_rg6_start" },
+		{ "guest_item", "mil_m202" },
+		{ "go", npc = "bar_dolg_leader" },
+		{ "talk", npc = "bar_dolg_leader", picks = { "bar_dolg_leader_quest_rg6_finish" } },
+		{ "wait_info", "bar_svoboda_rg6_done" },
+		{ "task", "2" },
+	} }
+
+-- Petrenko's safe, reward (seif2_task): the safe is opened by Use on a physics object (logic in all.spawn, not
+-- testable with these steps) -> safe_2_opened given as setup. Actor dialog petr_seif_dialog2 (cfg\dialogs_bar.xml:6221):
+-- 0 (player, auto) -> 1 -> player 2 -> 3 -> player 4 gives petrenko_seif_reward. Greeting bar_dolg_petrenko_start
+-- only takes dummy 1 (no bar_dolg_community_start). Expected PASS (dialog only).
+Q.petrenko_safe = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "seif2_task",
+	about = "Petrenko's safe: the guest reports the opened safe and takes the reward",
+	steps = {
+		{ "info", "seif2_task" },
+		{ "info", "safe_2_opened" },
+		{ "go", npc = "bar_dolg_petrenko" },
+		{ "talk", npc = "bar_dolg_petrenko", picks = { "petr_seif_dialog2", "2", "4" } },
+		{ "wait_info", "petrenko_seif_reward" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Find the "Beehive" (find_af_uley): objective 1 is jekan_work.af_uley_finded = db.actor:object("af_container_full")
+-- (scr\jekan_work.script:1821-1823), host's bag only; it gives af_uley_finded, which the doctor's turn-in dialog
+-- requires (cfg\dialogs_bar.xml:6108). Expected KNOWN gap.
+Q.af_uley_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "find_af_uley",
+	about = "Find the Beehive: the guest carries the full container - the 'found it' step must tick",
+	known = "jekan_work.af_uley_finded checks the host's bag only (jekan_work.script:1822)",
+	steps = {
+		{ "info", "af_uley_spawn" },
+		{ "guest_item", "af_container_full" },
+		{ "wait_info", "af_uley_finded" },
+		{ "task", "x,2" },
+	} }
+
+-- Yantar ----------------------------------------------------------------------------------------------------------
+
+-- X16 documents, 'got them' step (yan_find_ghost_task): objective 2 is yantar_tasks.has_labx16_documents =
+-- db.actor:object("lab_x16_documents") (scr\yantar_tasks.script:20-28), host's bag only; it gives
+-- yantar_find_ghost_task_end + yan_x16_documents_gain (main-story blocker: the Barkeep turn-in needs it).
+-- Expected KNOWN gap.
+Q.x16_documents_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_ghost_task",
+	about = "Take the X16 documents: the guest carries them - the task must complete",
+	known = "yantar_tasks.has_labx16_documents checks the host's bag only (yantar_tasks.script:21)",
+	steps = {
+		{ "info", "yantar_find_ghost_task_start" },
+		{ "guest_item", "lab_x16_documents" },
+		{ "wait_info", "yan_x16_documents_gain" },
+		{ "task", "2,x,2" },
+	} }
+
+-- Kruglov's flash drive to Sakharov (yan_find_scientist): greeting yantar_general_ucheniy_talk_start
+-- (cfg\dialogs_yantar.xml:554) with infos of stage 5a (dialogs_yantar.script:478-503: Kruglov died after the
+-- measurements) -> only dummy 8 is open -> 81 -> player 811 (precondition have_kruglov_flash =
+-- db.actor:object, dialogs_yantar.script:620-621, party-aware in a dialog) gives the flash +
+-- yan_find_scientist_done -> 8111 -> player 81111. return_to_bunker is given BEFORE scientist_die so the task's
+-- fail check (yantar_tasks.yan_scientist_task_fail) never sees die without it. Expected PASS.
+Q.kruglov_flash = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_scientist",
+	about = "Bring Sakharov Kruglov's flash drive: the guest carries it and hands it over",
+	steps = {
+		{ "info", "yan_find_scientist_start" },
+		{ "info", "yan_find_scientist_task_start" },
+		{ "info", "loschina_task_start" },
+		{ "info", "loschina_task_finished" },
+		{ "info", "bar_x16_documents_start" },
+		{ "info", "yantar_hello_scientist" },
+		{ "info", "yan_scientist_return_to_bunker" },
+		{ "info", "yan_scientist_die" },
+		{ "guest_item", "kruglov_flash" },
+		{ "go", npc = "yantar_ecolog_general" },
+		{ "talk", npc = "yantar_ecolog_general", picks = { "811", "81111" } },
+		{ "wait_info", "yan_find_scientist_done" },
+		{ "task", "2" },
+	} }
+
+-- Darkscape post: lab log, 'got it' step (yan_find_loschina_lab_task): objective 3 is yantar_tasks.actor_have_lablog
+-- = db.actor:object("ds_lablog") (scr\yantar_tasks.script:12-15), host's bag only. Expected KNOWN gap.
+Q.loschina_lablog_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_loschina_lab_task",
+	about = "Darkscape post: the guest carries the lab log - the 'found it' step must tick",
+	known = "yantar_tasks.actor_have_lablog checks the host's bag only (yantar_tasks.script:13)",
+	steps = {
+		{ "info", "loschina_task_start" },
+		{ "guest_item", "ds_lablog" },
+		{ "task", "x,x,x,2", t = 15 },
+	} }
+
+-- Darkscape post turn-in to Sakharov: stage 2 infos (dialogs_yantar.script:328-343) -> only dummy 10 open -> 101 ->
+-- player 101_2_1 (precondition yan_professor_task_loschina_precond = db.actor:object("ds_lablog"),
+-- dialogs_yantar.script:634-635) -> 101_2_1_1 -> player 101_2_1_1_1 -> 101_2_1_1_1_1 -> player 101_2_1_1_1_1_1
+-- (hands the log over) -> NPC 101_2_1_1_1_1_1_1 gives loschina_task_finished. Stop before 10141/101412, which would
+-- start the measurements escort. Expected PASS.
+Q.loschina_turnin = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_loschina_lab_task",
+	about = "Bring Sakharov the Darkscape lab log: the guest carries it and hands it over",
+	steps = {
+		{ "info", "loschina_task_start" },
+		{ "info", "bar_x16_documents_start" },
+		{ "info", "yantar_hello_scientist" },
+		{ "guest_item", "ds_lablog" },
+		{ "go", npc = "yantar_ecolog_general" },
+		{ "talk", npc = "yantar_ecolog_general", picks = { "101_2_1", "101_2_1_1_1", "101_2_1_1_1_1_1" } },
+		{ "wait_info", "loschina_task_finished" },
+		{ "task", "2" },
+	} }
+
+-- Goldfish for Sakharov (yan_find_gold_fish_start), 'got it' step: objective 1 is
+-- dialogs_yantar.saharov_af_gold_fish_have = db.actor:object("af_gold_fish") (scr\dialogs_yantar.script:660-662),
+-- a task check -> host's bag only; it sets saharov_af_gold_fish_have, which the turn-in dialog saharov_actor_set_actor
+-- requires (cfg\dialogs_yantar.xml:247). The turn-in itself needs the zombied-player state (actor_set_zombied) -
+-- not set up here. Expected KNOWN gap.
+Q.gold_fish_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_gold_fish_start",
+	about = "Find the Goldfish: the guest carries it - the 'found it' step must tick",
+	known = "dialogs_yantar.saharov_af_gold_fish_have checks the host's bag only (dialogs_yantar.script:661)",
+	steps = {
+		{ "info", "find_gold_fish_start" },
+		{ "guest_item", "af_gold_fish" },
+		{ "wait_info", "saharov_af_gold_fish_have" },
+		{ "task", "x,2" },
+	} }
+
+-- Military ---------------------------------------------------------------------------------------------------------
+
+-- Crazy sniper's flash drive (mil_mad_job), 'got it' step: objective 1 is mil_tasks.mil_task_crazy_flash_have =
+-- db.actor:object("crazy_flash") (scr\mil_tasks.script:66-70), host's bag only; it gives mil_max_flash_get, which
+-- Max's turn-in branch 5000 requires (cfg\dialogs_military.xml:1478-1480). Expected KNOWN gap.
+Q.crazy_flash_found = { save = "day 1. 07-14. cordon", jump = "l07_military", task = "mil_mad_job",
+	about = "Get the crazy sniper's flash drive: the guest carries it - the 'got it' step must tick",
+	known = "mil_tasks.mil_task_crazy_flash_have checks the host's bag only (mil_tasks.script:67)",
+	steps = {
+		{ "info", "mil_max_job" },
+		{ "guest_item", "crazy_flash" },
+		{ "wait_info", "mil_max_flash_get" },
+		{ "task", "x,2" },
+	} }
+
+--[[ SKIPPED (not written), with the reason:
+Bar / Rostok
+  bar_dolg_base_rules            no info/script gives this task (only its finish info exists, dialogs_bar.xml:3340).
+  bar_crazy_veterans_quest       turn-in precondition bar_dialogs.have_lucky_pda does not exist in bar_dialogs.script
+                                 (dialogs_bar.xml:2203) - dead content; the guest kill would not be checkable.
+  bar_dolg_svoboda_ambush_quest  start info bar_kill_svoboda_ambush_start is never given (dialogs use the different
+                                 bar_bar_kill_svoboda_ambush_* infos) - dead task.
+  bar_dolg_svoboda_leader_kill_quest / mil_kill_lukash / mil_lukash_job / mil_kill_sniper
+                                 Duty/Freedom war scenes; also the Military gulag NPC object names are unknown
+                                 (Freedom snipers share profile mil_Svoboda_sniper, the job goes by story_id 704,
+                                 gulag_military.script:36-44) so guest_kill cannot be aimed reliably.
+  bar_dolg_test_quest, voronin_kaligula_task, return_our_items, voronin_tower_task
+                                 arena / Kaligula / Duty capture scenes - covered by the arena, bararena, dutycapture tests.
+  bar_resque_information(_2), yan_find_scientist escort part, yan_find_scientist_semenov
+                                 escorts (followers go after the host) + Rostok heli scene zones (host only).
+  bar_radar_deactivate           zone infos (rad_antennas_reached, rad_bun_found) + switch Use; no zone step.
+  meet_izgoy_company, help_bar_scientist(_2)
+                                 Darkscape/Wild-Territory camp chain; help_bar_scientist starts on k01 (info_k01darkscape).
+  meet_odnoglaziy / find_bar_band_shron
+                                 Gunslinger flash thread (jekan_work.fleshka_2_find), pick-up hooks; Darkscape side.
+  bar_kvest_friend_of_barman*, Duty-merc deal, anom_bolts_task
+                                 OGSE side quests with host-distance checks (tasks_functor.script:1167,1389,1401) -
+                                 need a position step this format lacks.
+  af_candle_task                 starts/ends through Yantar research infos; no co-op-relevant guest action found.
+Yantar / X16
+  yan_kill_brain_task(_2)        four switch Uses (relayed to the host) + psy; no Use step.
+  yan_find_vasilyev_task         zone/info (labx16_find, Vasilyev's body) - no zone step.
+  yan_scientist_job              info scientist_job is never given (only defined, info_l08yantar.xml:183).
+  Ghost dream (yan_spawn_ghost)  teleport + camera scene.
+  Dangerous Science chain, Yantar's secret chain
+                                 DROP/USE hooks + teleports (jekan_work.script:3160-3190, tasks_functor.script:2065).
+Military
+  mil_courier_job                zone infos (mil_actor_in_khutor_zone) + courier/Ara logic in all.spawn; names unknown.
+  mil_hunters_task, mil_kill_controller
+                                 bloodsucker/controller kills - monsters; guest_kill only finds stalkers
+                                 (IsStalker in npc_find, coop_qtest.script:88).
+  mil_go_to_miser, mil_blockpost_job
+                                 finish infos come from all.spawn logic (no dialog gives mil_go_to_miser_end);
+                                 Miser/commander object names unknown.
+  ds_get_btr_for_freedom_*       needs the BTR (host only, by design).
+  military_psycho_quest          USE of psycho_military_note (host-only use hook, tasks_functor.script:93).
+  mil_kvest_spasti_freedomer_on_radar  host distance (tasks_functor.script:1814-1827).
+Radar / X10
+  meet_mikluha_band, mobs_attack_1..3, superkontroller_kill
+                                 the waves and the super-controller are monsters (guest_kill finds stalkers only);
+                                 Mikluha's band is zombied/hostile until jekan_work.set_zomb_company_neutral
+                                 (jekan_work.script:1104) runs in an earlier step, so a talk test from a day-1 save
+                                 would be refused. The Mikluha dialogs themselves are info-only.
+  look_on_door                   info from Mikluha's dialog after pseudogiant kills (same problem).
+  rad_get_to_aes / pripyat_task_1  Pripyat side, out of scope here.
+]]
+
+-- Pripyat / CNPP / Dead City / Darkscape / Gunslinger threads (drafted from the game files 2026-12-08) -------------
+
+-- DRAFT C: quest tests for Pripyat, CNPP/Sarcophagus, Dead City, Darkscape, the Gunslinger "Kulgband" quests and the
+-- Cordon map-drive thread (drafted from the game files 2026-12-08; not run yet).
+-- Paths: scr\X = C:\Games\OGSR_DevRig\_appdata_\scripts\X, cfg\X = ...\_appdata_\config\gameplay\X,
+-- coop\X = C:\Dev\ogsr-coop\gamedata\scripts\X.
+--
+-- Talk rules used (coop_talk.cpp:173-198, 268-283):
+--   * actor_dialog: first pick = dialog id; the host then says phrase "0" itself. Player lines = even depth.
+--   * start_dialog (NPC greeting) runs first: phrase "0" is the NPC's; player lines = odd depth. A greeting whose
+--     player layer offers TEXT lines that are not in picks closes the talk, so setups switch such greetings off
+--     (their dialog-level dont_has_info), e.g. hunter_start, mil_freedom_quests_end.
+--   * empty-text player phrases are never offered; one alone is auto-said (hello_dialog phrase 1, final_battle_* 14).
+-- Task checks outside a dialog see only the HOST's bag (db.actor:object); inside a dialog (dialog-level and phrase
+-- preconditions, transfers) a guest's items count (HANDOFF 3c, coop_party.cpp).
+--
+-- NPC object names, how sure:
+--   esc_starik_searcing_doch, zona_brother1, zona_brother2   high  (seen in a qtest log "stalkers near" list)
+--   freezer_bandos, dik_the_drifter, kulgband_looser          high  (script-spawned: section name + id,
+--                                                                    scr\ogse_spawn_db.script:1174/1035, jekan_work.script:4958)
+--   mil_freedom_member0012 (Lukash)                           high  (scr\death_manager.script:304 + gulag_mil_freedom1 on_death)
+--   bar_dolg_leader, bar_dolg_petrenko                        high  (scr\death_manager.script:78-79, :301)
+--   deadcity_bar_nardyman (the colonel)                       high  (scr\gulag_deadcity.script:55 matches obj_info.name)
+--   pri_trader                                                medium (cfg spawn_sections [pri_trader] + cfg\scripts\pri_trader.ltx
+--                                                                    [spawner]; all.spawn name not seen)
+--   ds_hunter, ds_glavar, iskatel_*, ds_nalet_band_N, bratstvo_lider
+--                                                             medium (spawn sections / story ids; their spawn_* functions in
+--                                                                    jekan_work.script:84-176 have no caller -> all.spawn names)
+-- A wrong name fails cleanly ("go": no NPC in the world; "talk": lists the stalkers near).
+
+-- Cordon: Gunslinger map thread ------------------------------------------------------------------------------------
+
+-- Map part 1 (find_flash_1): objective 2 is jekan_work.fleshka_1_find = db.actor:object("klondaik_flash_1")
+-- (scr\jekan_work.script:567-573), a task check outside any dialog -> host's bag only; it also gives fleshka_1_find.
+-- first_planshet_info gives all five map tasks (cfg\info_l01escape.xml:470-477). Expected KNOWN gap.
+Q.flash_1 = { save = "day 1. 07-14. cordon", task = "find_flash_1",
+	about = "Map part 1: the guest carries the flash drive - the 'found it' step must tick",
+	known = "jekan_work.fleshka_1_find checks the host's bag only (jekan_work.script:568)",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "guest_item", "klondaik_flash_1" },
+		{ "wait_info", "fleshka_1_find" },
+		{ "task", "x,x,2" },
+	} }
+
+-- Map part 2 (find_flash_2): objective 3 = jekan_work.fleshka_2_find (scr\jekan_work.script:575-581), host's bag
+-- only; objective 0 completes on the fleshka_2_find it gives. Expected KNOWN gap.
+Q.flash_2 = { save = "day 1. 07-14. cordon", task = "find_flash_2",
+	about = "Map part 2: the guest carries the flash drive - the task must complete",
+	known = "jekan_work.fleshka_2_find checks the host's bag only (jekan_work.script:576)",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "guest_item", "klondaik_flash_2" },
+		{ "wait_info", "fleshka_2_find" },
+		{ "task", "2,x,x,2" },
+	} }
+
+-- Map part 3 (find_flash_3): objective 2 = jekan_work.fleshka_3_find (scr\jekan_work.script:583-589). KNOWN gap.
+Q.flash_3 = { save = "day 1. 07-14. cordon", task = "find_flash_3",
+	about = "Map part 3: the guest carries the flash drive - the task must complete",
+	known = "jekan_work.fleshka_3_find checks the host's bag only (jekan_work.script:584)",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "guest_item", "klondaik_flash_3" },
+		{ "wait_info", "fleshka_3_find" },
+		{ "task", "2,x,2" },
+	} }
+
+-- Map part 4 (find_flash_4): objective 3 = jekan_work.fleshka_4_find (scr\jekan_work.script:591-604; also removes
+-- the smert_zone teleports). KNOWN gap.
+Q.flash_4 = { save = "day 1. 07-14. cordon", task = "find_flash_4",
+	about = "Map part 4: the guest carries the flash drive - the task must complete",
+	known = "jekan_work.fleshka_4_find checks the host's bag only (jekan_work.script:592)",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "guest_item", "klondaik_flash_4" },
+		{ "wait_info", "fleshka_4_find" },
+		{ "task", "2,x,x,2" },
+	} }
+
+-- Map part 5 (find_flash_5): objective 2 = jekan_work.fleshka_5_find (scr\jekan_work.script:607-612). KNOWN gap.
+Q.flash_5 = { save = "day 1. 07-14. cordon", task = "find_flash_5",
+	about = "Map part 5: the guest carries the flash drive - the task must complete",
+	known = "jekan_work.fleshka_5_find checks the host's bag only (jekan_work.script:608)",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "guest_item", "klondaik_flash_5" },
+		{ "wait_info", "fleshka_5_find" },
+		{ "task", "2,x,2" },
+	} }
+
+-- Klondike, the key (klondaik_ending_task): objective 1 = jekan_work.klondaik_key_find = db.actor:object("klondaik_key")
+-- (scr\jekan_work.script:4813-4819), host's bag only. Task from klondaik_flashes_collected (cfg\info_l01escape.xml:531).
+-- The Dead City half (city_kulgband_meet_zone, zone + item) has no step kind. Expected KNOWN gap.
+Q.klondaik_key = { save = "day 1. 07-14. cordon", task = "klondaik_ending_task",
+	about = "Klondike: the guest carries the cache key - the 'found the key' step must tick",
+	known = "jekan_work.klondaik_key_find checks the host's bag only (jekan_work.script:4814)",
+	steps = {
+		{ "info", "klondaik_flashes_collected" },
+		{ "guest_item", "klondaik_key" },
+		{ "wait_info", "klondaik_key_find" },
+		{ "task", "x,2" },
+	} }
+
+-- Bleed the sucker (freezer_bandos_kill_newbie_task), whole chain on Cordon, all by the guest:
+--   1. zona_brother1_blow spawns the freezer bandit (cfg\info_l01escape.xml:571-574; it reads zona_brother1's
+--      position, scr\jekan_work.script:2906, so the party goes there first).
+--   2. greeting freezer_bandos_start_dialog (cfg\dialogs_escape.xml:4957): 0 NPC -> player 1 -> 2 -> player 11 -> 12 ->
+--      player 13 -> 14 -> player 15 gives the task (+ give_actor_knife: a knife for the HOST if it has none).
+--   3. guest kills zona_brother2: cfg\scripts\jek@n\zona_brother2.ltx:134 = {=killed_by_actor =actor_armed_knife}
+--      -> zona_brother2_dead_by_knife. killed_by_actor is party-aware (coop\xr_conditions.script:666); actor_armed_knife
+--      looks at the HOST's knife slot (xr_conditions.script:1567), not the guest's weapon - so this passes whenever
+--      the host has a knife, whatever the guest killed with.
+--   4. actor dialog freezer_bandos_dialog3 (cfg\dialogs_escape.xml:5035): player 0 (auto) -> 1 -> 2 -> 3 -> 4 -> 5 ->
+--      player 6 gives freezer_bandos_kulg_band_info (completes the task, starts meet_kulg_band_task).
+-- Expected PASS (the knife rule is the host's slot - note only).
+Q.freezer_newbie = { save = "day 1. 07-14. cordon", task = "freezer_bandos_kill_newbie_task",
+	about = "Bleed the sucker: the guest takes the job, kills the rookie and reports to the bandit",
+	steps = {
+		{ "go", npc = "zona_brother1" },
+		{ "info", "zona_brother1_blow" },
+		{ "go", npc = "freezer_bandos" },
+		{ "talk", npc = "freezer_bandos", picks = { "1", "11", "13", "15" } },
+		{ "wait_info", "freezer_bandos_kill_newbie_task" },
+		{ "go", npc = "zona_brother2" },
+		{ "guest_kill", npc = "zona_brother2" },
+		{ "wait_info", "zona_brother2_dead_by_knife" },
+		{ "go", npc = "freezer_bandos" },
+		{ "talk", npc = "freezer_bandos", picks = { "freezer_bandos_dialog3", "2", "4", "6" } },
+		{ "wait_info", "freezer_bandos_kulg_band_info" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Pripyat (l11_pripyat) and the Pripyat trader's kill jobs ----------------------------------------------------------
+
+-- Old Man's Daughter (pri_kvest_search_doch_of_starik), turn-in on Cordon: objective 2 is
+-- tasks_functor.search_doch_of_starik_and_uliks = Actor_Has_Items -> db.actor:object (scr\tasks_functor.script:1736-1740,
+-- :221-223), outside a dialog -> host only (not checked here). The old man's greeting hello_dialog only has the
+-- empty player line 1 (auto). Scripted actor dialog pri_kvest_search_doch_of_starik_complete_dialog
+-- (cfg\dialogs_tasks.xml:748, phrases built in scr\tasks_dialogs.script:365-381): player 0 (auto) -> 1 -> player 3
+-- (precondition search_doch_of_starik_and_uliks, party-aware in a dialog) -> 4 -> player 6 (gives both items) -> 8 ->
+-- player 9 gives pri_kvest_search_doch_of_starik_complete. Expected PASS.
+Q.starik_daughter = { save = "day 1. 07-14. cordon", task = "pri_kvest_search_doch_of_starik",
+	about = "Old Man's Daughter: the guest carries the artifact and the diary and hands them to the old man",
+	steps = {
+		{ "info", "pri_kvest_search_doch_of_starik_start" },
+		{ "guest_item", "af_of_doch_starik" },
+		{ "guest_item", "kid_zapisi" },
+		{ "go", npc = "esc_starik_searcing_doch" },
+		{ "talk", npc = "esc_starik_searcing_doch", picks = { "pri_kvest_search_doch_of_starik_complete_dialog", "3", "6", "9" } },
+		{ "wait_info", "pri_kvest_search_doch_of_starik_complete" },
+		{ "task", "2" },
+	} }
+
+-- Doctor's job: the decoder (cit_doctor_task): pripyat_tasks.proceed gives pri_monolith_decoder_got when
+-- db.actor:object("decoder") (scr\pripyat_tasks.script:6-10), and proceed only runs from the HOST's actor binder
+-- (info/take/drop callbacks, scr\bind_stalker.script:261,331,343 via level_tasks.script:15-21). Objective 0 and 3
+-- complete on that info (cfg\tasks_deadcity.xml). Expected KNOWN gap.
+Q.doctor_decoder = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "cit_doctor_task",
+	about = "Stash in Pripyat: the guest carries the Monolith decoder - the task must complete",
+	known = "pripyat_tasks.proceed checks the host's bag only (pripyat_tasks.script:7) and runs on the host's callbacks",
+	steps = {
+		{ "info", "cit_jail_doctor_pryp_task" },
+		{ "guest_item", "decoder" },
+		{ "wait_info", "pri_monolith_decoder_got" },
+		{ "task", "2" },
+	} }
+
+-- Pripyat trader, take a job (pri_kill_freedom): the trader appears once pri_monolith_decoder_got is set
+-- (cfg\scripts\pri_trader.ltx:1-2 [spawner]). Greeting pri_trader_dialog (cfg\dialogs_pripyat.xml:65): with
+-- pri_trader_first_talk and no pri_what_the_fuck only player line 5 is open. Then actor dialog tm_pri_dialog_freedom
+-- (:310, precondition ogsm_quests.kill_freedom_precondition, scr\ogsm_quests.script:481 - infos only):
+-- player 0 (auto) -> 1 -> player 2 -> 3 -> player 4 gives pri_trader_freedom_task. Expected PASS (dialog only).
+Q.pri_trader_job = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "pri_kill_freedom",
+	about = "Pripyat trader: the guest takes the 'kill Freedom's leaders' job",
+	steps = {
+		{ "info", "pri_monolith_decoder_got" },
+		{ "info", "pri_trader_first_talk" },
+		{ "info", "aem_arny_dead" },
+		{ "go", npc = "pri_trader" },
+		{ "talk", npc = "pri_trader", picks = { "5", "tm_pri_dialog_freedom", "2", "4" } },
+		{ "wait_info", "pri_trader_freedom_task" },
+		{ "task", "1" },
+	} }
+
+-- Kill Arnie, reward (pri_kill_arny): Arnie's death (aem_arny_dead) only exists after the arena add-on swaps him in
+-- (scr\aem_manager.script:866-886, needs the original arena done) - given as setup. Actor dialog tm_pri_reward_arny
+-- (cfg\dialogs_pripyat.xml:296): player 0 (auto) -> NPC 1 gives pri_trader_arny_task_done + 10000 RU (copied to
+-- guests). Objective 1 = ogsm_quests.kill_arny_reward_precondition (infos only). Expected PASS (dialog only).
+Q.pri_kill_arny = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "pri_kill_arny",
+	about = "Kill Arnie: the guest collects the Pripyat trader's reward",
+	steps = {
+		{ "info", "pri_monolith_decoder_got" },
+		{ "info", "pri_trader_first_talk" },
+		{ "info", "pri_trader_arny_task" },
+		{ "info", "aem_arny_dead" },
+		{ "go", npc = "pri_trader" },
+		{ "talk", npc = "pri_trader", picks = { "5", "tm_pri_reward_arny" } },
+		{ "wait_info", "pri_trader_arny_task_done" },
+		{ "task", "2" },
+	} }
+
+-- Kill Freedom's leaders, the kill (pri_kill_freedom): Lukash's on_death gives sar2_death_49
+-- (cfg\misc\gulag_mil_freedom1.ltx:17-18), objective 1. Miser (objective 2, sar2_death_48 at :282) is left out: his
+-- object name is unknown (profile mil_Svoboda_trader, story 734, scr\gulag_military.script:101-109).
+-- Expected PASS (the death info is killer-agnostic; this checks a guest kill counts at all).
+Q.pri_kill_freedom = { save = "day 1. 07-14. cordon", jump = "l07_military", task = "pri_kill_freedom",
+	about = "Kill Freedom's leaders: the guest kills Lukash - his step must tick",
+	steps = {
+		{ "info", "pri_trader_freedom_task" },
+		{ "go", npc = "=mil_freedom_member0012" },
+		{ "guest_kill", npc = "=mil_freedom_member0012" },
+		{ "wait_info", "sar2_death_49" },
+		{ "task", "x,2" },
+	} }
+
+-- Kill Duty's leaders (pri_kill_dolg): Petrenko's death gives sar2_death_42 (cfg\scripts\bar_petrenko.ltx:8);
+-- bar_voronin_dead has no setter in the unpacked files (all.spawn logic). Objectives 1 and 2.
+-- Expected PASS (Voronin's info source not seen - if only objective 2 ticks, that is why).
+Q.pri_kill_dolg = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "pri_kill_dolg",
+	about = "Kill Duty's leaders: the guest kills Voronin and Petrenko - both steps must tick",
+	steps = {
+		{ "info", "pri_trader_dolg_task" },
+		{ "go", npc = "=bar_dolg_petrenko" },
+		{ "guest_kill", npc = "=bar_dolg_petrenko" },
+		{ "wait_info", "sar2_death_42" },
+		{ "go", npc = "=bar_dolg_leader" },
+		{ "guest_kill", npc = "=bar_dolg_leader" },
+		{ "wait_info", "bar_voronin_dead" },
+		{ "task", "x,2,2" },
+	} }
+
+-- Prepare the assault, Duty (final_assemble_force): actor dialog final_battle_dolg_dialog (cfg\dialogs_tasks.xml:1572).
+-- Points (scr\ogse_quests.script:1604-1633): +1 per answer 8_2, 9_1, 10_2, 11_1, 12_2 (the ids with
+-- add_actor_points_dolg) +1 for no bar_heli_scene_professor_die = 6 -> NPC 13_1 (needs >= 6) gives
+-- final_battle_dolg_help. Player lines: 6, then one of each pair; 14 is an empty line (auto). Voronin's greeting
+-- bar_dolg_leader_start is all empty lines; only dummy 1 is open (no RG-6) -> 11 -> ends. Objective 1.
+-- Expected PASS (dialog only).
+Q.final_force_dolg = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "final_assemble_force",
+	about = "Prepare the assault: the guest wins Voronin over for the final battle",
+	steps = {
+		{ "info", "revenge_of_gunslinger" },
+		{ "go", npc = "=bar_dolg_leader" },
+		{ "talk", npc = "=bar_dolg_leader", picks = { "final_battle_dolg_dialog", "6", "8_2", "9_1", "10_2", "11_1", "12_2" } },
+		{ "wait_info", "final_battle_dolg_help" },
+		{ "task", "x,2" },
+	} }
+
+-- Prepare the assault, Freedom: final_battle_freedom_dialog (cfg\dialogs_tasks.xml:1693): +1 for 8_1, 9_1, 10_1,
+-- 11_2, 12_1 (add_actor_points_freedom) +1 for mil_fblockpost_quest_reward (scr\ogse_quests.script:1648-1673) = 6
+-- -> 13_1 gives final_battle_freedom_help. Lukash's greeting mil_leader_start_dialog (cfg\dialogs_military.xml:2399)
+-- offers text lines (the Freedom jobs) -> switched off with its dont_has_info mil_freedom_quests_end. Objective 2.
+-- Expected PASS (dialog only).
+Q.final_force_freedom = { save = "day 1. 07-14. cordon", jump = "l07_military", task = "final_assemble_force",
+	about = "Prepare the assault: the guest wins Lukash over for the final battle",
+	steps = {
+		{ "info", "revenge_of_gunslinger" },
+		{ "info", "mil_freedom_quests_end" },
+		{ "info", "mil_fblockpost_quest_reward" },
+		{ "go", npc = "=mil_freedom_member0012" },
+		{ "talk", npc = "=mil_freedom_member0012", picks = { "final_battle_freedom_dialog", "6", "8_1", "9_1", "10_1", "11_2", "12_1" } },
+		{ "wait_info", "final_battle_freedom_help" },
+		{ "task", "x,x,2" },
+	} }
+
+-- Prepare the assault, the military: final_battle_military_dialog (cfg\dialogs_tasks.xml:1814), linear: player 0
+-- (auto), 2, 4, 6, 8 -> NPC 9 gives final_battle_military_help (objective 3). The colonel has no greeting.
+-- Expected PASS (dialog only).
+Q.final_force_military = { save = "day 1. 07-14. cordon", jump = "l09_deadcity_ogse", task = "final_assemble_force",
+	about = "Prepare the assault: the guest brings the colonel in for the final battle",
+	steps = {
+		{ "info", "revenge_of_gunslinger" },
+		{ "go", npc = "=deadcity_bar_nardyman" },
+		{ "talk", npc = "=deadcity_bar_nardyman", picks = { "final_battle_military_dialog", "2", "4", "6", "8" } },
+		{ "wait_info", "final_battle_military_help" },
+		{ "task", "x,x,x,2" },
+	} }
+
+-- Dead City (l09_deadcity_ogse) -------------------------------------------------------------------------------------
+
+-- Owner of the Dead City, start (deadcity_master_quest): actor dialog deadcity_quest_start_dialog
+-- (cfg\dialogs_tasks.xml:1169, needs master_quest_talk_barman), linear; player line 12 gives master_quest_start
+-- (the task, cfg\info_l08deadcity.xml). Expected PASS (dialog only).
+Q.deadcity_master_start = { save = "day 1. 07-14. cordon", jump = "l09_deadcity_ogse", task = "deadcity_master_quest",
+	about = "Owner of the Dead City: the guest takes the colonel's job",
+	steps = {
+		{ "info", "master_quest_talk_barman" },
+		{ "go", npc = "=deadcity_bar_nardyman" },
+		{ "talk", npc = "=deadcity_bar_nardyman", picks = { "deadcity_quest_start_dialog", "2", "4", "6", "8", "10", "12", "14" } },
+		{ "wait_info", "master_quest_start" },
+		{ "task", "1" },
+	} }
+
+-- Get into the lair, the psy helmet (deadcity_penetrate_lair_quest): actor dialog deadcity_quest_helmet_dialog
+-- (cfg\dialogs_tasks.xml:1235), linear; player line 14 gives master_quest_helmet_colonel and runs
+-- ogse_quests.transfer_helmet_to_colonel = db.actor:object("good_psy_helmet") + relocate out
+-- (scr\ogse_quests.script:1102-1111, party-aware in a dialog). The task only ticks later (helmet_ready, after a
+-- timer), so this checks the hand-over info. Check by hand that the helmet left the GUEST's bag.
+-- Expected PASS.
+Q.deadcity_helmet = { save = "day 1. 07-14. cordon", jump = "l09_deadcity_ogse", task = "deadcity_penetrate_lair_quest",
+	about = "Get into the lair: the guest hands the colonel its psy helmet",
+	steps = {
+		{ "info", "master_quest_start" },
+		{ "info", "master_quest_info_found" },
+		{ "info", "master_quest_cannot_enter" },
+		{ "guest_item", "good_psy_helmet" },
+		{ "go", npc = "=deadcity_bar_nardyman" },
+		{ "talk", npc = "=deadcity_bar_nardyman", picks = { "deadcity_quest_helmet_dialog", "2", "4", "6", "8", "10", "12", "14" } },
+		{ "wait_info", "master_quest_helmet_colonel" },
+	} }
+
+-- Make the bomb, the parts (deadcity_make_bomb_quest): objectives 1/2 = ogse_quests.have_magnesium /
+-- have_aluminium = db.actor:object("chinook_wheel" / "chinook_layer") (scr\ogse_quests.script:1088-1100), task checks
+-- outside a dialog -> host only. Expected KNOWN gap.
+Q.deadcity_bomb_parts = { save = "day 1. 07-14. cordon", task = "deadcity_make_bomb_quest",
+	about = "Make the bomb: the guest carries both helicopter parts - both 'found' steps must tick",
+	known = "ogse_quests.have_magnesium/have_aluminium check the host's bag only (ogse_quests.script:1089,1096)",
+	steps = {
+		{ "info", "master_quest_brain_soup" },
+		{ "guest_item", "chinook_layer" },
+		{ "guest_item", "chinook_wheel" },
+		{ "task", "x,2,2", t = 15 },
+	} }
+
+-- Make the bomb, hand the parts over: actor dialog deadcity_quest_bomb_assembly_dialog (cfg\dialogs_tasks.xml:1383),
+-- dialog precondition ogse_quests.have_all_bomb_components (scr\ogse_quests.script:1081-1086); player 0 (auto) gives
+-- master_quest_bomb_assembly and transfer_components_to_colonel (:1132-1145) -> 1 -> player 1_1. Objective 3.
+-- Expected PASS - if the dialog is never offered, the dialog-LEVEL precondition is not party-aware (only phrase
+-- preconditions were tested before).
+Q.deadcity_bomb_assembly = { save = "day 1. 07-14. cordon", jump = "l09_deadcity_ogse", task = "deadcity_make_bomb_quest",
+	about = "Make the bomb: the guest hands the colonel both helicopter parts",
+	steps = {
+		{ "info", "master_quest_brain_soup" },
+		{ "guest_item", "chinook_layer" },
+		{ "guest_item", "chinook_wheel" },
+		{ "go", npc = "=deadcity_bar_nardyman" },
+		{ "talk", npc = "=deadcity_bar_nardyman", picks = { "deadcity_quest_bomb_assembly_dialog", "1_1" } },
+		{ "wait_info", "master_quest_bomb_assembly" },
+		{ "task", "x,x,x,2" },
+	} }
+
+-- Question of immortality, part 1 (question_of_immortality_fisrt_part): objective 1 completes on
+-- dead_stalker_question_of_immortality_get_muten, given by the PICK-UP hook tasks_functor.on_take
+-- (scr\tasks_functor.script:44-51), which runs only in the host's actor binder (the guest's player binder runs no
+-- tasks_functor, coop\coop_guest_player.script:10-42). In the control run the alife spawn into the host's bag fires
+-- on_take. Expected KNOWN gap.
+Q.immortality_muten = { save = "day 1. 07-14. cordon", task = "question_of_immortality_fisrt_part",
+	about = "Question of immortality: the guest takes the Muten artifact - its step must tick",
+	known = "tasks_functor.on_take runs for the host's player only (tasks_functor.script:44; coop_guest_player.script:10-42)",
+	steps = {
+		{ "info", "dead_stalker_question_of_immortality_first_part_start" },
+		{ "guest_item", "af_muten" },
+		{ "wait_info", "dead_stalker_question_of_immortality_get_muten" },
+		{ "task", "x,2" },
+	} }
+
+-- Darkscape (k01_darkscape_ogse) -------------------------------------------------------------------------------------
+
+-- Talk to Zakharych (talk_with_hunter): the task comes from infa_about_boltun -> jekan_work.give_darskape_farm_boltun_quest
+-- (cfg\info_k01darkscape.xml, scr\jekan_work.script:5578-5585). Greeting hunter_hello_dialog is off with hunter_start.
+-- Actor dialog hunter_about_boltun_dialog (cfg\dialogs_darkscape.xml:1237), linear 0..36: player lines are the even
+-- ids; 36 gives hunter_about_boltun (all three objectives) + book_4. Expected PASS (dialog only).
+Q.talk_with_hunter = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "talk_with_hunter",
+	about = "Talk to Zakharych: the guest asks the forester about the Chatterbox",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "hunter_start" },
+		{ "info", "infa_about_boltun" },
+		{ "go", npc = "ds_hunter" },
+		{ "talk", npc = "ds_hunter", picks = { "hunter_about_boltun_dialog", "2", "4", "6", "8", "10", "12", "14", "16",
+			"18", "20", "22", "24", "26", "28", "30", "32", "34", "36" } },
+		{ "wait_info", "hunter_about_boltun" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Read Zakharych's book (read_book_4): reading book_4 (USE, jekan_books.script:95, host only) has no step kind ->
+-- book_4_info given as setup. Actor dialog hunter_about_darkstalk_dialog (cfg\dialogs_darkscape.xml:1395): player 0
+-- (auto), 2, 4 -> NPC 5 spawns the drifter + dog -> player 6 gives darkstalk_spawn (objectives 0 and 2).
+-- Expected PASS (dialog only).
+Q.read_book_4 = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "read_book_4",
+	about = "Zakharych's book: the guest tells the forester what it read",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "hunter_start" },
+		{ "info", "hunter_about_boltun" },
+		{ "info", "book_4_info" },
+		{ "go", npc = "ds_hunter" },
+		{ "talk", npc = "ds_hunter", picks = { "hunter_about_darkstalk_dialog", "2", "4", "6" } },
+		{ "wait_info", "darkstalk_spawn" },
+		{ "task", "2,2,2" },
+	} }
+
+-- Meet the Black Stalker (meet_darkstalk): the drifter only exists after the forester's dialog spawns him
+-- (jekan_work.spawn_drifter, scr\jekan_work.script:1872, from cfg\dialogs_darkscape.xml:1422), so the test runs it
+-- first. Actor dialog dik_goto_pos1_dialog (:2288), linear; player 12 gives dik_goto_pos1. Expected PASS.
+Q.meet_darkstalk = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "meet_darkstalk",
+	about = "Meet the Black Stalker: the guest talks the drifter into going after the 'Light'",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "hunter_start" },
+		{ "info", "hunter_about_boltun" },
+		{ "info", "book_4_info" },
+		{ "go", npc = "ds_hunter" },
+		{ "talk", npc = "ds_hunter", picks = { "hunter_about_darkstalk_dialog", "2", "4", "6" } },
+		{ "wait_info", "darkstalk_spawn" },
+		{ "go", npc = "dik_the_drifter" },
+		{ "talk", npc = "dik_the_drifter", picks = { "dik_goto_pos1_dialog", "2", "4", "6", "8", "10", "12" } },
+		{ "wait_info", "dik_goto_pos1" },
+		{ "task", "2" },
+	} }
+
+-- The "Light" artifact (af_light_task): objective 0 = jekan_work.hawe_af_light = db.actor:object("af_light")
+-- (scr\jekan_work.script:2045-2047), host only. In the guest's dialog give_af_light_dialog2 (cfg\dialogs_darkscape.xml:2463)
+-- NPC phrase 1 runs give_af_light = relocate "in" into the speaking actor = the HOST (af_light is a story item, not
+-- copied to guests) + af_light_have -> the host's bag satisfies objective 0. Player lines 2, 4, 6, 8.
+-- dik_in_da_house is set up (the walk to the house is logic). Expected PASS.
+Q.af_light = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "af_light_task",
+	about = "The 'Light' artifact: the guest takes it from the drifter - the task must complete",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "hunter_start" },
+		{ "info", "hunter_about_boltun" },
+		{ "info", "book_4_info" },
+		{ "go", npc = "ds_hunter" },
+		{ "talk", npc = "ds_hunter", picks = { "hunter_about_darkstalk_dialog", "2", "4", "6" } },
+		{ "wait_info", "darkstalk_spawn" },
+		{ "info", "af_light_task" },
+		{ "info", "dik_in_da_house" },
+		{ "go", npc = "dik_the_drifter" },
+		{ "talk", npc = "dik_the_drifter", picks = { "give_af_light_dialog2", "2", "4", "6", "8" } },
+		{ "wait_info", "af_light_have" },
+		{ "task", "2" },
+	} }
+
+-- Seekers vs bandits, Yuriy's choice (ds_glavar_talk is given here): Yuriy's greeting yuriy_start_dialog
+-- (cfg\dialogs_darkscape.xml:847, NPC start): 0 -> player 1 (needs first_planshet_info) -> 2 -> player 5 -> 15 ->
+-- player 16 gives ds_glavar_talk. Expected PASS (dialog only).
+Q.yuriy_start = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "ds_glavar_talk",
+	about = "Sawmill: the guest agrees to talk to the bandits' boss for Yuriy",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "talk", npc = "iskatel_yuriy", picks = { "1", "5", "16" } },
+		{ "wait_info", "ds_glavar_talk" },
+		{ "task", "1" },
+	} }
+
+-- Talk to the bandits' boss (ds_glavar_talk): the Professor's greeting prof_start_dialog (cfg\dialogs_darkscape.xml:1467,
+-- NPC start): 0 -> player 1 (needs ds_glavar_talk) -> 4 -> player 5 -> 6 -> player 7 gives prof_task_2 (objective 1).
+-- Expected PASS (dialog only).
+Q.ds_glavar_talk = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "ds_glavar_talk",
+	about = "Sawmill: the guest talks to the Professor for the seekers",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "ds_glavar_talk" },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "talk", npc = "ds_nalet_band_1", picks = { "1", "5", "7" } },
+		{ "wait_info", "prof_task_2" },
+		{ "task", "x,2" },
+	} }
+
+-- Make the seekers surrender (prof_task_2), step 1: actor dialog yuriy_surrend_dialog (cfg\dialogs_darkscape.xml:1597):
+-- player 0 (auto) -> 1 -> player 2 gives yuriy_talk_to_surrend (objective 1). Yuriy's greeting is off
+-- (dont_has_info ds_glavar_talk). Expected PASS (dialog only).
+Q.prof_task_2 = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "prof_task_2",
+	about = "The Professor's deal: the guest talks Yuriy into surrendering",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "ds_glavar_talk" },
+		{ "info", "prof_task_2" },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "talk", npc = "iskatel_yuriy", picks = { "yuriy_surrend_dialog", "2" } },
+		{ "wait_info", "yuriy_talk_to_surrend" },
+		{ "task", "x,2" },
+	} }
+
+-- Kill the seekers (prof_task_1): the Professor's greeting: 0 -> player 2 (needs no ds_glavar_talk,
+-- jekan_work.iskateli_not_dead) -> 8 -> player 9 -> 10 -> player 11 gives prof_task_1. The guest kills the five
+-- seekers; their on_death give yuriy_dead etc. (cfg\scripts\jek@n\iskatel\iskatel_yuriy.ltx:20-21), objective 1 =
+-- jekan_work.kill_iskateli (infos only, scr\jekan_work.script:390-396). Reward: actor dialog prof_kill_iskateli_dialog
+-- (cfg\dialogs_darkscape.xml:1753): player 0 (auto) -> NPC 1 gives prof_task_1_reward -> player 2. Expected PASS.
+Q.prof_task_1 = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "prof_task_1",
+	about = "The Professor's job: the guest takes it, kills the five seekers and collects the reward",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "talk", npc = "ds_nalet_band_1", picks = { "2", "9", "11" } },
+		{ "wait_info", "prof_task_1" },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "guest_kill", npc = "iskatel_yuriy" },
+		{ "guest_kill", npc = "iskatel_shaman" },
+		{ "guest_kill", npc = "iskatel_dusty" },
+		{ "guest_kill", npc = "iskatel_bacha" },
+		{ "guest_kill", npc = "iskatel_ahmet" },
+		{ "task", "x,2", t = 15 },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "talk", npc = "ds_nalet_band_1", picks = { "prof_kill_iskateli_dialog", "2" } },
+		{ "wait_info", "prof_task_1_reward" },
+		{ "task", "2" },
+	} }
+
+-- Wipe out the Professor's gang (kill_kulg_band): the guest kills ds_nalet_band_1..7 (on_death infos,
+-- cfg\scripts\jek@n\iskatel\ds_nalet_band_1.ltx:30-31 etc.), objective 1 = jekan_work.kill_lesop_bandits (infos,
+-- scr\jekan_work.script:333-341). Reward: actor dialog yuriy_reward_dialog (cfg\dialogs_darkscape.xml:1034): player 0
+-- (auto) -> NPC 1/2/3 (whichever fits the seekers alive) gives kulg_band_dead. Yuriy's greeting is off
+-- (dont_has_info kill_kulg_band). Expected PASS.
+Q.kill_kulg_band = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kill_kulg_band",
+	about = "Wipe out the Professor's gang: the guest kills all seven and reports to Yuriy",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "kill_kulg_band" },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "guest_kill", npc = "ds_nalet_band_1" },
+		{ "guest_kill", npc = "ds_nalet_band_2" },
+		{ "guest_kill", npc = "ds_nalet_band_3" },
+		{ "guest_kill", npc = "ds_nalet_band_4" },
+		{ "guest_kill", npc = "ds_nalet_band_5" },
+		{ "guest_kill", npc = "ds_nalet_band_6" },
+		{ "guest_kill", npc = "ds_nalet_band_7" },
+		{ "task", "x,2", t = 15 },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "talk", npc = "iskatel_yuriy", picks = { "yuriy_reward_dialog" } },
+		{ "wait_info", "kulg_band_dead" },
+		{ "task", "2,2,2" },
+	} }
+
+-- The prisoner Flea (yuriy_plenniy_talk): three dialogs by the guest -
+--   ds_plenniy_start_dialog with Flea (cfg\dialogs_darkscape.xml:1546, needs ds_plenniy_talk): even lines 2..10,
+--     10 gives yuriy_plenniy_talk (the task);
+--   yuriy_plenn_pomilov_dialog1 with Yuriy (:1644): player 2 gives yuriy_plennik_pomilovan (objective 1);
+--   plenniy_shron_dialog with Flea (:1662): player 2 gives plenniy_shron_info (objective 2).
+-- Expected PASS (dialogs only).
+Q.yuriy_plenniy_talk = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "yuriy_plenniy_talk",
+	about = "The prisoner: the guest questions Flea, gets Yuriy to spare him and learns of his stash",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "ds_plenniy_talk" },
+		{ "go", npc = "ds_nalet_band_8" },
+		{ "talk", npc = "ds_nalet_band_8", picks = { "ds_plenniy_start_dialog", "2", "4", "6", "8", "10" } },
+		{ "wait_info", "yuriy_plenniy_talk" },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "talk", npc = "iskatel_yuriy", picks = { "yuriy_plenn_pomilov_dialog1", "2" } },
+		{ "wait_info", "yuriy_plennik_pomilovan" },
+		{ "go", npc = "ds_nalet_band_8" },
+		{ "talk", npc = "ds_nalet_band_8", picks = { "plenniy_shron_dialog", "2" } },
+		{ "wait_info", "plenniy_shron_info" },
+		{ "task", "x,2,2" },
+	} }
+
+-- Flea's artifacts, 'found them' step (plenniy_artnabor_task): objective 1 = jekan_work.bloha_arts_have =
+-- db.actor:object x3 (scr\jekan_work.script:544-548), outside a dialog -> host only. Expected KNOWN gap.
+Q.flea_arts_found = { save = "day 1. 07-14. cordon", task = "plenniy_artnabor_task",
+	about = "Artifacts for Flea: the guest carries all three - the 'found them' step must tick",
+	known = "jekan_work.bloha_arts_have checks the host's bag only (jekan_work.script:545)",
+	steps = {
+		{ "info", "plenniy_artnabor_task" },
+		{ "guest_item", "af_ameba_mica" },
+		{ "guest_item", "af_soul" },
+		{ "guest_item", "af_electra_flash" },
+		{ "task", "x,2", t = 15 },
+	} }
+
+-- Flea's artifacts, hand-over: actor dialog plenniy_after_obman_dialog2 (cfg\dialogs_darkscape.xml:1851), dialog
+-- precondition jekan_work.bloha_arts_have (dialog-level); player 0 (auto) runs plenniy_arts_out (3 relocates out) ->
+-- NPC 1 gives plenniy_navodka (objectives 0 and 2). The seekers' death infos are setup (the 'deceived' branch).
+-- Expected PASS - if the dialog is not offered, the dialog-LEVEL item precondition is not party-aware.
+Q.flea_arts_turnin = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "plenniy_artnabor_task",
+	about = "Artifacts for Flea: the guest hands over all three",
+	steps = {
+		{ "info", "prof_task_2" },
+		{ "info", "yuriy_dead" },
+		{ "info", "shaman_dead" },
+		{ "info", "dusty_dead" },
+		{ "info", "bacha_dead" },
+		{ "info", "ahmet_dead" },
+		{ "info", "plenniy_artnabor_task" },
+		{ "guest_item", "af_ameba_mica" },
+		{ "guest_item", "af_soul" },
+		{ "guest_item", "af_electra_flash" },
+		{ "go", npc = "ds_nalet_band_8" },
+		{ "talk", npc = "ds_nalet_band_8", picks = { "plenniy_after_obman_dialog2" } },
+		{ "wait_info", "plenniy_navodka" },
+		{ "task", "2" },
+	} }
+
+-- Find the secret bunker (find_bratstvo_9): the Cleaners' leader greeting bratstvo_lider_start_dialog
+-- (cfg\dialogs_darkscape.xml:2647, NPC start): player lines 1, 3, 5 (runs jekan_work.mayatnik_prt1_out = relocate
+-- "mayatnik_p2" out, scr\jekan_work.script:2260-2262, party-aware in a dialog), 7, 9, 11 (gives bratstvo_finded).
+-- The doctor's bunker teleports (help_ds_agent) are not touched. Expected PASS.
+Q.find_bratstvo = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "find_bratstvo_9",
+	about = "Find the secret bunker: the guest meets the Cleaners' leader and hands over the pendulum part",
+	steps = {
+		{ "info", "bratstvo_agent_1_sleep" },
+		{ "guest_item", "mayatnik_p2" },
+		{ "go", npc = "bratstvo_lider" },
+		{ "talk", npc = "bratstvo_lider", picks = { "1", "3", "5", "7", "9", "11" } },
+		{ "wait_info", "bratstvo_finded" },
+		{ "task", "2" },
+	} }
+
+-- Kulgband (Godfather's gang, Darkscape farm) ----------------------------------------------------------------------
+
+-- Meet the Godfather -> Bring water (kulg_band_hutor_vater_task is given here): actor dialog ds_glavar_dialog1_1
+-- (cfg\dialogs_darkscape.xml:4037), dialog precondition jekan_work.have_some_klondike_flashes (db.actor:object of a
+-- map drive, scr\jekan_work.script:4838-4845) -> the guest carries klondaik_flash_1. Player 0 (auto), 2, 4, 6, 11,
+-- 14, 16 -> NPC 18 gives kulg_band_hutor_vater_task. Expected PASS - if the dialog is not offered, the dialog-LEVEL
+-- item precondition is not party-aware.
+Q.meet_kulg_band = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kulg_band_hutor_vater_task",
+	about = "Meet the Godfather: the guest (carrying a map drive) talks its way into a job",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "guest_item", "klondaik_flash_1" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog1_1", "2", "4", "6", "11", "14", "16" } },
+		{ "wait_info", "kulg_band_hutor_vater_task" },
+		{ "task", "1" },
+	} }
+
+-- Bring water, 'got it' step: objective 1 = jekan_work.hawe_kulg_band_hutor_vater = db.actor:object("kulg_band_vater")
+-- (scr\jekan_work.script:4854-4859), host only. Expected KNOWN gap.
+Q.kulg_water_found = { save = "day 1. 07-14. cordon", task = "kulg_band_hutor_vater_task",
+	about = "Bring water: the guest carries the water - the 'got it' step must tick",
+	known = "jekan_work.hawe_kulg_band_hutor_vater checks the host's bag only (jekan_work.script:4855)",
+	steps = {
+		{ "info", "kulg_band_hutor_vater_task" },
+		{ "guest_item", "kulg_band_vater" },
+		{ "task", "x,2", t = 15 },
+	} }
+
+-- Bring water, hand-over: actor dialog ds_glavar_dialog2 (cfg\dialogs_darkscape.xml:4260), dialog precondition
+-- hawe_kulg_band_hutor_vater; player 0 (auto) -> 1 -> player 2 gives kulg_band_meet_speech_fail (objective 0) +
+-- kulg_band_water_out (relocate out). Expected PASS (dialog-level item precondition, see Q.meet_kulg_band).
+Q.kulg_water_turnin = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kulg_band_hutor_vater_task",
+	about = "Bring water: the guest hands the Godfather the water",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "info", "kulg_band_hutor_vater_task" },
+		{ "guest_item", "kulg_band_vater" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog2", "2" } },
+		{ "wait_info", "kulg_band_meet_speech_fail" },
+		{ "task", "2" },
+	} }
+
+-- Kill Chuhan, the kill (kulgband_kill_looser_task): actor dialog ds_glavar_dialog3 (cfg\dialogs_darkscape.xml:4289):
+-- player 0 (auto), 2, 4, 7, 9, 11, 13, 15, 17 (gives kulgband_actor_name1), 25, 27, 29 -> kulgband_kill_looser_task +
+-- jekan_work.spawn_kulgband_looser (NOT 30 = spawn_kulgband_car1, the ride that teleports only the talking guest).
+-- The guest kills Chuhan: cfg\scripts\jek@n\kulg_band\kulgband_looser.ltx:88 gives kulgband_looser_dead
+-- (objective 1). Expected PASS.
+Q.kulg_looser_kill = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kulgband_kill_looser_task",
+	about = "Kill Chuhan: the guest takes the job from the Godfather and kills him",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "info", "kulg_band_meet_speech_loose" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog3", "2", "4", "7", "9", "11", "13", "15", "17", "25", "27", "29" } },
+		{ "wait_info", "kulgband_kill_looser_task" },
+		{ "go", npc = "kulgband_looser" },
+		{ "guest_kill", npc = "kulgband_looser" },
+		{ "wait_info", "kulgband_looser_dead" },
+		{ "task", "x,2" },
+	} }
+
+-- Kill Chuhan, 'got the cup' step: objective 2 = jekan_work.have_kulg_band_cups = db.actor:object
+-- (scr\jekan_work.script:5003-5006), host only. Expected KNOWN gap.
+Q.kulg_cup_found = { save = "day 1. 07-14. cordon", task = "kulgband_kill_looser_task",
+	about = "Kill Chuhan: the guest carries Chuhan's cup - the 'got it' step must tick",
+	known = "jekan_work.have_kulg_band_cups checks the host's bag only (jekan_work.script:5004)",
+	steps = {
+		{ "info", "kulgband_kill_looser_task" },
+		{ "guest_item", "kulgband_cup" },
+		{ "task", "x,x,2", t = 15 },
+	} }
+
+-- Kill Chuhan, hand-over: actor dialog ds_glavar_dialog4 (cfg\dialogs_darkscape.xml:4737), dialog precondition
+-- have_kulg_band_cups; player 0 (auto) -> NPC 1 (precondition have_kulg_band_cup1, kulgband_cup1out relocates the cup
+-- out) -> player 7 -> 8 (needs kulgband_actor_name1) -> player 11 -> 12 -> player 13 -> 14 -> player 16 gives
+-- kulgband_trader_task (objective 0) + spawn_kulgband_trader_company2 (no teleport; NOT 15 = company1, which moves the
+-- talking guest, scr\jekan_work.script:5038-5049). Expected PASS.
+Q.kulg_cup_turnin = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kulgband_kill_looser_task",
+	about = "Kill Chuhan: the guest hands the Godfather Chuhan's cup",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "info", "kulg_band_meet_speech_loose" },
+		{ "info", "kulgband_actor_name1" },
+		{ "info", "kulgband_kill_looser_task" },
+		{ "guest_item", "kulgband_cup" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog4", "7", "11", "13", "16" } },
+		{ "wait_info", "kulgband_trader_task" },
+		{ "task", "2" },
+	} }
+
+-- Open the door to the cache, Medusa step (dar_kulgband_assistant_task): objective 1 =
+-- jekan_work.have_af_medusa_special = db.actor:object (scr\jekan_work.script:5142-5144), host only. (The door itself,
+-- dar_filin_shron_door_zone.ltx:5,11, is a zone + item check - no step kind.) Expected KNOWN gap.
+Q.kulg_medusa_found = { save = "day 1. 07-14. cordon", task = "dar_kulgband_assistant_task",
+	about = "Open the cache door: the guest carries the special Medusa - its step must tick",
+	known = "jekan_work.have_af_medusa_special checks the host's bag only (jekan_work.script:5143)",
+	steps = {
+		{ "info", "dar_kulgband_assistant_job" },
+		{ "guest_item", "af_medusa_special" },
+		{ "task", "x,2", t = 15 },
+	} }
+
+--[[ SKIPPED (not written), with the reason:
+Pripyat
+  rad_get_to_aes / pripyat_task_1   stadium/followers: zone infos (pri_stadium_reached) from all.spawn restrictors; the
+                                    leader's on_actor_dist_le_nvis = 20 (cfg\misc\gulag_pripyat.ltx:68) is party-aware,
+                                    but "go" brings the host within 20 m too, so the guest's part cannot be isolated.
+  what_the_fuck_quest (Total recall)  story teleport + flashback scene after the Wish Granter (ogse_quests.script:750-811).
+  pri_kvest_search_doch_of_starik objective 1  host position in Pripyat (tasks_functor.script:1720) - no position step.
+  pri_kill_arny (the kill)          Arnie only counts after the arena add-on swaps him in (aem_manager.script:857-886;
+                                    aem_only = false, :35) - not reachable from a day-1 save; only the reward is tested.
+  pri_kill_freedom objective 2      Miser's object name unknown (gulag_military.script:101-109 goes by profile + story id).
+CNPP / Sarcophagus / Control Monolith
+  aes_military_task, sar_monolith, sar_secret_lab, sar_monolith_destroy
+                                    all infos come from restrictors in all.spawn (aes_found_sarcofag, sar_monolith_find,
+                                    sar_secret_door_find, sar_enter_command_center; sar_decoding.ltx is a timer started by
+                                    one) - no zone step. sar_monolith is also the false ending.
+  sar_warlab, C-Consciousness talk  covered by other tests (warlab kill zone, decline, endings).
+CNPP-2 / Generators
+  final_assemble_force overall      the three recruit dialogs are tested one per level (one jump per test);
+                                    check_forces_assembled is infos only.
+  Generators ending                 covered by the endings test.
+Dead City
+  cit_documents, cit_killers_base   the 'found' infos come from deadcity_tasks.proceed (deadcity_tasks.script:4-21),
+                                    which is not in level_tasks' list (level_tasks.script:1-11) - never runs, even for the
+                                    host (dead content); the 'give' infos have no setter.
+  cit_doctor_weapon_task / cit_doctor_escape_task  jail scene, zones, USE of cit_tow_box_keys (jekan_update.script:45).
+  Owner of the Dead City after the bomb (bomb plant in the lair zone, kill zones, timers, colonel escort)
+                                    zone + host-bag checks (cit\the_master.ltx:10, master_zone.ltx:7) and teleports.
+  KPSS / Gorkom books               zone teleports (cit\gorkom.ltx:10,14).
+  question_of_immortality_second_part  host position at the anomaly (tasks_functor.script:3698-3701).
+  cheb_greeting / cheb_alltask      PICK-UP of af_kolya while carrying cheb (quest_deadcity.script:29-31) - no pick-up step
+                                    (guest_item is a spawn, not a pick-up; cheb is also a story item now).
+  kulgband_deadcity_task1/2         city_kulgband_meet_zone.ltx (on_actor_inside + actor_has_item) + teleport.
+Darkscape
+  capture_the_officer / kill_dar_btr  BTR kill (vehicle, not a stalker) + USE of dar_road_detonator (jekan_update.script:109).
+  zapravka_port_task                belt af_mayatnik -> teleport (covered by scenetp).
+  help_ds_agent                     doctor dialogs start TIMER teleports of the host (jekan_work.script:2233, 2288).
+  hunter_samogon_quest              note zones + trance teleports (dar_samogon_trance_zone_all.ltx).
+  teleport_trap_catch/research_art  repeated teleports (ogse_teleport_art_quest.script).
+  read_book_4 (the reading)         USE of book_4 (jekan_books.script:95) - no use step; the dialog half is tested.
+Kulgband
+  kulgband_trader_task              the trader shares its name prefix with kulgband_trader_guard1/2 (spawned at the same
+                                    spot, jekan_work.script:5055-5061) and its all.spawn-less id is unknown -> "=name"
+                                    cannot be written; npc_find may pick a guard.
+  kulgband_trader_car_task          car + key Use on a physics object (dar_kulg_band_trader_car_static.ltx:15) + teleport.
+  kulgband_filin_task               door zone + actor_has_item val_filin_diary (dar_filin_shron_door_zone.ltx:5,11).
+  kulgband_scout_task(2), kulgband_strelka_task(2), kulgband_bridge_scout_pda_task, kulgband_informer_task
+                                    ride dialogs (DLG/LVL teleports), bridge/informer zones with item checks.
+  kulgband_hutor_house_seif_task    safe Use + key (kulgband_hutor_house_seif.ltx:13).
+  kulgband_trader_reputation_task   not researched (dialog/info only per QUEST_AUDIT; low risk).
+Marsh (l22_marsh), X9 (l23_x9)      no quest scripts or tasks; the Marsh changer opens on READING the deserter report
+                                    (USE, tasks_functor.script:90) - no use step.
+]]
+
 -- runner ----------------------------------------------------------------------------------------------------------
 
 local R = { i = 1, t = 0 }
@@ -81,11 +1714,17 @@ local function quest_id()
 	return string.match(command_line() or "", "%-coop_qtest%s+(%S+)")
 end
 
-local function npc_find(part, near)
+-- "<part>" = a name that contains it; "=<name>" = exactly that name
+local function name_is(name, part)
+	if string.sub(part, 1, 1) == "=" then return name == string.sub(part, 2) end
+	return string.find(name, part, 1, true) ~= nil
+end
+
+local function npc_find(part, near, any)
 	local best, best_d
 	for id = 1, 65534 do
 		local o = level.object_by_id(id)
-		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and string.find(o:name(), part, 1, true) then
+		if o and (IsStalker(o) or get_clsid(o) == clsid.trader or (any and IsMonster(o))) and o:alive() and o:id() ~= db.actor:id() and name_is(o:name(), part) then
 			local d = o:position():distance_to(near)
 			if not best_d or d < best_d then best, best_d = o, d end
 		end
@@ -97,7 +1736,7 @@ local function npc_names(near)
 	local t = {}
 	for id = 1, 65534 do
 		local o = level.object_by_id(id)
-		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:position():distance_to(near) < 150 then
+		if o and (IsStalker(o) or get_clsid(o) == clsid.trader) and o:alive() and o:id() ~= db.actor:id() and o:position():distance_to(near) < 150 then
 			t[#t + 1] = o:name()
 		end
 	end
@@ -156,7 +1795,7 @@ local function step(s, g, def)
 			local sim = alife()
 			for id = 1, 65534 do
 				local se = sim:object(id)
-				if se and IsStalker(nil, se:clsid()) and string.find(se:name(), s.npc, 1, true) then R.go = se break end
+				if se and (IsStalker(nil, se:clsid()) or se:clsid() == clsid.trader or IsMonster(nil, se:clsid())) and name_is(se:name(), s.npc) then R.go = se break end
 			end
 			if not R.go then return string.format("no NPC [%s] in the world", s.npc) end
 			-- on the AI mesh next to it (its stored position may be off the ground)
@@ -191,18 +1830,18 @@ local function step(s, g, def)
 		if R.t > (s.t or 10) then return string.format("task [%s] states %s, want %s", def.task, got, s[2]) end
 		return false
 	elseif kind == "guest_kill" then
-		local npc = R.npc or npc_find(s.npc, g:position())
+		local npc = R.npc or npc_find(s.npc, g:position(), true)
 		if not npc then return string.format("no NPC [%s] (stalkers near: %s)", s.npc, npc_names(g:position())) end
 		R.npc = npc
-		if not npc:alive() then say("[%s] killed", npc:name()) return true end
-		if R.t == 1 then
-			stand_before(g, npc)
+		if not npc:alive() then say("[%s] killed by the guest", npc:name()) return true end
+		if R.t == 1 then stand_before(g, npc) end
+		do -- a hit from the guest each second until it dies
 			local h = hit()
 			h.power, h.impulse, h.draftsman, h.type = 100, 0, g, hit.fire_wound
 			h.direction = vector():set(0, 0, 1)
 			npc:hit(h)
 		end
-		if R.t > 6 then return string.format("[%s] still alive after the guest's hit", npc:name()) end
+		if R.t > 8 then return string.format("[%s] still alive after the guest's hits", npc:name()) end
 		return false
 	elseif kind == "talk" then
 		local gid = g:id()
@@ -257,6 +1896,7 @@ function tick()
 		R.over = true
 		return true
 	end
+	if def.jump and level.name() ~= def.jump then return false end
 	if not R.started then
 		R.started = true
 		say("[%s] %s%s", id, def.about, def.known and (" (known gap: " .. def.known .. ")") or "")

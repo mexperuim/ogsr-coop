@@ -29,13 +29,13 @@ foreach ($m in [regex]::Matches($text, '(?m)^Q\.(\w+)\s*=\s*\{\s*save\s*=\s*"([^
     $next = [regex]::Match($text.Substring($m.Index + 2), '(?m)^(Q\.|-- runner)')
     $body = $text.Substring($m.Index, $(if ($next.Success) { $next.Index + 2 } else { $text.Length - $m.Index }))
     $about = [regex]::Match($body, 'about\s*=\s*"([^"]*)"').Groups[1].Value
-    $defs[$id] = @{ Save = $m.Groups[2].Value; About = $about; Known = $body -match '(?m)^\s*known\s*=' }
+    $jump = [regex]::Match($body, '\bjump\s*=\s*"([^"]*)"').Groups[1].Value
+    $defs[$id] = @{ Save = $m.Groups[2].Value; About = $about; Known = $body -match '(?m)^\s*known\s*='; Jump = $jump }
 }
 $want = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($w in $want) { if (-not $defs.Contains($w)) { throw "no quest test '$w' (tests: $($defs.Keys -join ', '))" } }
 if ($List) { foreach ($k in $defs.Keys) { "{0,-16} {1}{2}" -f $k, $defs[$k].About, $(if ($defs[$k].Known) { "  [known gap]" }) }; exit 0 }
 
-$extra = @{}; if ($Control) { $extra.HostExtra = @("-coop_qtest_host") }
 $rows = New-Object Collections.Generic.List[string]
 $fails = 0
 $t0 = Get-Date
@@ -45,6 +45,7 @@ foreach ($id in $defs.Keys) {
     $save = Join-Path $Root "_appdata_\savedgames\$($d.Save).sav"
     if (-not (Test-Path $save)) { $rows.Add(("{0,-16} FAIL   save '{1}' missing" -f $id, $d.Save)); $fails++; continue }
     Write-Host "[quests] $id  ($($d.Save))" -ForegroundColor Cyan
+    $extra = @{}; if ($Control) { $extra.HostExtra = @("-coop_qtest_host") }; if ($d.Jump) { $extra.JumpTo = $d.Jump }
     & (Join-Path $Root "Coop-AutoTest.ps1") -Save $d.Save -Quest $id -SoakSec $TimeoutSec -NoSaveCheck -NoReconnect @extra *> $null
     $rep = Get-Content (Join-Path $Root "_appdata_\coop_autotest_last.txt") -ErrorAction SilentlyContinue
     $qt = ($rep | Where-Object { $_ -match '^qt\s*:' } | Select-Object -First 1) -replace '^qt\s*:\s*', ''

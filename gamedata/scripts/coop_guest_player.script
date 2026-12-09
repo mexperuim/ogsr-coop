@@ -198,6 +198,9 @@ end
 class "guest_actor_binder" (object_binder)
 
 function guest_actor_binder:__init(obj) super(obj)
+	-- the game rewrites ui_dynamic.xml and reads it back at once (music box, autodoc, safe, devices): a guest on the same
+	-- PC as its host would race the host on that file - the guest keeps its own copy (the engine reads it for a guest)
+	DYN_XML_SAVE_PATH = getFS():update_path("$game_config$", "ui\\ui_dynamic_guest.xml")
 	install_storage()
 	install_alife()
 	-- the same signal manager class the host uses, with the guest's module list (it becomes ogse_signals.get_mgr())
