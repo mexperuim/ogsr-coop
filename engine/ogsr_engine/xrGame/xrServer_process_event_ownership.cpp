@@ -11,17 +11,19 @@ void ReplaceOwnershipHeader(NET_Packet& P)
     CopyMemory(&P.B.data[6], &NewType, 2);
 };
 
-// COOP: a story item - quest checks, task steps and pick-up / use hooks look only at the host's player (only the host
-// runs the game's scripts), so a guest's pick-up of one goes into the host's bag. Story items: the ones spawned from
-// devices\quest_items\ (but not the repair kit or the psy helmets, which each player uses), and the ones the story
-// scripts hook on pick-up (QUEST_AUDIT.md 3B) that live elsewhere
+// COOP: a story item - the host drives the quests, so a guest's pick-up of one (from the ground, a stash or a body)
+// goes into the host's bag. Story items: the ones spawned from devices\quest_items\, the ones marked quest_item, the
+// ones the story scripts hook on pick-up (QUEST_AUDIT.md 3B), and unique quest items with neither mark - but not the
+// tools each player uses (repair kit, psy helmets, artefact scanner / analyser and their batteries)
 bool coop_story_item(LPCSTR sect)
 {
-    static const char* keep[] = {"repair_kit", "good_psy_helmet", "bad_psy_helmet"};
+    static const char* keep[] = {"repair_kit", "good_psy_helmet", "bad_psy_helmet", "afscanner", "art_analyzer", "accum_full", "accum_depleted"};
     static const char* hooked[] = {"af_ray", "af_puzir", "af_container_full", "cheb", "book_1", "book_4", "kommander_diplomat", "dar_road_detonator",
                                    "diggers_pda", "knyaz_pda", "robber_pda", "bratstvo_agent_pda", "dar_merc_planshet", "zona_bro2_pda",
                                    "pda_friend_barman", "kolba_dummy", "antena", "wpn_montirovka",
-                                   "af_mayatnik", "af_light", "af_uley"}; // unique quest artefacts with take / belt hooks (gas-station trap exit, ...)
+                                   "af_mayatnik", "af_light", "af_uley", // unique quest artefacts with take / belt hooks (gas-station trap exit, ...)
+                                   "first_neutral_planshet", "cherep_svd", "hunters_toz", "book_2", // unique quest items with no mark (coop_qtest)
+                                   "box_amm_1", "box_amm_2", "box_amm_3", "box_amm_4"};
     if (!sect || !*sect)
         return false;
     for (LPCSTR k : keep)
@@ -30,7 +32,11 @@ bool coop_story_item(LPCSTR sect)
     for (LPCSTR h : hooked)
         if (!xr_strcmp(sect, h))
             return true;
-    return pSettings->section_exist(sect) && pSettings->line_exist(sect, "$spawn") && strstr(pSettings->r_string(sect, "$spawn"), "quest_items");
+    if (!pSettings->section_exist(sect))
+        return false;
+    if (READ_IF_EXISTS(pSettings, r_bool, sect, "quest_item", FALSE))
+        return true;
+    return pSettings->line_exist(sect, "$spawn") && strstr(pSettings->r_string(sect, "$spawn"), "quest_items");
 }
 
 void xrServer::Process_event_ownership(NET_Packet& P, ClientID sender, u32 time, u16 ID, BOOL bForced)

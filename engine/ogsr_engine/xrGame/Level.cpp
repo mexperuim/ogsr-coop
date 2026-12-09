@@ -744,6 +744,79 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_questpickup): the host drops quest items and a vodka at the guest's feet; the guest
+    // picks them all up; the quest items must land in the HOST's bag (the host drives the quests), the vodka in the guest's
+    {
+        static const bool test_qp = !!strstr(Core.Params, "-coop_test_questpickup");
+        extern bool g_coop_guest_live;
+        if (test_qp && Actor() && (m_bCoopRemote || g_coop_guest_live))
+        {
+            static const char* sects[] = {"chinook_wheel", "box_amm_1", "cherep_svd", "dynamite", "vodka"};
+            static u32 stage = 0, at = 0;
+            if (!m_bCoopRemote) // host
+            {
+                CActor* guest = nullptr;
+                for (u32 i = 0; i < Objects.o_count() && !guest; ++i)
+                    if (CActor* A = smart_cast<CActor*>(Objects.o_get_by_iterator(i)); A && A != Actor())
+                        guest = A;
+                if (stage == 0 && guest)
+                {
+                    stage = 1;
+                    at = Device.dwTimeGlobal + 3000;
+                }
+                else if (stage == 1 && guest && Device.dwTimeGlobal >= at)
+                {
+                    Fvector p = guest->Position();
+                    p.mad(guest->Direction(), 1.f).y += 0.2f;
+                    for (LPCSTR sect : sects)
+                        spawn_item(sect, p, guest->ai_location().level_vertex_id(), 0xffff);
+                    Msg("* COOP: test questpickup: host dropped the items at the guest");
+                    stage = 2;
+                    at = Device.dwTimeGlobal + 12000;
+                }
+                else if (stage == 2 && Device.dwTimeGlobal >= at)
+                {
+                    for (LPCSTR sect : sects)
+                    {
+                        LPCSTR where = "nowhere";
+                        for (u32 i = 0; i < Objects.o_count(); ++i)
+                        {
+                            CObject* O = Objects.o_get_by_iterator(i);
+                            if (O->getDestroy() || xr_strcmp(O->cNameSect(), sect))
+                                continue;
+                            where = !O->H_Parent() ? "on the ground" : O->H_Parent() == Actor() ? "host" : smart_cast<CActor*>(O->H_Parent()) ? "guest" : "elsewhere";
+                            if (O->H_Parent() == Actor() || where[0] == 'g')
+                                break;
+                        }
+                        Msg("* COOP: test questpickup: [%s] -> %s", sect, where);
+                    }
+                    stage = 3;
+                }
+            }
+            else if (stage < 3) // guest: pick up everything the host dropped, a few times (each arrives in its own spawn)
+            {
+                if (!at)
+                    at = Device.dwTimeGlobal;
+                for (u32 i = 0; i < Objects.o_count(); ++i)
+                {
+                    CObject* O = Objects.o_get_by_iterator(i);
+                    if (O->getDestroy() || O->H_Parent() || O->Position().distance_to(Actor()->Position()) > 4.f)
+                        continue;
+                    for (LPCSTR sect : sects)
+                        if (!xr_strcmp(O->cNameSect(), sect))
+                        {
+                            static xr_set<u16> asked;
+                            if (asked.insert(O->ID()).second)
+                            {
+                                Game().SendPickUpEvent(Actor()->ID(), O->ID());
+                                Msg("* COOP: test questpickup: guest picks up [%s] id[%u]", sect, O->ID());
+                            }
+                        }
+                }
+            }
+        }
+    }
+
     // COOP test hook (-coop_test_trade): host gives the guest a kolbasa + 500 RU, the guest gives an ammo box back,
     // then both open the trade window: the guest offers the kolbasa + 200 RU, the host a bread; both accept.
     {

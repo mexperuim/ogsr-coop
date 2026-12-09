@@ -1,3 +1,12 @@
+# >>> 2026-12-09 - THE HOST DRIVES THE QUESTS (user rule) <<<
+
+A quest item a guest picks up (ground, stash or body) goes into the HOST's bag (`coop_story_item`,
+xrServer_process_event_ownership.cpp): devices\quest_items\ spawns, anything with quest_item = true, the scripts'
+pick-up-hooked items, and unique unmarked ones (cherep_svd, hunters_toz, box_amm_1-4, first_neutral_planshet, book_2).
+Not moved: the tools each player uses (repair kit, psy helmets, afscanner, art_analyzer, accum_*), and generic items a
+quest also wants (artefacts, vodka, medkits) - those count from the guest's bag (PR #7). The host can't give quest items
+to a guest (coop_item_shareable). Test part `questpickup`. Add a new unique quest item to `hooked` when a test finds one.
+
 # >>> 2026-12-09 - DEBUG MENU (F8) / coop_debug - use it in tests <<<
 
 One set of debug actions (`gamedata/scripts/coop_debug.script`), three ways in - all run ON THE HOST for whoever asked:
@@ -57,9 +66,9 @@ Results: PASS / KNOWN (fails on a gap the test names in `known = "..."`) / FAIL 
 `_appdata_\coop_questtest_last.txt`. `-Only a,b` runs some; `-List` lists them. Add quests in play order.
 A test that fails on an NPC it can't find logs the stalkers near the guest - pick the name from that list.
 
-2026-12-09 full run (85 tests): 0 FAIL, 56 PASS, 29 KNOWN. Every KNOWN is one gap class: the quest's check looks in
+2026-12-09 first full run (85 tests): 0 FAIL, 56 PASS, 29 KNOWN. Every KNOWN is one gap class: the quest's check looks in
 the host's bag only (`db.actor:object(...)` / host-only callbacks), so an item the GUEST carries never ticks the step.
-Fixing that class (route item checks through both players) turns those 29 into PASS - the obvious next job.
+Fixed the same day (PR #7): those 29 now PASS.
 Real bugs the suite found and fixed: host's drawn weapon made NPCs refuse talk to everyone (xr_meet use_wpn ->
 use in host mode + RunTalkDialog check); the guest's talk was cut when the HOST stood >3 m from the NPC (xr_meet);
 guest talk window toggled itself shut after a long frame and ended the talk (coop_talk.cpp g_opening).
