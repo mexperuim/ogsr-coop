@@ -63,6 +63,7 @@
 #include "location_manager.h"
 #include "PHCapture.h"
 #include "CustomDetector.h"
+#include "coop_party.h"
 
 // Tip for action for object we're looking at
 constexpr const char* m_sCarCharacterUseAction = "car_character_use";
@@ -1368,6 +1369,8 @@ bool CActor::use_bolts() const { return CInventoryOwner::use_bolts(); };
 void CActor::OnItemTake(CInventoryItem* inventory_item)
 {
     CInventoryOwner::OnItemTake(inventory_item);
+    if (this != Actor()) // COOP (host): a guest's pick-up runs the story's pick-up hooks too (quest items on the guest)
+        coop_party_guest_took(this, inventory_item);
 }
 
 void CActor::OnItemDrop(CInventoryItem* inventory_item)

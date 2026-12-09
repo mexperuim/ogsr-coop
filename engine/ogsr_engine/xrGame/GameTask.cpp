@@ -18,6 +18,7 @@
 #include "object_broker.h"
 #include "ui/uitexturemaster.h"
 #include "alife_registry_wrappers.h"
+#include "coop_party.h"
 #include "alife_simulator_header.h"
 
 ALife::_STORY_ID story_id(LPCSTR story_id);
@@ -393,8 +394,16 @@ bool SGameTaskObjective::CheckInfo(xr_vector<shared_str>& v)
     return res;
 }
 
+// COOP (host): a task's item checks look in every player's bag (coop_party_items)
+struct coop_items_scope
+{
+    coop_items_scope() { coop_party_items(true); }
+    ~coop_items_scope() { coop_party_items(false); }
+};
+
 bool SGameTaskObjective::CheckFunctions(xr_vector<luabind::functor<bool>>& v)
 {
+    coop_items_scope scope;
     bool res = false;
     xr_vector<luabind::functor<bool>>::iterator it = v.begin();
     for (; it != v.end(); ++it)
@@ -409,6 +418,7 @@ bool SGameTaskObjective::CheckFunctions(xr_vector<luabind::functor<bool>>& v)
 
 void SGameTaskObjective::CallAllFuncs(xr_vector<luabind::functor<bool>>& v)
 {
+    coop_items_scope scope;
     xr_vector<luabind::functor<bool>>::iterator it = v.begin();
     for (; it != v.end(); ++it)
     {

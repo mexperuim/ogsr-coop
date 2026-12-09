@@ -239,6 +239,13 @@ void CScriptGameObject::IterateInventory(const luabind::functor<void>& functor, 
         for (const auto* it : inventory_owner->inventory().m_all)
             if (!it->object().getDestroy())
                 functor(object, it->object().lua_game_object());
+        if (g_pGameLevel && Actor() && &this->object() == Actor()) // COOP: in a party scope the guests' bags count too
+        {
+            xr_vector<CScriptGameObject*> items;
+            coop_party_scope_items(items);
+            for (CScriptGameObject* o : items)
+                functor(object, o);
+        }
     }
     else if (auto inventory_box = smart_cast<IInventoryBox*>(&this->object()))
     {

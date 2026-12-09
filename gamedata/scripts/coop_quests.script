@@ -564,8 +564,64 @@ function kill_zones_update()
 	end
 end
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- Quest items on a guest (QUEST_AUDIT: "host's bag only"). The story checks its items with db.actor:object(), which
+-- sees the host's bag only. In a party scope (coop.party_items) the engine also finds them on a guest:
+--  * task objectives' checks: always (GameTask.cpp)
+--  * level_tasks.proceed (each level's polled quest checks) and jekan_work's flash-drive check: wrapped below
+--  * a guest's pick-up: the engine calls guest_took, which runs the story modules' own pick-up hooks (on_take) -
+--    never the host's personal ones (quick slots, ammo, map marks)
+-- ---------------------------------------------------------------------------------------------------------------
+local function in_party_scope(fn, ...)
+	coop.party_items(true)
+	local r = { pcall(fn, ...) }
+	coop.party_items(false)
+	if not r[1] then error(r[2]) end
+	return unpack(r, 2)
+end
+
+local function wrap_party_check(mod, fn)
+	local m = _G[mod]
+	if not m or type(m[fn]) ~= "function" or m["coop_party_" .. fn] then return end
+	local orig = m[fn]
+	m[fn] = function(...) return in_party_scope(orig, ...) end
+	m["coop_party_" .. fn] = true
+end
+
+local story_take = { jekan_update = true, jekan_work = true, ogse = true, quest_deadcity = true, tasks_functor = true }
+
+function guest_took(obj, guest)
+	if not obj or not db.actor or not coop or coop.mode() ~= "host" then return end
+	local sm = ogse_signals and ogse_signals.get_mgr and ogse_signals.get_mgr()
+	local sig = sm and sm.signals and sm.signals.on_take
+	if not sig then return end
+	local sobj = alife():object(obj:id())
+	local slots = {}
+	for _, slot in ipairs(sig.normal or {}) do
+		local mod = slot.script_name and string.match(slot.script_name, "^([^.]+)")
+		if not slot.unsubscribed and mod and story_take[mod] then slots[#slots + 1] = slot end
+	end
+	coop.party_items(true)
+	-- the host's own pick-up runs each level's quest checks first (bind_stalker on_item_take)
+	local ok, err = pcall(function() if level_tasks and level_tasks.proceed then level_tasks.proceed() end end)
+	if not ok then log1("! COOP: guest took [" .. obj:section() .. "]: level_tasks.proceed failed: " .. tostring(err)) end
+	for _, slot in ipairs(slots) do
+		local ok, err = pcall(function()
+			if slot.self then return slot.fun(slot.self, obj, sobj) end
+			return slot.fun(obj, sobj)
+		end)
+		if not ok then log1(string.format("! COOP: guest [%d] took [%s]: hook %s failed: %s", guest and guest:id() or -1, obj:section(), tostring(slot.script_name), tostring(err))) end
+		if not obj or not level.object_by_id(obj:id()) then break end -- a hook used the item up
+	end
+	coop.party_items(false)
+end
+
 function install()
 	if not coop or coop.mode() ~= "host" then return end
+	wrap_party_check("level_tasks", "proceed")
+	wrap_party_check("jekan_work", "check_klondaik_flashes")
+	wrap_party_check("jekan_work", "check_ammo_box") -- Krot's ammo boxes (iterate_inventory)
+	wrap_party_check("jekan_work", "check_remove_ammo_box")
 	wrap_fight("pistol")
 	wrap_fight("knife")
 	wrap_fight("obrez")
