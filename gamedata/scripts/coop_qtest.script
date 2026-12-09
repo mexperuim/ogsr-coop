@@ -213,6 +213,21 @@ Q.tolik_vodka = { save = "day 1. 07-14. cordon", task = "tolik_vodka",
 		{ "task", "2" },
 	} }
 
+-- Wolf's bandit cloak (escape_factory_assault_start, cfg\dialogs_escape.xml:1266, esc_ranger): 0 -> 3 (has
+-- esc_kill_bandits_quest_have) -> 31 -> 311 (action esc_spawn.assault) -> 3111 -> 31113 (the disguise option) ->
+-- ... -> 311120 (jekan_work.petruha_items_in: bandit_plash + petruha_zapis to the talker, gives atp_band_access).
+-- The user's co-op game crashed on this option (2026-12-09).
+Q.wolf_bandit_cloak = { save = "day 1. 07-14. cordon",
+	about = "Wolf's bandit cloak: the guest takes the disguise option",
+	steps = {
+		{ "info", "esc_kill_bandits_quest_have" },
+		{ "go", npc = "esc_ranger" },
+		{ "talk", npc = "esc_ranger", picks = { "escape_factory_assault_start", "3", "31", "311", "3111", "31113", "31114",
+			"31115", "31116", "31117", "31118", "31119", "31110", "311111", "311112", "311113", "311114", "311115",
+			"311116", "311117", "311118", "311119", "311120" } },
+		{ "wait_info", "atp_band_access" },
+	} }
+
 -- Meat chunk for the medic (Lekar): lekar_soul_dialog (dialogs_escape.xml:4307, actor_dialog of esc_lekar)
 -- precondition jekan_work.have_af_mincer_meat = db.actor:object (jekan_work.script:205) - party-aware in a dialog;
 -- phrase 0 gives lekar_af_mincer_meat_out (objective 0). Expected PASS. Name esc_lekar (seen).
@@ -1923,3 +1938,146 @@ function tick()
 	end
 	return false
 end
+
+-- ===== Colored dialog options (OGSR's red = hostile, green = the other way out): one test per colored branch =====
+-- (2026-12-09, user: test Wolf's quest and the OGSR-specific branches, which tend to be complex)
+
+-- Wolf, first talk: volk_about_first (cfg\dialogs_escape.xml, actor dialog of esc_wolf), phrase 0 is the colored
+-- question; 3 gives volk_about_first.
+Q.volk_about_first = { save = "day 1. 07-14. cordon",
+	about = "Wolf: the guest asks the colored 'situation around the camp' question",
+	steps = {
+		{ "go", npc = "esc_wolf" },
+		{ "talk", npc = "esc_wolf", picks = { "volk_about_first", "213", "0", "2" } },
+		{ "wait_info", "volk_about_first" },
+	} }
+
+-- Yuriy, red branch: yuriy_start_dialog 0 -> 1 -> 2 -> 4 -> 12 -> 13 (jekan_work.lesop_band_iskatel_fight,
+-- gives kill_kulg_band): the seekers go to war with the bandits.
+Q.yuriy_red_fight = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Sawmill: the guest picks Yuriy's red 'six feet under' line - seekers attack the bandits",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "go", npc = "iskatel_yuriy" },
+		{ "talk", npc = "iskatel_yuriy", picks = { "1", "4", "13" } },
+		{ "wait_info", "kill_kulg_band" },
+	} }
+
+-- The Professor, red branch: prof_start_dialog 3 (jekan_work.lesop_band_iskatel_fight_reznya, gives
+-- lesop_band_iskatel_fight_reznya).
+Q.prof_red_fight = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Sawmill: the guest picks the Professor's red insult - the bandits start the massacre",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "talk", npc = "ds_nalet_band_1", picks = { "3" } },
+		{ "wait_info", "lesop_band_iskatel_fight_reznya" },
+	} }
+
+-- The Professor after the seekers died his way: prof_obman_iskateli_dialog 1 -> 3 (red: jekan_work.set_kulg_band_enemy,
+-- gives prof_task_2_reward).
+Q.prof_red_obman = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Sawmill: the guest answers the Professor's reward with the red 'eat lead' - bandits turn hostile",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "prof_task_2" },
+		{ "info", "yuriy_dead" },
+		{ "info", "shaman_dead" },
+		{ "info", "dusty_dead" },
+		{ "info", "bacha_dead" },
+		{ "info", "ahmet_dead" },
+		{ "go", npc = "ds_nalet_band_1" },
+		{ "talk", npc = "ds_nalet_band_1", picks = { "prof_obman_iskateli_dialog", "3" } },
+		{ "wait_info", "prof_task_2_reward" },
+	} }
+
+-- Flea, red branch (two dialogs, after either job): 1 -> 2 (jekan_work.set_kulg_band_enemy, no info) - the talk must
+-- end cleanly and the game keep running.
+Q.flea_red_obman = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Sawmill: the guest tells Flea 'die' (after the deal) - bandits turn hostile",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "prof_task_2" },
+		{ "info", "yuriy_dead" },
+		{ "info", "shaman_dead" },
+		{ "info", "dusty_dead" },
+		{ "info", "bacha_dead" },
+		{ "info", "ahmet_dead" },
+		{ "go", npc = "ds_nalet_band_8" },
+		{ "talk", npc = "ds_nalet_band_8", picks = { "plenniy_after_obman_dialog", "2" } },
+		{ "noinfo", "plenniy_artnabor_task" },
+	} }
+Q.flea_red_kill = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Sawmill: the guest tells Flea 'die' (after the seekers' killing) - bandits turn hostile",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "prof_task_1" },
+		{ "info", "yuriy_dead" },
+		{ "info", "shaman_dead" },
+		{ "info", "dusty_dead" },
+		{ "info", "bacha_dead" },
+		{ "info", "ahmet_dead" },
+		{ "go", npc = "ds_nalet_band_8" },
+		{ "talk", npc = "ds_nalet_band_8", picks = { "plenniy_after_kill_iskateli_dialog", "2" } },
+		{ "noinfo", "plenniy_artnabor_task" },
+	} }
+
+-- Chuhan, green branch: kulgband_looser_dialog1 0 -> 2 -> 3 ... 7 -> 8 (deal: jekan_work.kulgband_cup_in +
+-- spawn_kulgband_looser_habar, gives kulgband_looser_deal) - the cup goes to the TALKER.
+Q.chuhan_green_deal = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "Chuhan: the guest takes the green 'no rush' line and makes the deal for the cup",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "info", "kulg_band_meet_speech_loose" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog3", "2", "4", "7", "9", "11", "13", "15", "17", "25", "27", "29" } },
+		{ "wait_info", "kulgband_kill_looser_task" },
+		{ "go", npc = "kulgband_looser" },
+		{ "talk", npc = "kulgband_looser", picks = { "2", "3", "4", "5", "6", "7", "8" } },
+		{ "wait_info", "kulgband_looser_deal" },
+	} }
+
+-- The bandit trader, green branch: kulgband_trader_dialog1 9 -> 11 -> 17 -> 19 (green) -> ... 23 (gives
+-- kulgband_trader_car_info).
+Q.trader_green_car = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
+	about = "The bandits' trader: the guest takes the green 'it's a deal' line and learns about the car",
+	steps = {
+		{ "info", "first_planshet_info" },
+		{ "info", "freezer_bandos_kulg_band_info" },
+		{ "info", "kulg_band_meet_speech_loose" },
+		{ "info", "kulgband_actor_name1" },
+		{ "info", "kulgband_kill_looser_task" },
+		{ "guest_item", "kulgband_cup" },
+		{ "go", npc = "ds_glavar" },
+		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog4", "7", "11", "13", "16" } },
+		{ "wait_info", "kulgband_trader_task" },
+		{ "go", npc = "kulgband_trader" },
+		{ "talk", npc = "kulgband_trader", picks = { "kulgband_trader_dialog1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "17", "19", "20", "21", "22", "23" } },
+		{ "wait_info", "kulgband_trader_car_info" },
+	} }
+
+-- The bandit in Cordon (freezer_bandos), informer job: kulgband_informer_dialog1 ... 11 -> 12 (red: ambush spawns,
+-- gives kulgband_informer_fight) or 13 (green-ish deal: weapons out, gives kulgband_informer_deal).
+Q.informer_red_fight = { save = "day 1. 07-14. cordon",
+	about = "The informer: the guest calls him an idiot (red) - an ambush spawns",
+	steps = {
+		{ "go", npc = "zona_brother1" },
+		{ "info", "zona_brother1_blow" },
+		{ "info", "kulgband_informer_task" },
+		{ "info", "kulgband_actor_name1" },
+		{ "go", npc = "freezer_bandos" },
+		{ "talk", npc = "freezer_bandos", picks = { "kulgband_informer_dialog1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" } },
+		{ "wait_info", "kulgband_informer_fight" },
+	} }
+Q.informer_deal = { save = "day 1. 07-14. cordon",
+	about = "The informer: the guest makes the deal - the map info",
+	steps = {
+		{ "go", npc = "zona_brother1" },
+		{ "info", "zona_brother1_blow" },
+		{ "info", "kulgband_informer_task" },
+		{ "info", "kulgband_actor_name1" },
+		{ "go", npc = "freezer_bandos" },
+		{ "talk", npc = "freezer_bandos", picks = { "kulgband_informer_dialog1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "13" } },
+		{ "wait_info", "kulgband_informer_deal" },
+	} }

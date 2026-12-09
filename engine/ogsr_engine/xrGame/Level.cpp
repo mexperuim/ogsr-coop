@@ -416,7 +416,12 @@ void CLevel::OnFrame()
     if (Server)
         Server->ProceedCoopNetEvents(); // COOP host: guests' packets, on the main thread (see xrServer::Update)
 
+    extern float g_coop_frame_net_ms, g_coop_frame_upd_ms; // COOP trace: what this frame spent on the network / co-op updates
+    CTimer coop_frame_t;
+    coop_frame_t.Start();
     ClientReceive();
+    g_coop_frame_net_ms = coop_frame_t.GetElapsed_sec() * 1000.f;
+    coop_frame_t.Start();
 
     if (m_bCoopRemote)
     {
@@ -431,6 +436,7 @@ void CLevel::OnFrame()
     coop_visual_update(); // the model our player wears (outfit) -> the others
     coop_news_update(); // PDA messages: hosted / joined, players coming and going
     { extern void coop_host_trail_update(); coop_host_trail_update(); } // where the host walked: guest spawn spots
+    g_coop_frame_upd_ms = coop_frame_t.GetElapsed_sec() * 1000.f;
 
     {
         extern void coop_trace_ride_frames(CLevel & L);
