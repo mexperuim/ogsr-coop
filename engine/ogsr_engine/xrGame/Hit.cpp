@@ -84,12 +84,21 @@ void SHit::Read_Packet_Cont(NET_Packet Packet)
     Packet.r_vec3(p_in_bone_space);
     Packet.r_float(impulse);
     aim_bullet = Packet.r_u16() != 0;
-    hit_type = (ALife::EHitType)Packet.r_u16(); // hit type
+    const u16 ht = Packet.r_u16(); // hit type
+    hit_type = (ALife::EHitType)ht;
     if (hit_type == ALife::eHitTypeFireWound)
     {
         Packet.r_float(ap);
     }
     full_power = power;
+    // co-op (security audit 2026-12-09): the type indexes per-type tables everywhere a hit lands - one from the network
+    // past the last type read far outside them. Such a hit does nothing.
+    if (ht >= ALife::eHitTypeMax)
+    {
+        hit_type = ALife::eHitTypeStrike;
+        power = full_power = impulse = 0.f;
+        Packet.r_overflow = true;
+    }
 }
 
 void SHit::Write_Packet_Cont(NET_Packet& Packet)

@@ -74,6 +74,14 @@ void coop_marks_host_edit(NET_Packet& P, u16 from_actor)
         P.r_stringZ(level);
         P.r_vec3(pos);
         P.r_stringZ(hint);
+        // co-op (2026-12-09 security review): a guest can only add the marker players place (an unknown type hit an
+        // R_ASSERT in CMapLocation and stopped the host)
+        const shared_str user_type = READ_IF_EXISTS(pSettings, r_string, "user_spots", "spot_type", "red_location");
+        if (type != user_type || P.r_overflow)
+        {
+            Msg("! COOP marks: guest [%u] sent a marker of type [%s] - ignored", from_actor, sz(type));
+            return;
+        }
         CMapLocation* ml = Level().MapManager().AddUserLocation(type, level, pos);
         ml->SetHint(hint);
         ml->SetSerializable(true);

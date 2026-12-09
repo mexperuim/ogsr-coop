@@ -59,7 +59,8 @@ static void coop_names_receive(NET_Packet& P);
 extern bool g_coop_guest_live;
 extern xr_set<u16> g_coop_guest_owned;
 bool g_coop_news_local_only = false; // read by coop_relay_news: a co-op notice for this machine's player only
-static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out);
+static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out, u16 from_guest = u16(-1));
+extern bool coop_net_survey(); // xrServer.cpp
 static xr_map<u16, u16> g_held; // other players' hands: actor -> item (coop_held_apply)
 u16 coop_guest_held(u16 actor)
 {
@@ -503,7 +504,8 @@ static void coop_host_spawn_request(NET_Packet& P, CActor* from, u16 from_actor)
     shared_str sect;
     P.r_stringZ(sect);
     const float cond = std::clamp(P.r_float(), 0.f, 1.f);
-    if (!sect.size() || !pSettings->section_exist(sect) || !pSettings->line_exist(sect, "inv_weight") || !from->g_Alive())
+    // (co-op security review 2026-12-09: "class" too -- a section without it stopped the host with a FATAL)
+    if (!sect.size() || !pSettings->section_exist(sect) || !pSettings->line_exist(sect, "inv_weight") || !pSettings->line_exist(sect, "class") || !from->g_Alive())
     {
         Msg("! COOP: guest [%u] asked for [%s]: not an inventory item", from_actor, sect.c_str());
         return;
@@ -1122,7 +1124,14 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
         bool driver = false;
         if (car == u16(-1))
             coop_release_driver(from_actor);
-        else if (CCar* C = smart_cast<CCar*>(Level().Objects.net_Find(car)))
+        else if (CCar* C = smart_cast<CCar*>(Level().Objects.net_Find(car)); C && C->Position().distance_to(from->Position()) > 15.f &&
+                 from->m_coop_ride_car != car)
+        {
+            // (security review 2026-12-09: getting in needs the guest next to the car, as Use does)
+            Msg("! COOP: guest [%u] asks to ride car [%u] from %.0f m away - refused", from_actor, car, C->Position().distance_to(from->Position()));
+            break;
+        }
+        else if (C)
         {
             driver = !C->Owner() && (C->m_coop_driver == u16(-1) || C->m_coop_driver == from_actor) &&
                      !strstr(Core.Params, "-coop_test_ride"); // (the ride test is about the passenger seat)
@@ -1218,7 +1227,7 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
     break;
     case ctGear: {
         xr_vector<u8> raw;
-        coop_gear_read_apply(P, &raw);
+        coop_gear_read_apply(P, &raw, from_actor);
         if (raw.empty())
             break;
         NET_Packet F;
@@ -1409,9 +1418,21 @@ static void coop_launcher_apply(NET_Packet& P, u16 from_guest)
     P.r_vec3(X.c);
     Fvector vel;
     P.r_vec3(vel);
-    const u16 shooter = P.r_u16();
+    u16 shooter = P.r_u16();
     shared_str ammo;
     P.r_stringZ(ammo);
+    if (from_guest != u16(-1))
+    {
+        // co-op (2026-12-09 security review): from a guest, the shooter is that guest (it could name anyone and
+        // pin its kills on them), and the ammo must be launcher ammo -- a made-up section stopped the host, a real
+        // non-grenade one was handed out when the grenade "returned" its ammo
+        shooter = from_guest;
+        if (ammo.size() && (!pSettings->section_exist(ammo) || !pSettings->line_exist(ammo, "fake_grenade_name")))
+        {
+            Msg("! COOP: launcher grenade [%u] from [%u] names [%s], not launcher ammo - ignored", id, from_guest, ammo.c_str());
+            return;
+        }
+    }
     CCustomRocket* R = smart_cast<CCustomRocket*>(Level().Objects.net_Find(id));
     Msg("* COOP: launcher grenade [%u] fired by [%u] from %.1f,%.1f,%.1f: %s", id, shooter, VPUSH(X.c), !R ? "not here" : R->H_Parent() ? "set" : "set (already loose)");
     if (R)
@@ -3922,14 +3943,38 @@ static void coop_gear_apply(u16 id, u8 kind, u8 value)
     }
 }
 
-static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out)
+static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out, u16 from_guest)
 {
     const u8 n = P.r_u8();
-    for (u8 i = 0; i < n; ++i)
+    for (u8 i = 0; i < n && !P.r_eof(); ++i)
     {
         const u16 id = P.r_u16();
         const u8 kind = P.r_u8();
-        const u8 value = P.r_u8();
+        u8 value = P.r_u8();
+        if (P.r_overflow)
+            break;
+        if (from_guest != u16(-1))
+        {
+            // host, from a guest (security review 2026-12-09): a guest reports only its own gear, and its weapon flags
+            // can only lose addons here - an addon goes on through ctAddon, with the real item. Raising the flags let
+            // a guest put a scope on any weapon and then detach it: a free scope each time.
+            CObject* O = Level().Objects.net_Find(id);
+            CWeapon* W = O ? smart_cast<CWeapon*>(O) : nullptr;
+            const bool own = O && O->H_Parent() && O->H_Parent()->ID() == from_guest;
+            if (!own || kind == cgWeaponFlagsOwn || (kind == cgWeaponFlags && (!W || (value & ~W->GetAddonsState()))))
+            {
+                static xr_set<u32> told;
+                if (told.insert(u32(from_guest) << 8 | kind).second)
+                    Msg("! COOP: gear report from [%u] for [%u] kind %u value %02x: %s%s", from_guest, id, kind, value,
+                        !own ? "not its item" : "adds addons it never attached", coop_net_survey() ? " - would be refused (survey: applied)" : " - refused");
+                if (!coop_net_survey())
+                {
+                    if (!own || kind != cgWeaponFlags || !W)
+                        continue;
+                    value &= W->GetAddonsState(); // removals still count
+                }
+            }
+        }
         coop_gear_apply(id, kind, value);
         if (copy_out)
         {
@@ -4572,11 +4617,66 @@ void coop_host_set_money(CActor* A, u32 money) { coop_set_money(A, money); }
 // joiner), and the others put it on that player.
 
 // the others' player: put this model on it (false = not a model, or no such player here)
+// co-op (2026-12-09 security review): the model a player wears comes from the network -- on the host from a guest,
+// and the host forwards it to every guest. A path longer than a path stopped the game (strconcat), and a model
+// without a skeleton crashed ChangeVisual. Only models a player can wear are taken: an outfit's actor_visual, or the
+// actor's own visual. (-coop_net_survey: log a refused one but still apply it -- tests only.)
+extern bool coop_net_survey();
+static bool coop_visual_wearable(const shared_str& vis)
+{
+    static xr_set<shared_str> wearable;
+    if (wearable.empty())
+    {
+        auto add = [](LPCSTR v) {
+            if (!v || !*v)
+                return;
+            xr_string s = v;
+            if (s.size() > 4 && !_stricmp(s.c_str() + s.size() - 4, ".ogf"))
+                s.resize(s.size() - 4);
+            wearable.insert(shared_str(s.c_str()));
+        };
+        for (const auto& [name, sect] : pSettings->sections())
+        {
+            LPCSTR v = nullptr;
+            if (sect && sect->line_exist("actor_visual", &v))
+                add(v);
+        }
+        if (pSettings->line_exist("actor", "visual"))
+            add(pSettings->r_string("actor", "visual"));
+        wearable.insert(shared_str("__dummy__"));
+    }
+    if (vis.size() >= 200)
+        return false;
+    xr_string s = vis.c_str();
+    if (s.size() > 4 && !_stricmp(s.c_str() + s.size() - 4, ".ogf"))
+        s.resize(s.size() - 4);
+    if (wearable.count(shared_str(s.c_str())))
+        return true;
+    // the model a player wears with no outfit (the actor profile's <visual>, e.g. stalker_sviter)
+    if (Actor() && Actor()->GetDefaultVisualOutfit().size())
+    {
+        xr_string d = Actor()->GetDefaultVisualOutfit().c_str();
+        if (d.size() > 4 && !_stricmp(d.c_str() + d.size() - 4, ".ogf"))
+            d.resize(d.size() - 4);
+        return !_stricmp(d.c_str(), s.c_str());
+    }
+    return false;
+}
+
 static bool coop_visual_apply(u16 actor, const shared_str& vis)
 {
     CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(actor));
     if (!A || A == Actor() || !vis.size())
         return false;
+    if (!coop_visual_wearable(vis))
+    {
+        static xr_set<shared_str> told;
+        if (told.insert(vis).second)
+            Msg("! COOP visual: player [%u] sent model [%.200s] that no outfit uses%s", actor, vis.c_str(),
+                coop_net_survey() ? " - would be refused (survey: applied)" : " - refused");
+        if (!coop_net_survey() || vis.size() >= 200)
+            return false;
+    }
     string_path f;
     const size_t l = vis.size();
     const bool has_ext = l > 4 && !_stricmp(vis.c_str() + l - 4, ".ogf"); // outfits' actor_visual may carry it

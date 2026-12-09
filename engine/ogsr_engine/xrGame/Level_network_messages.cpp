@@ -57,7 +57,11 @@ void CLevel::ClientReceive()
             while (!P->r_eof())
             {
                 tmpP.B.count = P->r_u8();
+                if (!tmpP.B.count) // co-op (security audit): an empty entry asserted in r(); one past the message too
+                    break;
                 P->r(&tmpP.B.data, tmpP.B.count);
+                if (P->r_overflow)
+                    break;
                 tmpP.timeReceive = P->timeReceive;
 
                 game_events->insert(tmpP);

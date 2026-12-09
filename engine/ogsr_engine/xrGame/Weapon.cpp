@@ -671,6 +671,10 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 
     m_flagsAddOnState = E->m_addon_flags.get();
     m_ammoType = E->ammo_type;
+    // (co-op security audit: a guest's update can put any index in the save; a launcher-equipped weapon checks its own
+    // two lists in CWeaponMagazinedWGrenade::net_Spawn - in grenade mode this index is the grenade list's)
+    if (m_ammoType >= m_ammoTypes.size() && !smart_cast<CSE_ALifeItemWeaponMagazinedWGL*>(E))
+        m_ammoType = 0;
 
     SetState(E->wpn_state);
     SetNextState(E->wpn_state);
@@ -789,7 +793,7 @@ void CWeapon::OnEvent(NET_Packet& P, u16 type)
         P.r_u8(state);
         P.r_u8(m_sub_state);
         u8 NextAmmo = P.r_u8();
-        if (NextAmmo == u8(-1))
+        if (NextAmmo == u8(-1) || NextAmmo >= m_ammoTypes.size()) // (co-op security audit: an index from the network)
             m_set_next_ammoType_on_reload = u32(-1);
         else
             m_set_next_ammoType_on_reload = u8(NextAmmo);

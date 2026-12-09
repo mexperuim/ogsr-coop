@@ -239,7 +239,9 @@ void coop_talk_host_start(u16 guest, u16 npc, bool forced)
     CActor* G = actor_of(guest);
     CInventoryOwner* N = npc_of(npc);
     CEntityAlive* NA = smart_cast<CEntityAlive*>(N);
-    if (!G || !G->g_Alive() || !N || !NA || !NA->g_Alive() || !Actor() || !Actor()->g_Alive())
+    // (security review 2026-12-09: a player is never a talk partner - a guest naming another player's actor locked
+    // that player in a talk it never opened)
+    if (!G || !G->g_Alive() || !N || !NA || !NA->g_Alive() || smart_cast<CActor*>(N) || !Actor() || !Actor()->g_Alive())
         return refuse(coop_msg("coop_talk_cant").c_str());
     if (N->IsTalking())
         return refuse(coop_msg("coop_talk_npc_busy").c_str());

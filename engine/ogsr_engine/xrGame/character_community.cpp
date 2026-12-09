@@ -26,7 +26,14 @@ void CHARACTER_COMMUNITY::set(CHARACTER_COMMUNITY_ID id) { m_current_index = IdT
 
 CHARACTER_COMMUNITY_ID CHARACTER_COMMUNITY::id() const { return IndexToId(m_current_index); }
 
-u8 CHARACTER_COMMUNITY::team() const { return (*m_pItemDataVector)[m_current_index].team; }
+// co-op (security audit 2026-12-09): the index can come from the network (a host's spawn data) - out of range it
+// read a vector header from anywhere in memory. Out of range = no team / neutral.
+u8 CHARACTER_COMMUNITY::team() const
+{
+    if (m_current_index < 0 || m_current_index >= (int)m_pItemDataVector->size())
+        return 0;
+    return (*m_pItemDataVector)[m_current_index].team;
+}
 
 void CHARACTER_COMMUNITY::InitIdToIndex()
 {
@@ -41,15 +48,18 @@ CHARACTER_GOODWILL CHARACTER_COMMUNITY::relation(CHARACTER_COMMUNITY_INDEX to) {
 
 CHARACTER_GOODWILL CHARACTER_COMMUNITY::relation(CHARACTER_COMMUNITY_INDEX from, CHARACTER_COMMUNITY_INDEX to)
 {
-    VERIFY(from >= 0 && from < (int)m_relation_table.table().size());
-    VERIFY(to >= 0 && to < (int)m_relation_table.table().size());
-
+    const int n = (int)m_relation_table.table().size();
+    if (from < 0 || from >= n || to < 0 || to >= n) // (co-op security audit: indexes from the network)
+        return 0;
+    if (to >= (int)m_relation_table.table()[from].size())
+        return 0;
     return m_relation_table.table()[from][to];
 }
 
 float CHARACTER_COMMUNITY::sympathy(CHARACTER_COMMUNITY_INDEX comm)
 {
-    VERIFY(comm >= 0 && comm < (int)m_sympathy_table.table().size());
+    if (comm < 0 || comm >= (int)m_sympathy_table.table().size()) // (co-op security audit: an index from the network)
+        return 0.f;
     return m_sympathy_table.table()[comm][0];
 }
 

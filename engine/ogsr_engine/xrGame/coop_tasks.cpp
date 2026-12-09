@@ -221,11 +221,16 @@ void coop_tasks_host_receive_need(NET_Packet& P, u16 from_actor)
 {
     if (!Actor())
         return;
+    // (security review 2026-12-09: one request naming the same task thousands of times made the host send the task
+    // that often - each task is sent once per request, and a request ends where its data does)
     const u16 n = P.r_u16();
-    for (u16 i = 0; i < n; ++i)
+    xr_set<shared_str> done;
+    for (u16 i = 0; i < n && !P.r_eof(); ++i)
     {
         shared_str id;
         P.r_stringZ(id);
+        if (P.r_overflow || !done.insert(id).second)
+            continue;
         CGameTask* t = find_keyed(Actor()->GameTaskManager().GameTasks(), id);
         if (!t)
             continue;

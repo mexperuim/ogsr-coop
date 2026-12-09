@@ -9,6 +9,9 @@ constexpr u32 NET_PacketSizeLimit = 8192;
 struct NET_Buffer
 {
     BYTE data[NET_PacketSizeLimit];
+    // co-op (security audit 2026-12-09): the fixed-size readers (r_u64, r_vec4...) read at r_pos before checking it;
+    // at the very end of a full buffer that ran up to 16 bytes past data[]. This keeps such a read inside the packet.
+    BYTE pad_after_data[16]{};
     u32 count;
 };
 
@@ -210,7 +213,11 @@ public:
     {
         R_ASSERT(pos < NET_PacketSizeLimit);
         //ASSERT_FMT_DBG(pos < B.count, "!![%s] pos: [%u], B.count: [%u]", __FUNCTION__, pos, B.count);
-
+        if (pos > B.count) // co-op (security audit): never past the message - flagged, like any read past its end
+        {
+            r_overflow = true;
+            pos = B.count;
+        }
         r_pos = pos;
     }
     IC u32 r_tell() { return r_pos; }
@@ -233,7 +240,7 @@ public:
         r_pos += count;
     }
     IC BOOL r_eof() { return r_pos >= B.count; }
-    IC u32 r_elapsed() { return B.count - r_pos; }
+    IC u32 r_elapsed() { return r_pos < B.count ? B.count - r_pos : 0; } // (co-op: never wraps around)
     IC void r_advance(u32 size)
     {
         if (r_pos + size > B.count)
@@ -437,11 +444,29 @@ public:
         A.mul(s);
     }
 
-    IC void r_stringZ(LPSTR S)
+    // Co-op (2026-12-09 security review): a string read into a fixed buffer is cut to the buffer, never past it.
+    // The old r_stringZ(LPSTR) copied whatever length the packet carried -- a remote player could overflow
+    // string256 etc. on the stack. Taking the array by reference lets the compiler pass its size; a caller with a
+    // bare pointer no longer compiles, so every such reader has to say how big its buffer is (r_stringZ(p, size)).
+    template <size_t N>
+    IC void r_stringZ(char (&S)[N])
+    {
+        r_stringZ(S, N);
+    }
+
+    IC void r_stringZ(LPSTR S, size_t cap)
     {
         const u32 len = r_strlen_safe();
-        r(S, len + 1);
-        S[len] = 0;
+        if (!cap)
+        {
+            r_advance(len + 1);
+            return;
+        }
+        const u32 keep = len < cap - 1 ? len : (u32)(cap - 1);
+        if (keep)
+            r(S, keep);
+        S[keep] = 0;
+        r_advance(len + 1 - keep); // the rest of the string and its terminator
     }
 
     IC void r_stringZ(xr_string& dest)

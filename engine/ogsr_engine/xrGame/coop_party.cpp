@@ -200,9 +200,12 @@ void coop_reward_host_pick(NET_Packet& P, u16 from_actor)
 
     // the picker's rules: within the money, at most 3 kinds, no more of a kind than offered
     u32 cost = 0;
-    bool ok = !money && !picks.empty() && picks.size() <= 3;
+    bool ok = !money && !picks.empty() && picks.size() <= 3 && !P.r_overflow;
+    xr_set<shared_str> kinds; // (security review 2026-12-09: one kind listed three times got three times as many)
     for (auto& p : picks)
     {
+        if (!kinds.insert(p.first).second)
+            ok = false;
         auto o = std::find_if(offer.items.begin(), offer.items.end(), [&](const SCoopRewardItem& i) { return i.section == p.first; });
         if (o == offer.items.end() || !p.second || p.second > o->count)
             ok = false;

@@ -412,7 +412,11 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 
     VERIFY(verify_entities());
     xrClientData* CL = ID_to_client(sender);
-    R_ASSERT2(CL, make_string("packet type [%d]", type).c_str());
+    if (!CL) // co-op: the peer was refused or left before its request was handled
+    {
+        csPlayers.Leave();
+        return 0;
+    }
 
     switch (type)
     {
@@ -422,7 +426,10 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
             // удалённый клиент: репликация мира отложена до главного потока —
             // Spawn_Write Lua-сущностей с рабочего потока рушит LuaJIT
             m_coop_net_cs.Enter();
-            m_coop_pending_connects.push_back(sender);
+            // (security review 2026-12-09: one replication per request already waiting - repeats queued a whole-world
+            // replication each)
+            if (std::find(m_coop_pending_connects.begin(), m_coop_pending_connects.end(), sender) == m_coop_pending_connects.end())
+                m_coop_pending_connects.push_back(sender);
             m_coop_net_cs.Leave();
         }
         else
@@ -437,6 +444,38 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 }
 
 extern float g_fCatchObjectTime;
+// Co-op (2026-12-09 security review) -----------------------------------------------------------------------------
+// The engine's message handlers below were written for the host's own game: nothing checked who sent a message, so
+// any guest could save the game to any path, force loads, or crash the host with a host-only message. A guest's game
+// only ever sends the types listed here; the host drops anything else from a guest. Every distinct type a guest sends
+// is logged once per session, so a type this list forgot shows up in the log ("DROPPED") instead of failing silently.
+// -coop_net_survey (tests only): log what would be dropped, drop nothing -- to check these lists against real play
+bool coop_net_survey()
+{
+    static const bool on = !!strstr(Core.Params, "-coop_net_survey");
+    return on;
+}
+
+static bool coop_guest_msg_ok(u16 type, xrClientData* CL)
+{
+    bool ok = false;
+    switch (type)
+    {
+    case M_UPDATE:
+    case M_EVENT:
+    case M_EVENT_PACK:
+    case M_CLIENTREADY:
+    case M_CLIENT_REQUEST_CONNECTION_DATA:
+    case M_CHANGE_LEVEL:
+    case M_COOP_TRADE: ok = true; break;
+    }
+    static xr_set<u16> seen;
+    if (seen.insert(type).second)
+        Msg("%s COOP net: guest [%s] sends message type %u%s", ok ? "*" : "!", CL->name.c_str(), type,
+            ok ? "" : coop_net_survey() ? " - would be DROPPED (survey: allowed)" : " - DROPPED (a guest never sends it)");
+    return ok || coop_net_survey();
+}
+
 u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadcasting with "flags" as returned
 {
     u16 type;
@@ -446,6 +485,14 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 
     VERIFY(verify_entities());
     xrClientData* CL = ID_to_client(sender);
+
+    // Co-op: a message from a peer with no client record (refused, or already gone) is not handled at all -- the
+    // handlers assume a client and crashed on it. A guest may only send what a guest's game sends.
+    if (!CL || (!CL->flags.bLocal && !coop_guest_msg_ok(type, CL)))
+    {
+        csPlayers.Leave();
+        return 0;
+    }
 
     switch (type)
     {
@@ -471,7 +518,14 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
         while (!P.r_eof())
         {
             tmpP.B.count = P.r_u8();
+            if (!tmpP.B.count) // an empty entry: r() would assert (co-op: a guest could crash the host with one byte)
+                break;
             P.r(&tmpP.B.data, tmpP.B.count);
+            if (P.r_overflow) // the entry runs past the message
+                break;
+            // a pack inside a pack: each level put 8 KB on the stack - deep enough, it ran out (security audit)
+            if (tmpP.B.count >= 2 && *(const u16*)tmpP.B.data == M_EVENT_PACK)
+                continue;
 
             OnMessage(tmpP, sender);
         }
@@ -501,7 +555,8 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
             NET_Packet copy = P;
             copy.r_pos = 0;
             m_coop_net_cs.Enter();
-            m_coop_pending_main_msgs.emplace_back(sender, copy);
+            if (coop_queue_add(sender.value()))
+                m_coop_pending_main_msgs.emplace_back(sender, copy);
             m_coop_net_cs.Leave();
             Msg("* COOP: level change requested by guest [%s] - handled on the main thread", src->name.c_str());
             break;
@@ -520,7 +575,8 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
             NET_Packet copy = P;
             copy.r_pos = 0;
             m_coop_net_cs.Enter();
-            m_coop_pending_main_msgs.emplace_back(sender, copy);
+            if (coop_queue_add(sender.value()))
+                m_coop_pending_main_msgs.emplace_back(sender, copy);
             m_coop_net_cs.Leave();
             break;
         }
@@ -620,9 +676,33 @@ void xrServer::net_OnPeerConnect(u32 peer_id, const char* name, const char* key)
     m_coop_net_cs.Leave();
 }
 
+bool xrServer::coop_queue_add(u32 peer_id)
+{
+    u32& n = m_coop_queued[peer_id];
+    if (n >= COOP_PEER_QUEUE_CAP)
+    {
+        m_coop_flooders.insert(peer_id);
+        return false;
+    }
+    ++n;
+    return true;
+}
+
+void xrServer::coop_queue_done(u32 peer_id)
+{
+    auto it = m_coop_queued.find(peer_id);
+    if (it != m_coop_queued.end() && it->second && --it->second == 0)
+        m_coop_queued.erase(it);
+}
+
 void xrServer::net_OnPeerPacket(u32 peer_id, const void* data, u32 size)
 {
     m_coop_net_cs.Enter();
+    if (!coop_queue_add(peer_id))
+    {
+        m_coop_net_cs.Leave();
+        return;
+    }
     SCoopNetEvent& e = m_coop_net_events.emplace_back();
     e.type = SCoopNetEvent::ePacket;
     e.peer_id = peer_id;
@@ -670,8 +750,9 @@ void xrServer::ProceedPendingConnects()
             m_coop_net_cs.Leave();
             break;
         }
-        auto msg = m_coop_pending_main_msgs.front();
-        m_coop_pending_main_msgs.erase(m_coop_pending_main_msgs.begin());
+        auto msg = std::move(m_coop_pending_main_msgs.front());
+        m_coop_pending_main_msgs.pop_front();
+        coop_queue_done(msg.first.value());
         m_coop_net_cs.Leave();
 
         if (ID_to_client(msg.first))
@@ -716,7 +797,16 @@ void xrServer::ProceedCoopNetEvents()
         }
         SCoopNetEvent e = std::move(m_coop_net_events.front());
         m_coop_net_events.pop_front();
+        if (e.type == SCoopNetEvent::ePacket)
+            coop_queue_done(e.peer_id);
+        xr_set<u32> flooders;
+        flooders.swap(m_coop_flooders);
         m_coop_net_cs.Leave();
+        for (u32 f : flooders)
+        {
+            Msg("! COOP: peer [%u] sent more than %u messages at once - dropping it", f, COOP_PEER_QUEUE_CAP);
+            m_coop_net.Kick(f, 0);
+        }
 
         ClientID cid;
         cid.set(e.peer_id);
