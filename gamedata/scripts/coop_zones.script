@@ -868,8 +868,10 @@ local function stash_put(guest_id, g, id, ids)
 	local data = dsh_rukzak.load_rukzak(id)
 	local index = {}
 	for _, it in ipairs(data) do index[it.key] = it end
+	local seen = {} -- (security review 2026-12-09: an id listed twice was counted twice - the removal comes later)
 	for _, s in ipairs(ids) do
-		local obj = level.object_by_id(tonumber(s) or -1)
+		local obj = not seen[s] and level.object_by_id(tonumber(s) or -1)
+		seen[s] = true
 		local parent = obj and obj:parent()
 		if parent and parent:id() == guest_id and not get_bool(obj:section(), "quest_item") then
 			local sect = obj:section()

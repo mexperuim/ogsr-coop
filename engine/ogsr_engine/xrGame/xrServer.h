@@ -69,6 +69,13 @@ private:
     xrCriticalSection m_coop_net_cs;
     xr_deque<SCoopNetEvent> m_coop_net_events;
     xr_map<u32, u32> m_coop_bad_msgs; // integrity: malformed messages per guest peer
+    // security review 2026-12-09: queued messages per peer (each holds a full packet buffer). A peer past the cap is
+    // flooding - its extra messages are dropped and it is kicked on the main thread (m_coop_flooders).
+    static constexpr u32 COOP_PEER_QUEUE_CAP = 2048;
+    xr_map<u32, u32> m_coop_queued;
+    xr_set<u32> m_coop_flooders;
+    bool coop_queue_add(u32 peer_id); // under m_coop_net_cs: false = over the cap, drop it
+    void coop_queue_done(u32 peer_id); // under m_coop_net_cs
     void coop_check_malformed(NET_Packet& P, u32 peer_id); // after a guest message was handled
 public:
     void ProceedCoopNetEvents(); // main thread only (CLevel::OnFrame)
@@ -79,7 +86,7 @@ private:
     xr_vector<ClientID> m_coop_pending_connects;
     // COOP: messages from a remote guest that run game scripts (level change -> A-Life autosave) must be handled on
     // the main thread, not the network/worker thread they arrive on
-    xr_vector<std::pair<ClientID, NET_Packet>> m_coop_pending_main_msgs;
+    xr_deque<std::pair<ClientID, NET_Packet>> m_coop_pending_main_msgs;
     bool m_coop_main_thread_pass = false;
 
 public:

@@ -507,13 +507,22 @@ static bool kit_item_of(u16 id, const xr_map<u16, SItemState>* rep, SKitItem& k)
         if (rep)
             if (auto s = rep->find(id); s != rep->end())
             {
-                k.condition = s->second.condition;
-                if (k.kind)
-                    k.count = s->second.count;
-                if (k.kind == 1)
+                // the guest's own report (security review 2026-12-09: bounded by what the item can hold - a report
+                // could carry any count, addons it never attached, or NaN, and the kit hands it back on rejoin)
+                const float c = s->second.condition;
+                if (c >= 0.f && c <= 1.f)
+                    k.condition = c;
+                CWeapon* W = smart_cast<CWeapon*>(O);
+                CWeaponAmmo* A = smart_cast<CWeaponAmmo*>(O);
+                if (k.kind == 1 && W)
+                    k.count = std::min<u16>(s->second.count, u16(std::max(0, W->GetAmmoMagSize())));
+                else if (k.kind == 2 && A)
+                    k.count = std::min<u16>(s->second.count, A->m_boxSize);
+                if (k.kind == 1 && W)
                 {
-                    k.ammo_type = s->second.ammo_type;
-                    k.addons = s->second.addons;
+                    if (s->second.ammo_type < W->m_ammoTypes.size())
+                        k.ammo_type = s->second.ammo_type;
+                    k.addons &= s->second.addons; // the host attaches every addon (ctAddon): only removals count
                 }
                 k.equipped = s->second.equipped;
             }

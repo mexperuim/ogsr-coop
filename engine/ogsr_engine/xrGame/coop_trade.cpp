@@ -59,7 +59,8 @@ static void coop_names_receive(NET_Packet& P);
 extern bool g_coop_guest_live;
 extern xr_set<u16> g_coop_guest_owned;
 bool g_coop_news_local_only = false; // read by coop_relay_news: a co-op notice for this machine's player only
-static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out);
+static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out, u16 from_guest = u16(-1));
+extern bool coop_net_survey(); // xrServer.cpp
 static xr_map<u16, u16> g_held; // other players' hands: actor -> item (coop_held_apply)
 u16 coop_guest_held(u16 actor)
 {
@@ -1071,7 +1072,14 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
         bool driver = false;
         if (car == u16(-1))
             coop_release_driver(from_actor);
-        else if (CCar* C = smart_cast<CCar*>(Level().Objects.net_Find(car)))
+        else if (CCar* C = smart_cast<CCar*>(Level().Objects.net_Find(car)); C && C->Position().distance_to(from->Position()) > 15.f &&
+                 from->m_coop_ride_car != car)
+        {
+            // (security review 2026-12-09: getting in needs the guest next to the car, as Use does)
+            Msg("! COOP: guest [%u] asks to ride car [%u] from %.0f m away - refused", from_actor, car, C->Position().distance_to(from->Position()));
+            break;
+        }
+        else if (C)
         {
             driver = !C->Owner() && (C->m_coop_driver == u16(-1) || C->m_coop_driver == from_actor) &&
                      !strstr(Core.Params, "-coop_test_ride"); // (the ride test is about the passenger seat)
@@ -1167,7 +1175,7 @@ void coop_trade_host_receive(NET_Packet& P, u16 from_actor)
     break;
     case ctGear: {
         xr_vector<u8> raw;
-        coop_gear_read_apply(P, &raw);
+        coop_gear_read_apply(P, &raw, from_actor);
         if (raw.empty())
             break;
         NET_Packet F;
@@ -3883,14 +3891,38 @@ static void coop_gear_apply(u16 id, u8 kind, u8 value)
     }
 }
 
-static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out)
+static void coop_gear_read_apply(NET_Packet& P, xr_vector<u8>* copy_out, u16 from_guest)
 {
     const u8 n = P.r_u8();
-    for (u8 i = 0; i < n; ++i)
+    for (u8 i = 0; i < n && !P.r_eof(); ++i)
     {
         const u16 id = P.r_u16();
         const u8 kind = P.r_u8();
-        const u8 value = P.r_u8();
+        u8 value = P.r_u8();
+        if (P.r_overflow)
+            break;
+        if (from_guest != u16(-1))
+        {
+            // host, from a guest (security review 2026-12-09): a guest reports only its own gear, and its weapon flags
+            // can only lose addons here - an addon goes on through ctAddon, with the real item. Raising the flags let
+            // a guest put a scope on any weapon and then detach it: a free scope each time.
+            CObject* O = Level().Objects.net_Find(id);
+            CWeapon* W = O ? smart_cast<CWeapon*>(O) : nullptr;
+            const bool own = O && O->H_Parent() && O->H_Parent()->ID() == from_guest;
+            if (!own || kind == cgWeaponFlagsOwn || (kind == cgWeaponFlags && (!W || (value & ~W->GetAddonsState()))))
+            {
+                static xr_set<u32> told;
+                if (told.insert(u32(from_guest) << 8 | kind).second)
+                    Msg("! COOP: gear report from [%u] for [%u] kind %u value %02x: %s%s", from_guest, id, kind, value,
+                        !own ? "not its item" : "adds addons it never attached", coop_net_survey() ? " - would be refused (survey: applied)" : " - refused");
+                if (!coop_net_survey())
+                {
+                    if (!own || kind != cgWeaponFlags || !W)
+                        continue;
+                    value &= W->GetAddonsState(); // removals still count
+                }
+            }
+        }
         coop_gear_apply(id, kind, value);
         if (copy_out)
         {

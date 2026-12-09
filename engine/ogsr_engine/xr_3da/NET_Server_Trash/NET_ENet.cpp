@@ -352,7 +352,33 @@ struct XRNetServer::Impl
         u32 id{}; // 0 until hello2 (not shown outside)
         SXrCipher cipher;
         bool keyed{};
+        u32 seq{}; // order of connection (oldest half-open peer goes first, below)
     };
+    u32 next_seq{1};
+
+    // security review 2026-12-09: a peer that connects and never finishes the handshake held its slot forever - four
+    // of them and nobody could join. When a connection takes the last free slot, the oldest peer still in the
+    // handshake (no hello2 yet) is let go, so there is always room for the next one. By state, not by a timer.
+    void free_a_slot(ENetPeer* newcomer)
+    {
+        ENetPeer* oldest = nullptr;
+        for (size_t i = 0; i < host->peerCount; ++i)
+        {
+            ENetPeer* p = &host->peers[i];
+            if (p->state == ENET_PEER_STATE_DISCONNECTED)
+                return; // a slot is still free
+            SPeer* sp = (SPeer*)p->data;
+            if (p != newcomer && sp && !sp->id && (!oldest || sp->seq < ((SPeer*)oldest->data)->seq))
+                oldest = p;
+        }
+        if (!oldest)
+            return;
+        Msg("! XRNET: every slot taken - letting go of a peer that never finished connecting");
+        SPeer* gone = (SPeer*)oldest->data;
+        xr_delete(gone);
+        oldest->data = nullptr;
+        enet_peer_reset(oldest);
+    }
 
     struct SOut
     {
@@ -394,7 +420,13 @@ void XRNetServer::Impl::loop()
         {
             switch (ev.type)
             {
-            case ENET_EVENT_TYPE_CONNECT: ev.peer->data = xr_new<SPeer>(); break; // ждём hello
+            case ENET_EVENT_TYPE_CONNECT: { // ждём hello
+                SPeer* sp = xr_new<SPeer>();
+                sp->seq = next_seq++;
+                ev.peer->data = sp;
+                free_a_slot(ev.peer);
+            }
+            break;
             case ENET_EVENT_TYPE_RECEIVE: {
                 SPeer* sp = (SPeer*)ev.peer->data;
                 const u8* d = ev.packet->data;
