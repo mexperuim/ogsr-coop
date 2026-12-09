@@ -20,6 +20,7 @@
 // its weapon) as the attacker. Every distinct (event, verdict) a guest sends is logged once, so a legitimate event
 // this check forgot shows up as "DROPPED" in the host's log. -coop_net_survey logs without dropping (tests only).
 extern bool coop_net_survey();
+extern bool coop_guest_may_destroy(u16 item, u16 guest_actor); // coop_trade.cpp: the guest last carried it
 
 bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16 destination)
 {
@@ -52,13 +53,34 @@ bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16
     switch (type)
     {
     case GE_HIT: {
-        // the target may be anyone; the attacker named in the hit must be this guest (or its weapon)
+        // the attacker named in the hit must be this guest (or its weapon / thrown grenade) - or the guest reports a
+        // hit it took itself (an NPC or anomaly hit its actor)
+        if (P.r_elapsed() < 4)
+        {
+            why = "a hit too short to read";
+            break;
+        }
         const u32 pos = P.r_tell();
         const u16 who = P.r_u16();
         const u16 weapon = P.r_u16();
         P.r_seek(pos);
-        ok = own(who) || (who == u16(-1) && own(weapon));
-        why = "the hit names another attacker";
+        // (a thrown grenade has left the guest by the time it explodes: the guest was its last carrier)
+        ok = own(who) || own(weapon) || destination == me || coop_guest_may_destroy(who, me) || coop_guest_may_destroy(weapon, me);
+        why = "the hit names another attacker and is not on the guest";
+    }
+    break;
+    case GE_ASSIGN_KILLER: {
+        // kill credit: on the guest itself, or naming the guest as the killer of what it shot
+        if (P.r_elapsed() < 2)
+        {
+            why = "too short to read";
+            break;
+        }
+        const u32 pos = P.r_tell();
+        const u16 killer = P.r_u16();
+        P.r_seek(pos);
+        ok = own(destination) || own(killer);
+        why = "it names another killer";
     }
     break;
     case GE_INFO_TRANSFER:
@@ -69,6 +91,10 @@ bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16
     case GEG_PLAYER_ITEM2SLOT:
     case GEG_PLAYER_ITEM2BELT:
     case GEG_PLAYER_ITEM2RUCK:
+        // the guest's own actor or what it carries (the guest's copy of another player sends these too: dropped)
+        ok = own(destination);
+        why = "it acts on an object that is not the guest's";
+        break;
     case GE_TRADE_BUY:
     case GE_OWNERSHIP_TAKE:
     case GE_TRANSFER_TAKE:
@@ -76,25 +102,35 @@ bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16
     case GE_OWNERSHIP_REJECT:
     case GE_TRANSFER_REJECT:
     case GE_LAUNCH_ROCKET: {
-        // (security audit 2026-12-09) what moves must be an item - or a rocket/grenade under the guest's own weapon.
-        // Taking an NPC, a player or a car re-parented it under the guest and crashed the host (null casts).
+        // (security audit 2026-12-09) what moves must be an item (never an NPC, a player or a car: re-parenting one
+        // under the guest crashed the host), and it moves into / out of the guest, what it carries, or a stash or
+        // dead body (Process_event_ownership / _reject check the rest: a taken item must be loose, etc.)
+        if (P.r_elapsed() < 2)
+        {
+            why = "too short to read";
+            break;
+        }
         const u32 pos = P.r_tell();
         const u16 id_entity = P.r_u16();
         P.r_seek(pos);
         CSE_Abstract* e = game->get_entity_from_eid(id_entity);
         CSE_Abstract* d = game->get_entity_from_eid(destination);
-        const bool item = e && smart_cast<CSE_ALifeInventoryItem*>(e);
         const bool body = e && (smart_cast<CSE_ALifeCreatureAbstract*>(e) || smart_cast<CSE_ALifeCar*>(e) || smart_cast<CSE_ALifeHelicopter*>(e));
+        CSE_ALifeCreatureAbstract* dc = d ? smart_cast<CSE_ALifeCreatureAbstract*>(d) : nullptr;
+        const bool shared = d && (smart_cast<CSE_InventoryBox*>(d) || (dc && !dc->g_Alive() && !smart_cast<CSE_ALifeCreatureActor*>(d)));
         if (destination == me)
-            ok = item;
+            ok = e && smart_cast<CSE_ALifeInventoryItem*>(e);
         else
-            ok = own(destination) && d && smart_cast<CSE_ALifeItemWeapon*>(d) && e && !body;
-        why = "it moves something that is not an item, or into something that is not the guest or its weapon";
+            ok = e && !body && (own(destination) || shared);
+        why = "it moves something that is not an item, or into/out of something that is not the guest's";
     }
     break;
-    case GE_GRENADE_EXPLODE:
     case GE_DESTROY:
-    case GE_ASSIGN_KILLER:
+        // what it carries - or just dropped (an emptied ammo box is dropped, then destroyed): Process_event_destroy
+        ok = own(destination) || coop_guest_may_destroy(destination, me);
+        why = "it destroys an object that is not the guest's";
+        break;
+    case GE_GRENADE_EXPLODE:
     case GE_CHANGE_VISUAL:
     case GE_DIE:
     case GE_CHANGE_POS:

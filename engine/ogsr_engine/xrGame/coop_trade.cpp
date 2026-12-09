@@ -4598,7 +4598,17 @@ static bool coop_visual_wearable(const shared_str& vis)
     xr_string s = vis.c_str();
     if (s.size() > 4 && !_stricmp(s.c_str() + s.size() - 4, ".ogf"))
         s.resize(s.size() - 4);
-    return wearable.count(shared_str(s.c_str())) != 0;
+    if (wearable.count(shared_str(s.c_str())))
+        return true;
+    // the model a player wears with no outfit (the actor profile's <visual>, e.g. stalker_sviter)
+    if (Actor() && Actor()->GetDefaultVisualOutfit().size())
+    {
+        xr_string d = Actor()->GetDefaultVisualOutfit().c_str();
+        if (d.size() > 4 && !_stricmp(d.c_str() + d.size() - 4, ".ogf"))
+            d.resize(d.size() - 4);
+        return !_stricmp(d.c_str(), s.c_str());
+    }
+    return false;
 }
 
 static bool coop_visual_apply(u16 actor, const shared_str& vis)
