@@ -329,6 +329,7 @@ function guest_actor_binder:update(delta)
 	flush_pending()
 	stash_test_update()
 	sleep_test_update()
+	turn_test_update()
 	car_test_update()
 	exofit_test_update()
 	wear_test_update()
@@ -509,6 +510,8 @@ function host_answer(op, args)
 		log1(string.format("* COOP: backpack [%s]: %d kinds of item inside (from the host)", tostring(args), #stash_list))
 	elseif op == "stash_gone" then
 		if stash_wnd then stash_wnd:on_quit() end
+	elseif op == "shelter" then -- the host says whether we stand in a hideout: the blue house (as ogse_hideouts draws it)
+		shelter_icon(args == "1")
 	elseif op == "slept" then -- the host slept for everyone: so did we
 		local a = {}
 		for v in string.gmatch(args or "", "%S+") do table.insert(a, v) end
@@ -675,6 +678,43 @@ end
 sl_on = string.find(command_line(), "-coop_test_sleep", 1, true) ~= nil
 sl_slept = nil
 local sl_t, sl_need, sl_next, sl_jump = nil, nil, 0, nil
+-- the shelter icon, like ogse_hideouts.update_shelter_icon: always there, blue when inside a hideout, clear outside
+local shelter_static
+function shelter_icon(inside)
+	local hud = get_hud()
+	if not hud then return end
+	if not shelter_static then
+		shelter_static = device().width / device().height < 0.7 and "shelter_static_16" or "shelter_static"
+		hud:AddCustomStatic(shelter_static, true)
+	end
+	local st = hud:GetCustomStatic(shelter_static)
+	if st then st:wnd():SetColor(GetARGB(inside and 200 or 0, 0, 155, 255)) end
+	log1(string.format("* COOP: shelter icon: %s", inside and "inside a hideout" or "outside"))
+end
+
+-- test hook (-coop_test_turn, guest): after 5 s the view turns slowly (~20 deg/s), 4 s one way, 4 s back, for 30 s -
+-- the frame pacing lines (-coop_trace) show whether turning brings uneven frames
+local tn_on = string.find(command_line(), "-coop_test_turn", 1, true) ~= nil
+local tn_yaw, tn_t0, tn_last
+function turn_test_update()
+	if not tn_on or not db.actor then return end
+	local now = time_global()
+	if not tn_t0 then
+		tn_t0, tn_last, tn_yaw = now + 5000, now, -db.actor:direction():getH()
+		return
+	end
+	if now < tn_t0 then tn_last = now return end
+	local dt = (now - tn_last) / 1000
+	tn_last = now
+	local dir = math.floor((now - tn_t0) / 4000) % 2 == 0 and 1 or -1
+	tn_yaw = tn_yaw + dir * 0.35 * dt
+	db.actor:set_actor_direction(tn_yaw)
+	if now - tn_t0 > 30000 then
+		tn_on = false
+		log1("* COOP: test turn: done")
+	end
+end
+
 function sleep_test_update()
 	if not sl_on or not db.actor or not ogse_sleep_mgr or not ogse_sleep_mgr.coop_need_for_sleep then return end
 	local now = game.get_game_time()

@@ -189,29 +189,8 @@ void CScriptGameObject::Hit(CScriptHit* tpLuaHit)
 
     object().u_EventSend(P);
 
-    // COOP: the blowout script hurting the host's actor (self-inflicted environment hit) hurts a guest outside a
-    // hideout too; the hit travels like any other hit on the guest's actor
-    if (coop_host_blowout_active() && &object() == Actor() && tLuaHit.m_tpDraftsman->ID() == Actor()->ID())
-    {
-        luabind::functor<bool> safe_zone;
-        const bool have_check = ai().script_engine().functor<bool>("ogse_hideouts.npc_inside_safe_zone", safe_zone);
-        for (u32 i = 0; i < Level().Objects.o_count(); ++i)
-        {
-            CActor* guest = smart_cast<CActor*>(Level().Objects.o_get_by_iterator(i));
-            if (!guest || guest == Actor() || !guest->g_Alive())
-                continue;
-            if (have_check && safe_zone(guest->lua_game_object()))
-                continue;
-            NET_Packet GP;
-            SHit GH = HS;
-            GH.GenHeader(GE_HIT, guest->ID());
-            GH.whoID = guest->ID();
-            GH.boneID = 0;
-            GH.Write_Packet(GP);
-            guest->u_EventSend(GP);
-            Msg("* COOP: blowout hit -> guest actor [%u] type %u power %.4f", guest->ID(), u32(GH.hit_type), GH.power);
-        }
-    }
+    // (COOP: guests outside a hideout get the blowout's hits from ogse_surge_mgr -> coop_zones.surge_guests /
+    // blowout_guests by their own shelter - no longer a copy of the host's own hits)
 }
 
 #pragma todo("Dima to Dima : find out why user defined conversion operators work incorrect")

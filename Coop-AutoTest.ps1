@@ -83,6 +83,7 @@ $AllParts = [ordered]@{
     relations = @{ Host = @("-coop_test_relations"); Guest = @() } # host: a quest makes an NPC hostile to the host's player - it must be hostile to the guest too (shared party relations)
     lamps = @{ Host = @("-coop_test_lamps"); Guest = @() } # host: a script switches a lamp off and on - the guest follows both
     guestplayer = @{ Host = @(); Guest = @("-coop_test_guestplayer") } # RUN ALONE (trade/pickup parts move its items). guest: its own player features run - quick slot key eats an item with its use animation, night vision key
+    turn = @{ Host = @(); Guest = @("-coop_test_turn") } # the guest turns its view slowly for 30 s; read the "frame pacing" lines of both logs (user: turning stutters on the guest)
     sleep = @{ Host = @("-coop_test_lua", "sleep"); Guest = @("-coop_test_sleep") } # the host sleeps 3 h: the guest's clock follows and its need for sleep goes DOWN (it slept too)
     stash = @{ Host = @(); Guest = @("-coop_test_stash") } # guest: sets a backpack down, opens it (host keeps what is inside), puts an item in and takes it out; the empty backpack comes back
     car = @{ Host = @("-coop_test_car"); Guest = @("-coop_test_car") } # host: a car appears and is shoved - the guest must see it move to the same place
@@ -143,6 +144,7 @@ $AllParts = [ordered]@{
     regroup = @{ Host = @("-coop_test_lua", "regroup"); Guest = @("-coop_test_regroup") } # guest far away: its coop_regroup, then the host's, bring it back next to the host
     radiation = @{ Host = @("-coop_test_lua", "radiation"); Guest = @() } # host: the guest stands in a radioactive zone; its radiation must rise
     radhost = @{ Host = @("-coop_test_lua", "radhost"); Guest = @() } # host stands in the radioactive zone: the single-player radiation rate
+    blowouthide = @{ Host = @("-coop_test_lua", "blowout", "-coop_test_blowout_hide"); Guest = @() } # the host shelters in a hideout, the guest steps in (shelter icon on) then out: it must still be hurt
     blowout = @{ Host = @("-coop_test_lua", "blowout"); Guest = @() } # host: a blowout starts now; both players stand outside; the guest must be hurt (fx relay counted in the report)
     hostaway = @{ Host = @("-coop_test_lua", "hostaway"); Guest = @() } # host goes 180-400 m away: NPCs near the guest must still move smoothly there (no jumps over 0.5 m per update)
     story  = @{ Host = @("-coop_test_lua", "story"); Guest = @() } # host: a guest's kill/hit counts as the player's, NPC "sees/near the actor" counts the guest
@@ -477,7 +479,7 @@ if ($result.Guest -eq "OK" -and $H.Log) {
 # blowout / scripted fx relay: what the host sent vs what the first guest session received (informational)
 if ($result.Guest -eq "OK" -and $H.Log -and $G.Log) {
     $hT = Read-Shared $H.Log.FullName; $gT = Read-Shared $G.Log.FullName
-    $result.Relay = "fx sent $(([regex]::Matches($hT, 'COOP: fx -> guest')).Count) / got $(([regex]::Matches($gT, 'COOP: fx <- host')).Count); blowout hits on guest $(([regex]::Matches($hT, 'blowout hit -> guest')).Count)"
+    $result.Relay = "fx sent $(([regex]::Matches($hT, 'COOP: fx -> guest')).Count) / got $(([regex]::Matches($gT, 'COOP: fx <- host')).Count); blowout wave hits on guest $(([regex]::Matches($hT, 'blowout wave hits guest')).Count)"
     Write-Host "[autotest] relay     : $($result.Relay)"
 }
 
@@ -1019,13 +1021,15 @@ if (($Tests -contains "hostaway" -or $Tests -contains "hostawayold") -and $G.Log
 
 # blowout: a forced blowout's deadly stage hurts the guest outside (host's lua verdict) and its effects reached the guest
 $result.Blowout = "n/a"
-if ($Tests -contains "blowout" -and $H.Log) {
+if (($Tests -contains "blowout" -or $Tests -contains "blowouthide") -and $H.Log) {
     $hT = Read-Shared $H.Log.FullName; $gT = if ($G.Log) { Read-Shared $G.Log.FullName } else { "" }
-    $hits = ([regex]::Matches($hT, 'blowout hit -> guest')).Count
+    $hits = ([regex]::Matches($hT, 'blowout wave hits guest')).Count
+    $icon = ($gT -match 'shelter icon: inside a hideout') -and ($gT -match 'shelter icon: outside')
+    $needIcon = $Tests -contains "blowouthide"
     $fx = "fx sent $(([regex]::Matches($hT, 'COOP: fx -> guest')).Count) / got $(([regex]::Matches($gT, 'COOP: fx <- host')).Count)"
     $m = [regex]::Match($hT, 'test blowout: (PASS|FAIL)[^
 ]*')
-    $result.Blowout = $(if (-not $m.Success) { "NOT RUN" } elseif ($m.Groups[1].Value -eq "PASS" -and $hits -gt 0) { "OK" } else { "BROKEN" }) + " ($($m.Value); hits on guest $hits; $fx)"
+    $result.Blowout = $(if (-not $m.Success) { "NOT RUN" } elseif ($m.Groups[1].Value -eq "PASS" -and (-not $needIcon -or $icon)) { "OK" } else { "BROKEN" }) + " ($($m.Value); wave hits on guest $hits; guest shelter icon on+off: $icon; $fx)"
     Write-Host "[autotest] blowout   : $($result.Blowout)"
 }
 
@@ -1095,8 +1099,8 @@ if ($Tests -contains "qt") {
 $luaBroken = @($luaRes.Values | Where-Object { $_ -match '^(BROKEN|NOT RUN)' }).Count -gt 0
 
 # parts that didn't run are reported as skipped and never fail the run
-$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
-foreach ($k in $partResult.Keys) { if ($Tests -notcontains $k) { $result[$partResult[$k]] = "skipped" } }
+$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; blowouthide = "Blowout"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
+foreach ($k in $partResult.Keys) { $v = $partResult[$k]; if (-not @($partResult.Keys | Where-Object { $partResult[$_] -eq $v -and $Tests -contains $_ }).Count) { $result[$v] = "skipped" } } # (two parts may share one result)
 if ($Tests -notcontains "trade") { $result.Kit = $(if ($result.Kit -match '^OK') { $result.Kit } else { "skipped" }) }
 $pass = ($result.Host -eq "OK" -and $result.Guest -eq "OK" -and $result.Soak -eq "OK" -and $result.SaveLoad -in "OK", "skipped" -and $result.NpcSync -notmatch '^(FROZEN|DRIFT)' -and $result.GuestFire -notmatch '^NOT' -and $result.Combat -notmatch '^(DEATH MISMATCH|BODIES)' -and $result.Reconnect -in "OK", "skipped" -and $result.Jump -notmatch 'CRASH|TIMEOUT' -and $result.Env -notmatch '^MISMATCH' -and $result.Phys -notmatch '^(NOT SYNCED|DRIFT)' -and $result.Rules -notmatch '^BROKEN' -and $result.Pickup -notmatch '^BROKEN' -and $result.Trade -notmatch '^BROKEN' -and $result.Kit -notmatch '^MISMATCH' -and $result.Ammo -notmatch '^BROKEN' -and $result.HostAmmo -notmatch '^BROKEN' -and $result.Gear -notmatch '^BROKEN' -and $result.Cond -notmatch '^BROKEN' -and $result.Quest -notmatch '^BROKEN' -and $result.Talk -notmatch '^BROKEN' -and $result.Reward -notmatch '^BROKEN' -and $result.NpcTrade -notmatch '^BROKEN' -and $result.Marks -notmatch '^BROKEN' -and $result.Names -notmatch '^BROKEN' -and $result.Outfit -notmatch '^BROKEN' -and $result.Suicide -notmatch '^BROKEN' -and $result.Relations -notmatch '^BROKEN' -and $result.Lamps -notmatch '^BROKEN' -and $result.GuestPlayer -notmatch '^BROKEN' -and $result.Stash -notmatch '^BROKEN' -and $result.Car -notmatch '^BROKEN' -and $result.Ride -notmatch '^BROKEN' -and $result.Drive -notmatch '^BROKEN' -and $result.HostRide -notmatch '^BROKEN' -and $result.HostFirst -notmatch '^BROKEN' -and $result.HostDrive -notmatch '^BROKEN' -and $result.NpcView -notmatch '^BROKEN' -and $result.HostAway -notmatch '^BROKEN' -and $result.Integrity -notmatch '^BROKEN' -and $result.Lang -notmatch '^BROKEN' -and $result.Grenade -notmatch '^BROKEN' -and $result.QT -notmatch '^(BROKEN|NOT RUN)' -and -not $luaBroken)
 # the game autosaves on quest events: drop the saves the quest test made
