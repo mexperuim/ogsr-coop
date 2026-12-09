@@ -1,0 +1,34 @@
+OGSR Gunslinger Addon — Co-op
+Copyright (c) 2026 mexperuim. All rights reserved.
+
+This repository has two parts under different terms.
+
+1. The engine (engine/) is the OGSR Engine, based on the X-Ray engine source by GSC Game
+   World. It stays under its own licence, engine/LICENSE.md: redistribution in source or
+   binary form is permitted with that notice kept, and never for commercial purposes.
+   Nothing in this file restricts what engine/LICENSE.md allows for that code.
+
+2. Everything else, and the co-op changes made to the engine (multiplayer, networking,
+   synchronisation, the co-op scripts and tools), was written by mexperuim:
+
+   Permission is granted to download, read and build this source code, and to use the
+   resulting co-op build for personal, non-commercial play.
+
+   Modifying it, distributing it (in source or built form, modified or not, including
+   re-uploading the mod to any site), or using any part of it in another project
+   requires prior written permission from the copyright holder, mexperuim. To ask,
+   open an issue on this repository.
+
+   Contributions submitted to this repository (pull requests, patches) are accepted
+   under these same terms, and the contributor grants the copyright holder the right
+   to use, modify and distribute them as part of this software.
+
+Third-party components keep their own licences; see THIRD_PARTY_NOTICES.md.
+S.T.A.L.K.E.R. and its assets belong to GSC Game World, and the Gunslinger mod to its
+authors; this repository contains no game assets. Nothing here is for commercial use.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR ITS USE.
