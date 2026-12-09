@@ -83,6 +83,7 @@ $AllParts = [ordered]@{
     relations = @{ Host = @("-coop_test_relations"); Guest = @() } # host: a quest makes an NPC hostile to the host's player - it must be hostile to the guest too (shared party relations)
     lamps = @{ Host = @("-coop_test_lamps"); Guest = @() } # host: a script switches a lamp off and on - the guest follows both
     guestplayer = @{ Host = @(); Guest = @("-coop_test_guestplayer") } # RUN ALONE (trade/pickup parts move its items). guest: its own player features run - quick slot key eats an item with its use animation, night vision key
+    sleep = @{ Host = @("-coop_test_lua", "sleep"); Guest = @("-coop_test_sleep") } # the host sleeps 3 h: the guest's clock follows and its need for sleep goes DOWN (it slept too)
     stash = @{ Host = @(); Guest = @("-coop_test_stash") } # guest: sets a backpack down, opens it (host keeps what is inside), puts an item in and takes it out; the empty backpack comes back
     car = @{ Host = @("-coop_test_car"); Guest = @("-coop_test_car") } # host: a car appears and is shoved - the guest must see it move to the same place
     ride = @{ Host = @("-coop_test_ride"); Guest = @("-coop_test_ride") } # guest gets into a car as the passenger, the host pushes it: the guest rides along (and is seated on the host), then gets out
@@ -1055,7 +1056,7 @@ if ($Tests -contains "grenade") {
 }
 
 # script-only parts: coop_zones.test_<name> logs "* COOP: test <name>: PASS ..." or "FAIL ..."
-$LuaParts = @("btrquest", "forcedtalk", "anomaly", "zoneunsafe", "zonetrigger", "decline", "hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest")
+$LuaParts = @("btrquest", "forcedtalk", "anomaly", "zoneunsafe", "zonetrigger", "decline", "hostjump", "story", "ambient", "loopfx", "autodoc", "meetcheck", "aimreact", "aimguest", "sleep")
 # parts whose result is what the GUEST's log shows after the host's "test <name>:" line
 $LuaGuestCheck = @{ autodoc = '(?s)\A(?=.*COOP autodoc: ogse_autodoc_ad_healing_msg_text)(?=.*COOP autodoc: bleeding stopped)(?=.*COOP autodoc: ogse_autodoc_rad_long_exposure_2_text)'; loopfx = '(?s)looped particle \[[^\]]+\] #\d+ plays here.*looped particle #\d+ stopped here'; ambient = 'world sound \[ambient\\fire2\] once' }
 $luaRes = [ordered]@{}

@@ -54,6 +54,39 @@ local last_need_for_sleep -- "float" - накопленная необходим
 local function need_for_sleep() -- реальная текущая потребность во сне
 	return game.get_game_time():diffSec(awakening_time) + last_need_for_sleep
 end
+-- COOP guest: the host slept `sec` game seconds for everyone, waking at game minute `wake` (days*1440 + h*60 + m).
+-- Count it as our own sleep - without this the jump in game time ADDED `sec` to our need for sleep. The host's word may
+-- come before our clock has jumped: it is applied once our clock has reached the host's wake time.
+local coop_pending -- { sec, wake }
+local function coop_clock_min()
+	return level.get_time_days() * 1440 + level.get_time_hours() * 60 + level.get_time_minutes()
+end
+local function coop_apply_sleep()
+	if not coop_pending or not awakening_time or not last_need_for_sleep then return end
+	if coop_clock_min() < coop_pending.wake - 2 then return end -- our clock has not jumped yet
+	local sec = coop_pending.sec
+	coop_pending = nil
+	local before = need_for_sleep() - sec -- the need when the sleep began
+	awakening_time = game.get_game_time()
+	last_need_for_sleep = math.max(0, before - sec * sleep_compensation_factor)
+	update_sleep_effects(true)
+end
+function coop_slept(sec, wake)
+	coop_pending = { sec = sec, wake = wake or 0 }
+	coop_apply_sleep()
+end
+function coop_host_wake_min()
+	return coop_clock_min()
+end
+function coop_test_set_need(sec) -- tests only
+	awakening_time = game.get_game_time()
+	last_need_for_sleep = sec
+end
+function coop_need_for_sleep()
+	coop_apply_sleep()
+	if coop_pending then return nil end
+	return awakening_time and last_need_for_sleep and need_for_sleep() or nil
+end
 local depr_range = critical_sleep_deprivation - normal_sleep_deprivation -- чтобы не вычислять всякий раз
 function sleep_deprivation_factor()
 	return (need_for_sleep() - normal_sleep_deprivation) / depr_range
@@ -132,7 +165,7 @@ function begin_sleep(desired_sleep_time)
 		prev_health = cur_health
 	end
 	db.actor.power = 1
-	if coop_zones then coop_zones.sleep_guests() end -- COOP: the guests slept through the same hours
+	if coop_zones then coop_zones.sleep_guests(game.get_game_time():diffSec(start_sleep_time)) end -- COOP: the guests slept through the same hours
 	sleeping_now = false
 	break_sleep_request = false
 
@@ -265,6 +298,7 @@ function update_sleep_effects(force_update)
 end
 
 function on_update()
+	coop_apply_sleep() -- COOP guest: the host's sleep, once our clock has caught up
 	if not sleeping_now then  -- если не спит
 		ogse_signals.get_mgr():reschedule(hud_update_interval)
 		update_sleep_effects()

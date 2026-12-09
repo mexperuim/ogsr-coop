@@ -36,6 +36,7 @@ local guest_modules = {
 	"ogsr_actor_death",
 	"ogsr_exo_step_sound",
 	"jr_rain_footsteps",
+	"ogse_sleep_mgr", -- need for sleep + stimulants; the host's sleep rests us too (host_answer "slept")
 	"ogse_actor_conditions_mgr",
 	"ogse_misc_item_usage",
 	"inventory", -- last, as on the host
@@ -327,6 +328,7 @@ function guest_actor_binder:update(delta)
 	self.am:call("on_update", delta)
 	flush_pending()
 	stash_test_update()
+	sleep_test_update()
 	car_test_update()
 	exofit_test_update()
 	wear_test_update()
@@ -507,6 +509,13 @@ function host_answer(op, args)
 		log1(string.format("* COOP: backpack [%s]: %d kinds of item inside (from the host)", tostring(args), #stash_list))
 	elseif op == "stash_gone" then
 		if stash_wnd then stash_wnd:on_quit() end
+	elseif op == "slept" then -- the host slept for everyone: so did we
+		local a = {}
+		for v in string.gmatch(args or "", "%S+") do table.insert(a, v) end
+		local sec = tonumber(a[1]) or 0
+		if ogse_sleep_mgr and ogse_sleep_mgr.coop_slept then ogse_sleep_mgr.coop_slept(sec, tonumber(a[2])) end
+		log1(string.format("* COOP: the host slept %d min - we slept too", math.floor(sec / 60)))
+		if sl_on then sl_slept = sec end
 	end
 end
 
@@ -659,6 +668,42 @@ function exofit_test_update()
 			exo_step = 9
 		end
 	end
+end
+
+-- test hook (-coop_test_sleep, guest; the host runs -coop_test_lua sleep): watch our clock and need for sleep; when
+-- the host's sleep moves the clock by over an hour, the need must have gone DOWN and the host's "slept" must have come
+sl_on = string.find(command_line(), "-coop_test_sleep", 1, true) ~= nil
+sl_slept = nil
+local sl_t, sl_need, sl_next, sl_jump = nil, nil, 0, nil
+function sleep_test_update()
+	if not sl_on or not db.actor or not ogse_sleep_mgr or not ogse_sleep_mgr.coop_need_for_sleep then return end
+	local now = game.get_game_time()
+	local need = ogse_sleep_mgr.coop_need_for_sleep()
+	if not need then return end
+	if not sl_t then -- start tired: 10 hours awake
+		ogse_sleep_mgr.coop_test_set_need(36000)
+		need = ogse_sleep_mgr.coop_need_for_sleep()
+		log1("* COOP: test sleep: guest starts 10 h awake")
+	end
+	if sl_t and not sl_jump and now:diffSec(sl_t) > 3600 then
+		sl_jump = { from = sl_t, to = now, need0 = sl_need }
+		log1(string.format("* COOP: test sleep: clock jumped %s -> %s", sl_t:timeToString(game.CTime.TimeToMinutes), now:timeToString(game.CTime.TimeToMinutes)))
+	end
+	if sl_jump and time_global() >= sl_next then
+		sl_next = time_global() + 1000
+		if sl_slept then -- the host's word came: judge (need in hours, before -> now)
+			local ok = need < sl_jump.need0
+			log1(string.format("* COOP: test sleep: %s clock %s -> %s, need for sleep %.1f h -> %.1f h, host said %d min",
+				ok and "PASS" or "FAIL", sl_jump.from:timeToString(game.CTime.TimeToMinutes), now:timeToString(game.CTime.TimeToMinutes),
+				sl_jump.need0 / 3600, need / 3600, math.floor(sl_slept / 60)))
+			sl_on = false
+		elseif now:diffSec(sl_jump.to) > 600 then
+			log1(string.format("* COOP: test sleep: FAIL the clock jumped but the host never said it slept (need %.1f h -> %.1f h)",
+				sl_jump.need0 / 3600, need / 3600))
+			sl_on = false
+		end
+	end
+	sl_t, sl_need = now, need
 end
 
 function stash_test_update()

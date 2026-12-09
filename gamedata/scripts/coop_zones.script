@@ -386,11 +386,29 @@ function water(zone, drain)
 end
 
 -- sleep (ogse_sleep_mgr.begin_sleep): the host slept and the shared clock moved on - the guests wake rested too
-function sleep_guests()
+function sleep_guests(sec)
 	if not coop or not coop.guest_condition then return end
 	for_each_guest(function(g)
 		coop.guest_condition(g:id(), 0, 1, 0, 0)
+		if sec and coop.answer_guest then
+			coop.answer_guest(g:id(), "slept", string.format("%d %d", math.floor(sec), ogse_sleep_mgr.coop_host_wake_min()))
+		end
 	end)
+end
+
+-- test hook (-coop_test_lua sleep, host): once a guest is in, the host sleeps 3 hours (the real sleep code: clock,
+-- weather, guests). The verdict is the GUEST's "test sleep:" line (coop_guest_player.sleep_test_update).
+local slp = { step = 0 }
+function test_sleep()
+	if coop.guest_count() < 1 then return false end
+	slp.step = slp.step + 1
+	if slp.step < 8 then return false end -- let the guest settle (one call per second)
+	local t0 = game.get_game_time()
+	log1(string.format("* COOP: host sleep: starts at %s", t0:timeToString(game.CTime.TimeToMinutes)))
+	ogse_sleep_mgr.begin_sleep(3)
+	local t1 = game.get_game_time()
+	log1(string.format("* COOP: host sleep: woke at %s after %d min", t1:timeToString(game.CTime.TimeToMinutes), math.floor(t1:diffSec(t0) / 60)))
+	return true
 end
 
 -- test hook (-coop_test_devices, host, every second): the edited device scripts load; a pretend water zone around
