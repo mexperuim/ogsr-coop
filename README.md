@@ -1,5 +1,7 @@
 # OGSR Gunslinger Addon — Co-op
 
+[![checks](https://github.com/mexperuim/ogsr-coop/actions/workflows/checks.yml/badge.svg)](https://github.com/mexperuim/ogsr-coop/actions/workflows/checks.yml) [![release](https://img.shields.io/github/v/release/mexperuim/ogsr-coop)](https://github.com/mexperuim/ogsr-coop/releases/latest)
+
 > **This mod was made with AI.** If you have a problem with that, feel free to leave. Otherwise, enjoy!
 
 Play the whole **OGSR Gunslinger Addon** campaign (S.T.A.L.K.E.R.: Shadow of Chernobyl on the OGSR engine) with a
@@ -105,3 +107,8 @@ Build: `build_engine.cmd` (Visual Studio 2022, x64 Release). The co-op exe goes 
 
 The OGSR engine team; the OGSR Gunslinger Addon authors; GSC Game World for S.T.A.L.K.E.R. This is a fan project and
 needs a legal copy of the game and the addon.
+
+## Third-party code and security
+
+The engine is the [OGSR Engine](https://github.com/OGSR/OGSR-Engine) under its own terms ([`engine/LICENSE.md`](engine/LICENSE.md): non-commercial).
+Components and their licences: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Found a security problem? Report it privately — see [`SECURITY.md`](SECURITY.md).
