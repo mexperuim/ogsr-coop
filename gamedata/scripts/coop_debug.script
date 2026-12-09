@@ -1,0 +1,274 @@
+-- COOP debug menu and commands (2026-12-09). One set of actions, three ways in:
+--   * the menu: F8 in game (F7 is quickload), on the host or a guest (ui_coop_debug.script)
+--   * the console: coop_debug <action> <args>      e.g.  coop_debug spawn wpn_ak74 1
+--   * tests / tools: -coop_debug_run <action>+<args>;<action>+<args> on the command line runs them once in game
+--     ("+" for spaces: a switch can't hold them), e.g. -coop_debug_run spawn+wpn_ak74+2;money+5000
+-- Every action runs on the HOST, for the player who asked (the host's own player or a guest): the host's game owns
+-- the world (A-Life, time, weather, the story). A guest's request goes to the host (coop.guest_ask "debug") and is
+-- refused unless the host allows guest cheats: `coop_debug guests on` (kept in the host's save).
+-- Each action logs "* COOP debug: [who] <action> <args> -> <result>" (what tests read) and tells the asker the result.
+
+local function trim(s) return (string.gsub(s or "", "^%s*(.-)%s*$", "%1")) end
+local function words(s)
+	local t = {}
+	for w in string.gmatch(s or "", "%S+") do table.insert(t, w) end
+	return t
+end
+
+local function is_guest_game() return coop and coop.mode and coop.mode() == "guest" end
+
+-- who: the player object the action is for (the host's db.actor, or the guest's actor on the host)
+local function is_host_player(who) return who and db.actor and who:id() == db.actor:id() end
+
+local function front_of(who, dist)
+	local dir = who:direction()
+	local p = who:position()
+	local at = vector():set(p.x + dir.x * dist, p.y, p.z + dir.z * dist)
+	local v = level.vertex_id(at)
+	if not v or v >= 4294967295 then v = who:level_vertex_id() end
+	return level.vertex_position(v), v
+end
+
+local function player_by_name(name)
+	if not name then return nil end
+	name = string.lower(name)
+	if name == "host" and db.actor then return db.actor end
+	for i = 1, (coop and coop.guest_count and coop.guest_count() or 0) do
+		local g = level.object_by_id(coop.guest_id(i))
+		if g and (string.lower(g:name()) == name or tostring(g:id()) == name or name == "guest" and i == 1) then return g end
+	end
+end
+
+-- ---- the actions ------------------------------------------------------------------------------------------------
+-- each: fn(who, args_table) -> result text; `world` = changes the shared world (time, weather, story, NPCs)
+local actions = {}
+local order = {}
+local function action(name, usage, world, fn)
+	actions[name] = { usage = usage, world = world, fn = fn }
+	table.insert(order, name)
+end
+
+action("spawn", "spawn <item section> [count] - into your bag", false, function(who, a)
+	local sect, n = a[1], math.min(math.max(tonumber(a[2]) or 1, 1), 50)
+	if not sect or not system_ini():section_exist(sect) then return "no item section [" .. tostring(sect) .. "]" end
+	if not system_ini():line_exist(sect, "inv_name") then return "[" .. sect .. "] is not an item" end
+	for _ = 1, n do
+		if is_host_player(who) then
+			alife():create(sect, who:position(), who:level_vertex_id(), who:game_vertex_id(), who:id())
+		else
+			coop.spawn_for_guest(who:id(), sect, 1, -1, -1, -1)
+		end
+	end
+	return string.format("gave %d x %s", n, sect)
+end)
+
+action("money", "money <amount> - add (or take, with -) money", false, function(who, a)
+	local n = tonumber(a[1])
+	if not n then return "money needs an amount" end
+	coop.add_money(who:id(), math.floor(n))
+	return string.format("money %+d", math.floor(n))
+end)
+
+action("heal", "heal - full health, stamina, no radiation / bleeding / psy", false, function(who)
+	if is_host_player(who) then
+		who.health, who.power, who.radiation, who.psy_health = 1, 1, -1, 1
+		who:heal_wounds(1)
+	else
+		coop.guest_condition(who:id(), 1, 1, -1, 1)
+	end
+	return "healed"
+end)
+
+action("sleep", "sleep - no need for sleep", false, function(who)
+	if is_host_player(who) then
+		if ogse_sleep_mgr.coop_test_set_need then ogse_sleep_mgr.coop_test_set_need(0) end
+	else
+		coop.answer_guest(who:id(), "debug_sleep", "")
+	end
+	return "rested"
+end)
+
+action("tp", "tp <player> | tp <x> <y> <z> - teleport to a player or a spot", false, function(who, a)
+	local to
+	if #a >= 3 and tonumber(a[1]) then
+		to = vector():set(tonumber(a[1]), tonumber(a[2]), tonumber(a[3]))
+	else
+		local p = player_by_name(a[1])
+		if not p then return "no player [" .. tostring(a[1]) .. "]" end
+		if p:id() == who:id() then return "that is you" end
+		to = front_of(p, 1.5)
+	end
+	if is_host_player(who) then
+		who:set_actor_position(to)
+	else
+		coop.teleport_guest(who:id(), to, -1000)
+	end
+	return string.format("teleported to %.1f %.1f %.1f", to.x, to.y, to.z)
+end)
+
+action("pos", "pos - where you stand", false, function(who)
+	local p = who:position()
+	return string.format("%s %.2f %.2f %.2f", level.name(), p.x, p.y, p.z)
+end)
+
+action("npc", "npc <section> [count] - spawn NPCs / monsters 6 m in front of you", true, function(who, a)
+	local sect, n = a[1], math.min(math.max(tonumber(a[2]) or 1, 1), 10)
+	if not sect or not system_ini():section_exist(sect) then return "no section [" .. tostring(sect) .. "]" end
+	local pos, v = front_of(who, 6)
+	for _ = 1, n do alife():create(sect, pos, v, who:game_vertex_id()) end
+	return string.format("spawned %d x %s", n, sect)
+end)
+
+action("time", "time <hh> [mm] - set the time of day (forward)", true, function(who, a)
+	local h, m = tonumber(a[1]), tonumber(a[2]) or 0
+	if not h or h < 0 or h > 23 or m < 0 or m > 59 then return "time needs hours 0-23 [minutes]" end
+	local now = level.get_time_hours() * 60 + level.get_time_minutes()
+	local want = h * 60 + m
+	local d = want - now
+	if d <= 0 then d = d + 1440 end
+	level.advance_game_time(d * 60 * 1000)
+	return string.format("time %02d:%02d", h, m)
+end)
+
+action("weather", "weather <name> - set the weather (e.g. default_np_clear2)", true, function(who, a)
+	if not a[1] then return "weather needs a name" end
+	level.set_weather(a[1], true)
+	return "weather " .. a[1]
+end)
+
+action("storm", "storm - start a blowout / psi storm's deadly stage now", true, function()
+	if has_alife_info("blowout") then return "a storm is already on" end
+	for _, info in ipairs({ "pre_blowout", "pre_blowout2", "blowout", "surge_process_stage_07" }) do
+		db.actor:give_info_portion(info)
+	end
+	return "storm started"
+end)
+
+action("info", "info <id> - give a story info portion", true, function(who, a)
+	if not a[1] then return "info needs an id" end
+	db.actor:give_info_portion(a[1])
+	return "info " .. a[1] .. " given"
+end)
+
+action("noinfo", "noinfo <id> - take a story info portion away", true, function(who, a)
+	if not a[1] then return "noinfo needs an id" end
+	db.actor:disable_info_portion(a[1])
+	return "info " .. a[1] .. " removed"
+end)
+
+action("hasinfo", "hasinfo <id> - is the info given?", false, function(who, a)
+	return tostring(a[1]) .. ": " .. tostring(a[1] and has_alife_info(a[1]) or false)
+end)
+
+action("guests", "guests on|off - may guests use the debug menu (host only)", false, function(who, a)
+	if not is_host_player(who) then return "only the host decides that" end
+	if a[1] == "on" or a[1] == "off" then ogse.save_variable("coop_debug_guests", a[1] == "on") end
+	return "guest cheats " .. (guests_allowed() and "ON" or "off")
+end)
+
+action("help", "help - list the actions", false, function()
+	local t = {}
+	for _, n in ipairs(order) do table.insert(t, actions[n].usage) end
+	return table.concat(t, "\\n")
+end)
+
+function guests_allowed()
+	return ogse.load_variable("coop_debug_guests", false) == true
+end
+
+function action_list() return order, actions end
+
+-- ---- running them -----------------------------------------------------------------------------------------------
+local function tell(who, text)
+	if is_host_player(who) then
+		news_manager.send_tip(db.actor, "%c[255,160,200,255]Debug\\n%c[default]" .. text, nil, nil, 4000)
+		if ui_coop_debug and ui_coop_debug.on_result then ui_coop_debug.on_result(text) end
+	elseif coop.answer_guest then
+		coop.answer_guest(who:id(), "debug_result", text)
+	end
+end
+
+-- host: run one command line ("action args...") for `who`
+function run(who, line)
+	line = trim(line)
+	local a = words(line)
+	local name = table.remove(a, 1)
+	local act = name and actions[string.lower(name)]
+	local result
+	if not act then
+		result = "unknown action [" .. tostring(name) .. "] - try: help"
+	elseif not is_host_player(who) and not guests_allowed() and name ~= "help" then
+		result = "refused: the host has not allowed guest cheats (coop_debug guests on)"
+	else
+		local ok, r = pcall(act.fn, who, a)
+		result = ok and tostring(r) or ("error: " .. tostring(r))
+	end
+	log1(string.format("* COOP debug: [%s] %s -> %s", is_host_player(who) and "host" or who:name(), line, result))
+	tell(who, result)
+	return result
+end
+
+-- the console command / the menu: on the host run it; on a guest ask the host
+function request(line)
+	if is_guest_game() then
+		coop.guest_ask("debug", trim(line))
+		log1("* COOP debug: asked the host: " .. trim(line))
+	elseif db.actor then
+		run(db.actor, line)
+	end
+end
+
+-- "menu [search]" opens the window here (tests: -coop_debug_run menu+ak74 opens it, searches, screenshots it)
+function console(args)
+	for part in string.gmatch(args or "", "[^;]+") do
+		local w = words(part)
+		if w[1] == "menu" then
+			ui_coop_debug.open(w[2], run_once_shot)
+		elseif trim(part) ~= "" then
+			request(part)
+		end
+	end
+end
+
+-- host: a guest's request (coop_zones.guest_ask -> here)
+function guest_request(guest_id, line)
+	local g = level.object_by_id(guest_id)
+	if g then run(g, line) end
+end
+
+-- guest: the host's answer (coop_guest_player.host_answer)
+function guest_answer(op, args)
+	if op == "debug_result" then
+		log1("* COOP debug: host says: " .. tostring(args))
+		news_manager.send_tip(db.actor, "%c[255,160,200,255]Debug\\n%c[default]" .. tostring(args), nil, nil, 4000)
+		if ui_coop_debug and ui_coop_debug.on_result then ui_coop_debug.on_result(args) end
+	elseif op == "debug_sleep" and ogse_sleep_mgr and ogse_sleep_mgr.coop_test_set_need then
+		ogse_sleep_mgr.coop_test_set_need(0)
+	end
+end
+
+-- ---- signals: F8 opens the menu; -coop_debug_run runs commands once in game --------------------------------------
+local run_once = string.match(command_line(), "%-coop_debug_run%s+(%S+)")
+local run_at
+
+function attach(sm)
+	sm:subscribe({ signal = "on_key_down", fun = this.on_key_down })
+	if run_once then sm:subscribe({ signal = "on_update", fun = this.on_update }) end
+end
+
+function on_key_down(key, bind)
+	if key == DIK_keys.DIK_F8 and db.actor and not level.main_input_receiver() then
+		ui_coop_debug.open()
+	end
+end
+
+-- (a guest runs them once the host has taken it in: 10 s after its first update; the host after 3 s)
+function on_update()
+	if not run_once or not db.actor then return end
+	run_at = run_at or (time_global() + (is_guest_game() and 10000 or 3000))
+	if time_global() < run_at then return end
+	local line = string.gsub(run_once, "%+", " ")
+	run_once = nil
+	run_once_shot = true
+	console(line)
+end

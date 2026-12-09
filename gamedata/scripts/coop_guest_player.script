@@ -39,6 +39,7 @@ local guest_modules = {
 	"ogse_sleep_mgr", -- need for sleep + stimulants; the host's sleep rests us too (host_answer "slept")
 	"ogse_actor_conditions_mgr",
 	"ogse_misc_item_usage",
+	"coop_debug", -- F8 debug menu (actions run on the host)
 	"inventory", -- last, as on the host
 }
 
@@ -510,6 +511,8 @@ function host_answer(op, args)
 		log1(string.format("* COOP: backpack [%s]: %d kinds of item inside (from the host)", tostring(args), #stash_list))
 	elseif op == "stash_gone" then
 		if stash_wnd then stash_wnd:on_quit() end
+	elseif op == "debug_result" or op == "debug_sleep" then -- the debug menu: the host's answer
+		coop_debug.guest_answer(op, args)
 	elseif op == "shelter" then -- the host says whether we stand in a hideout: the blue house (as ogse_hideouts draws it)
 		shelter_icon(args == "1")
 	elseif op == "slept" then -- the host slept for everyone: so did we
