@@ -1231,7 +1231,7 @@ void CLevel::script_register(lua_State* L)
 
     module(L)[def("command_line", &command_line)];
 
-    module(L, "coop")[(def("guest_count", &coop_lua_guest_count), def("guest_id", &coop_lua_guest_id), def("guest_belt", &coop_kit_guest_belt),
+    module(L, "coop")[(def("guest_count", &coop_lua_guest_count), def("party_items", &coop_party_items), def("guest_id", &coop_lua_guest_id), def("guest_belt", &coop_kit_guest_belt),
                        def("teleport_guest", &coop_lua_teleport_guest), def("solo_teleport", &coop_solo_teleport),
                        def("guest_condition", &coop_guest_condition), def("guest_fx", &coop_lua_guest_fx),
                        def("guest_sound", &coop_lua_guest_sound), def("guest_item_spawn", &coop_lua_guest_item_spawn),

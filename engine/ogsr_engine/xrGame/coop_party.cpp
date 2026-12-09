@@ -14,6 +14,9 @@
 #include "ui/UICoopRewardWnd.h"
 #include "ai_object_location.h"
 #include "game_cl_base.h"
+#include "script_engine.h"
+#include "ai_space.h"
+#include "coop_names.h"
 
 void coop_host_add_money(CActor* to, u32 amount);
 void coop_host_notice_to(u16 actor, LPCSTR text);
@@ -54,19 +57,48 @@ bool coop_party_dialog_running()
     return !g.empty();
 }
 
+static int g_items_scope = 0;
+void coop_party_items(bool on) { g_items_scope += on ? 1 : -1; if (g_items_scope < 0) g_items_scope = 0; }
+
 CScriptGameObject* coop_party_find_item(LPCSTR section)
 {
-    if (!coop_party_dialog_running())
+    const bool dialog = coop_party_dialog_running();
+    if (!dialog && !g_items_scope)
         return nullptr;
     xr_vector<CActor*> g;
     guests(g);
     for (CActor* A : g)
         if (CInventoryItem* I = A->inventory().GetItemFromInventory(section))
         {
-            Msg("* COOP party: [%s] found on guest [%u] for the dialog", section, A->ID());
+            static shared_str last; // quest checks poll: log each item once in a row
+            if (dialog || last != section)
+                Msg("* COOP party: [%s] found on guest [%u] for %s", section, A->ID(), dialog ? "the dialog" : "a quest check");
+            last = section;
             return I->object().lua_game_object();
         }
     return nullptr;
+}
+
+void coop_party_scope_items(xr_vector<CScriptGameObject*>& out)
+{
+    out.clear();
+    if (!g_items_scope)
+        return;
+    xr_vector<CActor*> g;
+    guests(g);
+    for (CActor* A : g)
+        for (const auto* it : A->inventory().m_all)
+            if (!it->object().getDestroy())
+                out.push_back(it->object().lua_game_object());
+}
+
+void coop_party_guest_took(CActor* guest, CInventoryItem* item)
+{
+    if (!guest || !item || !g_pGameLevel || !Level().Server || Level().CoopRemote() || !Actor() || guest == Actor() || !*coop_mode())
+        return;
+    luabind::functor<void> f;
+    if (ai().script_engine().functor<void>("coop_quests.guest_took", f))
+        f(item->object().lua_game_object(), guest->lua_game_object());
 }
 
 static int g_private = 0;

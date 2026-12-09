@@ -44,7 +44,6 @@ Q.tolik = { save = "day 1. find survivors after the helicopter attack - task com
 
 Q.blood_stone = { save = "day 1. bring a radioactive blood stone artifact", task = "escape_trader_artifact_task",
 	about = "Bring Sidorovich the Blood Stone: the guest carries it - the 'found it' step must tick",
-	known = "the task's check looks in the host's bag only (PMA_escape.have_artefact)",
 	steps = {
 		{ "info", "artifact_started" },
 		{ "guest_item", "af_blood_tutorial" },
@@ -57,7 +56,6 @@ Q.blood_stone = { save = "day 1. bring a radioactive blood stone artifact", task
 
 Q.blockpost_case = { save = "day 1. 07-14. cordon", task = "esc_blockpost_case_to_trader",
 	about = "Steal the case from the army outpost: the guest carries it - the 'got it' step must tick",
-	known = "escape_tasks checks the host's bag only (actor:object(\"quest_case_01\"))",
 	steps = {
 		{ "info", "escape_blockpost_case" },
 		{ "guest_item", "quest_case_01" },
@@ -67,7 +65,6 @@ Q.blockpost_case = { save = "day 1. 07-14. cordon", task = "esc_blockpost_case_t
 
 Q.wounded_flash = { save = "day 1. 06-18. cordon", task = nil,
 	about = "Tolik's flash drive: the guest carries it - Sidorovich must learn of it (tutorial_wounded_give_info)",
-	known = "escape_tasks checks the host's bag only (actor:object(\"esc_wounded_flash\"))",
 	steps = {
 		{ "guest_item", "esc_wounded_flash" },
 		{ "wait_info", "tutorial_wounded_give_info" },
@@ -103,7 +100,6 @@ Q.wounded_flash = { save = "day 1. 06-18. cordon", task = nil,
 -- Expected: known gap (same as blood_stone).
 Q.wolf_dynamite = { save = "day 1. 07-14. cordon", task = "esc_rma_dinamit_to_volk",
 	about = "Get Wolf the dynamite: the guest carries the dynamite - the 'found it' step must tick",
-	known = "the task step checks the host's bag only (pma_escape.script:438 have_esc_dynamite)",
 	steps = {
 		{ "info", "esc_dinamit_pma_start" },
 		{ "guest_item", "dynamite" },
@@ -289,7 +285,6 @@ Q.villager_bones = { save = "day 1. 07-14. cordon", task = "secret_villager_task
 -- Expected: known gap.
 Q.first_planshet = { save = "day 1. 07-14. cordon", task = "find_first_shron",
 	about = "Veteran's tablet: the guest carries it - the 'found it' step must tick",
-	known = "the task step checks the host's bag only (jekan_work.script:225 first_planshet_in)",
 	steps = {
 		{ "info", "first_quest_info" },
 		{ "guest_item", "first_neutral_planshet" },
@@ -302,7 +297,6 @@ Q.first_planshet = { save = "day 1. 07-14. cordon", task = "find_first_shron",
 -- Expected: known gap.
 Q.trader_artnabor = { save = "day 1. 07-14. cordon", task = "escape_trader_artnabor",
 	about = "Sidorovich's artifact set: the guest carries all five - the 'have them' step must tick",
-	known = "the task step checks the host's bag only (ogse_quests.script:676 actor_has_artnabor)",
 	steps = {
 		{ "info", "escape_trader_artnabor_start" },
 		{ "guest_item", "af_dummy_glassbeads" },
@@ -318,7 +312,6 @@ Q.trader_artnabor = { save = "day 1. 07-14. cordon", task = "escape_trader_artna
 -- not testable, see above). Expected: known gap.
 Q.sidor_guitar = { save = "day 1. 07-14. cordon", task = "esc_kvest_search_guitar",
 	about = "Sidorovich's guitar: the guest carries it - the 'got it' step must tick",
-	known = "the task step checks the host's bag only (tasks_functor.script:508 dostal_guitar_of_sidor)",
 	steps = {
 		{ "info", "escape_kvest_search_guitar_start" },
 		{ "guest_item", "guitar_sidr" },
@@ -379,13 +372,13 @@ Q.arthunter_flash = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task 
 	} }
 
 -- A strange anomaly (Bubble): objective 1 = jekan_work.have_af_puzir (jekan_work.script:1076) outside a dialog.
--- (The real pick-up goes through the on_take hook, jekan_update.script:325, host-only; guest_item does not pick up.)
--- Expected: known gap.
+-- The portal gives have_af_puzir first (xr_effects.script:2549) - without it the pick-up hook destroys the Bubble
+-- (jekan_update.script:325), for the host's player too.
 Q.bubble = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "arthunter_task",
 	about = "A strange anomaly: the guest carries the Bubble - the 'got it' step must tick",
-	known = "the task step checks the host's bag only (jekan_work.script:1076 have_af_puzir)",
 	steps = {
 		{ "info", "arthunter_task" },
+		{ "info", "have_af_puzir" },
 		{ "guest_item", "af_puzir" },
 		{ "task", "x,2" },
 	} }
@@ -397,7 +390,6 @@ Q.bubble = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "arthun
 -- (QUEST_AUDIT 3A). Expected: known gap (main-story blocker).
 Q.agr_case = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agroprom_get_military_documents",
 	about = "Military documents: the guest carries the case - the 'got it' step must tick",
-	known = "the task step checks the host's bag only (agroprom_tasks.script:80 have_quest_case_02)",
 	steps = {
 		{ "info", "agroprom_military_case" },
 		{ "guest_item", "quest_case_02" },
@@ -409,7 +401,6 @@ Q.agr_case = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agr
 -- agr_find_gunslinger_cache_final + agr_find_ghost_start. Expected: known gap (main-story blocker).
 Q.agr_flash = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agroprom_find_gunslinger_cache",
 	about = "Strelok's stash: the guest carries Strelok's flash drive - the stash step must complete",
-	known = "the task step checks the host's bag only (agroprom_tasks.script:99 have_gunslingers_flash)",
 	steps = {
 		{ "info", "agr_find_gunslinger_cache_start" },
 		{ "guest_item", "gunslinger_flash" },
@@ -422,7 +413,6 @@ Q.agr_flash = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "ag
 -- bag the dialog is not offered. Expected: known gap. Name agr_krot (story id 302; profile agr_krot).
 Q.krot_ammo = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agr_help_krot_ammo_box_find",
 	about = "Mole's ammo boxes: the guest brings all four boxes in its own bag",
-	known = "the turn-in walks the host's inventory only (jekan_work.script:4735 check_ammo_box, iterate_inventory)",
 	steps = {
 		{ "info", "agr_help_krot_done" },
 		{ "info", "agr_find_gunslinger_cache_start" },
@@ -443,7 +433,6 @@ Q.krot_ammo = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "ag
 -- Expected: known gap.
 Q.dezerter_outfit = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task = "agr_dezerter_quest",
 	about = "Help the deserter: the guest carries a rookie suit for him - the 'got the suit' step must tick",
-	known = "the task step checks the host's bag only (tasks_functor.script:3335)",
 	steps = {
 		{ "info", "agr_swamp_ratcatcher_go_to_novice_outfit" },
 		{ "guest_item", "novice_outfit" },
@@ -510,7 +499,6 @@ Q.kill_pula = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "
 -- sets cherep_treasure_complete, outside a dialog; no turn-in. Expected: known gap.
 Q.cherep_svd = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "cherep_treasure",
 	about = "Skull's stash: the guest carries Skull's SVD - the quest must complete",
-	known = "the task step checks the host's bag only (ogsm_quests.script:122 has_cherep_svd)",
 	steps = {
 		{ "info", "cherep_treasure_start" },
 		{ "guest_item", "cherep_svd" },
@@ -523,7 +511,6 @@ Q.cherep_svd = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = 
 -- (main-story blocker).
 Q.x18_documents = { save = "day 1. 07-14. cordon", jump = "l04u_labx18", task = "bar_darklab_documents2",
 	about = "X18 documents: the guest carries all five - the 'found them' step must tick",
-	known = "the task step checks the host's bag only (darkvalley_tasks.script:104 has_darklab_documents)",
 	steps = {
 		{ "info", "dar_run_quest" },
 		{ "guest_item", "dar_document1" },
@@ -697,7 +684,6 @@ Q.x16_documents_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task
 -- never offered. Expected KNOWN gap.
 Q.hunter_rifle_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "bar_hunter_rifle",
 	about = "Find the hunter's rifle: the guest carries it - the 'found it' step must tick",
-	known = "bar_rostok_tasks.has_hunter_rifle checks the host's bag only (bar_rostok_tasks.script:25); the turn-in needs its info",
 	steps = {
 		{ "info", "bar_bar_hunter_quest_start" },
 		{ "guest_item", "hunters_toz" },
@@ -725,7 +711,6 @@ Q.hunter_rifle_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task 
 -- (cfg\tasks_military.xml:286). Expected KNOWN gap.
 Q.rg6_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_freedom_rg6_task",
 	about = "Get the RG-6 for Duty: the guest carries it - the 'got it' step must tick",
-	known = "mil_tasks.mil_task_rg6_have checks the host's bag only (mil_tasks.script:54)",
 	steps = {
 		{ "info", "bar_svoboda_rg6_start" },
 		{ "guest_item", "mil_m202" },
@@ -733,6 +718,8 @@ Q.rg6_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_fre
 		{ "task", "x,x,x,2" },
 	} }
 
+-- (Since the guest-items fix the task sees the guest's RG-6 and gives mil_svoboda_rg6_gain, so the greeting takes
+-- phrase 3 -> 31 -> 311, which hands the RG-6 over and gives bar_svoboda_rg6_done.)
 -- RG-6 turn-in to Voronin: greeting bar_dolg_leader_start takes dummy 1 (bar_dialogs.dont_have_rg6 is true while
 -- mil_svoboda_rg6_gain is missing, scr\bar_dialogs.script:204-206) -> 11; then actor dialog
 -- bar_dolg_leader_quest_rg6_finish (cfg\dialogs_bar.xml:4770): precondition have_rg6 = first_speaker:object
@@ -743,7 +730,7 @@ Q.rg6_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_fr
 		{ "info", "bar_svoboda_rg6_start" },
 		{ "guest_item", "mil_m202" },
 		{ "go", npc = "bar_dolg_leader" },
-		{ "talk", npc = "bar_dolg_leader", picks = { "bar_dolg_leader_quest_rg6_finish" } },
+		{ "talk", npc = "bar_dolg_leader", picks = { "311" } },
 		{ "wait_info", "bar_svoboda_rg6_done" },
 		{ "task", "2" },
 	} }
@@ -768,7 +755,6 @@ Q.petrenko_safe = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "sei
 -- requires (cfg\dialogs_bar.xml:6108). Expected KNOWN gap.
 Q.af_uley_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "find_af_uley",
 	about = "Find the Beehive: the guest carries the full container - the 'found it' step must tick",
-	known = "jekan_work.af_uley_finded checks the host's bag only (jekan_work.script:1822)",
 	steps = {
 		{ "info", "af_uley_spawn" },
 		{ "guest_item", "af_container_full" },
@@ -784,7 +770,6 @@ Q.af_uley_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "fin
 -- Expected KNOWN gap.
 Q.x16_documents_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_ghost_task",
 	about = "Take the X16 documents: the guest carries them - the task must complete",
-	known = "yantar_tasks.has_labx16_documents checks the host's bag only (yantar_tasks.script:21)",
 	steps = {
 		{ "info", "yantar_find_ghost_task_start" },
 		{ "guest_item", "lab_x16_documents" },
@@ -827,7 +812,6 @@ Q.kruglov_flash = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "
 -- = db.actor:object("ds_lablog") (scr\yantar_tasks.script:12-15), host's bag only. Expected KNOWN gap.
 Q.loschina_lablog_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_loschina_lab_task",
 	about = "Darkscape post: the guest carries the lab log - the 'found it' step must tick",
-	known = "yantar_tasks.actor_have_lablog checks the host's bag only (yantar_tasks.script:13)",
 	steps = {
 		{ "info", "loschina_task_start" },
 		{ "guest_item", "ds_lablog" },
@@ -866,7 +850,6 @@ Q.loschina_turnin = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task =
 -- not set up here. Expected KNOWN gap.
 Q.gold_fish_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_gold_fish_start",
 	about = "Find the Goldfish: the guest carries it - the 'found it' step must tick",
-	known = "dialogs_yantar.saharov_af_gold_fish_have checks the host's bag only (dialogs_yantar.script:661)",
 	steps = {
 		{ "info", "find_gold_fish_start" },
 		{ "guest_item", "af_gold_fish" },
@@ -881,7 +864,6 @@ Q.gold_fish_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task =
 -- Max's turn-in branch 5000 requires (cfg\dialogs_military.xml:1478-1480). Expected KNOWN gap.
 Q.crazy_flash_found = { save = "day 1. 07-14. cordon", jump = "l07_military", task = "mil_mad_job",
 	about = "Get the crazy sniper's flash drive: the guest carries it - the 'got it' step must tick",
-	known = "mil_tasks.mil_task_crazy_flash_have checks the host's bag only (mil_tasks.script:67)",
 	steps = {
 		{ "info", "mil_max_job" },
 		{ "guest_item", "crazy_flash" },
@@ -978,7 +960,6 @@ Radar / X10
 -- first_planshet_info gives all five map tasks (cfg\info_l01escape.xml:470-477). Expected KNOWN gap.
 Q.flash_1 = { save = "day 1. 07-14. cordon", task = "find_flash_1",
 	about = "Map part 1: the guest carries the flash drive - the 'found it' step must tick",
-	known = "jekan_work.fleshka_1_find checks the host's bag only (jekan_work.script:568)",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "guest_item", "klondaik_flash_1" },
@@ -990,7 +971,6 @@ Q.flash_1 = { save = "day 1. 07-14. cordon", task = "find_flash_1",
 -- only; objective 0 completes on the fleshka_2_find it gives. Expected KNOWN gap.
 Q.flash_2 = { save = "day 1. 07-14. cordon", task = "find_flash_2",
 	about = "Map part 2: the guest carries the flash drive - the task must complete",
-	known = "jekan_work.fleshka_2_find checks the host's bag only (jekan_work.script:576)",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "guest_item", "klondaik_flash_2" },
@@ -1001,7 +981,6 @@ Q.flash_2 = { save = "day 1. 07-14. cordon", task = "find_flash_2",
 -- Map part 3 (find_flash_3): objective 2 = jekan_work.fleshka_3_find (scr\jekan_work.script:583-589). KNOWN gap.
 Q.flash_3 = { save = "day 1. 07-14. cordon", task = "find_flash_3",
 	about = "Map part 3: the guest carries the flash drive - the task must complete",
-	known = "jekan_work.fleshka_3_find checks the host's bag only (jekan_work.script:584)",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "guest_item", "klondaik_flash_3" },
@@ -1013,7 +992,6 @@ Q.flash_3 = { save = "day 1. 07-14. cordon", task = "find_flash_3",
 -- the smert_zone teleports). KNOWN gap.
 Q.flash_4 = { save = "day 1. 07-14. cordon", task = "find_flash_4",
 	about = "Map part 4: the guest carries the flash drive - the task must complete",
-	known = "jekan_work.fleshka_4_find checks the host's bag only (jekan_work.script:592)",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "guest_item", "klondaik_flash_4" },
@@ -1024,7 +1002,6 @@ Q.flash_4 = { save = "day 1. 07-14. cordon", task = "find_flash_4",
 -- Map part 5 (find_flash_5): objective 2 = jekan_work.fleshka_5_find (scr\jekan_work.script:607-612). KNOWN gap.
 Q.flash_5 = { save = "day 1. 07-14. cordon", task = "find_flash_5",
 	about = "Map part 5: the guest carries the flash drive - the task must complete",
-	known = "jekan_work.fleshka_5_find checks the host's bag only (jekan_work.script:608)",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "guest_item", "klondaik_flash_5" },
@@ -1037,7 +1014,6 @@ Q.flash_5 = { save = "day 1. 07-14. cordon", task = "find_flash_5",
 -- The Dead City half (city_kulgband_meet_zone, zone + item) has no step kind. Expected KNOWN gap.
 Q.klondaik_key = { save = "day 1. 07-14. cordon", task = "klondaik_ending_task",
 	about = "Klondike: the guest carries the cache key - the 'found the key' step must tick",
-	known = "jekan_work.klondaik_key_find checks the host's bag only (jekan_work.script:4814)",
 	steps = {
 		{ "info", "klondaik_flashes_collected" },
 		{ "guest_item", "klondaik_key" },
@@ -1101,7 +1077,6 @@ Q.starik_daughter = { save = "day 1. 07-14. cordon", task = "pri_kvest_search_do
 -- complete on that info (cfg\tasks_deadcity.xml). Expected KNOWN gap.
 Q.doctor_decoder = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "cit_doctor_task",
 	about = "Stash in Pripyat: the guest carries the Monolith decoder - the task must complete",
-	known = "pripyat_tasks.proceed checks the host's bag only (pripyat_tasks.script:7) and runs on the host's callbacks",
 	steps = {
 		{ "info", "cit_jail_doctor_pryp_task" },
 		{ "guest_item", "decoder" },
@@ -1227,7 +1202,6 @@ Q.deadcity_helmet = { save = "day 1. 07-14. cordon", jump = "l09_deadcity_ogse",
 -- outside a dialog -> host only. Expected KNOWN gap.
 Q.deadcity_bomb_parts = { save = "day 1. 07-14. cordon", task = "deadcity_make_bomb_quest",
 	about = "Make the bomb: the guest carries both helicopter parts - both 'found' steps must tick",
-	known = "ogse_quests.have_magnesium/have_aluminium check the host's bag only (ogse_quests.script:1089,1096)",
 	steps = {
 		{ "info", "master_quest_brain_soup" },
 		{ "guest_item", "chinook_layer" },
@@ -1259,7 +1233,6 @@ Q.deadcity_bomb_assembly = { save = "day 1. 07-14. cordon", jump = "l09_deadcity
 -- on_take. Expected KNOWN gap.
 Q.immortality_muten = { save = "day 1. 07-14. cordon", task = "question_of_immortality_fisrt_part",
 	about = "Question of immortality: the guest takes the Muten artifact - its step must tick",
-	known = "tasks_functor.on_take runs for the host's player only (tasks_functor.script:44; coop_guest_player.script:10-42)",
 	steps = {
 		{ "info", "dead_stalker_question_of_immortality_first_part_start" },
 		{ "guest_item", "af_muten" },
@@ -1468,7 +1441,6 @@ Q.yuriy_plenniy_talk = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_og
 -- db.actor:object x3 (scr\jekan_work.script:544-548), outside a dialog -> host only. Expected KNOWN gap.
 Q.flea_arts_found = { save = "day 1. 07-14. cordon", task = "plenniy_artnabor_task",
 	about = "Artifacts for Flea: the guest carries all three - the 'found them' step must tick",
-	known = "jekan_work.bloha_arts_have checks the host's bag only (jekan_work.script:545)",
 	steps = {
 		{ "info", "plenniy_artnabor_task" },
 		{ "guest_item", "af_ameba_mica" },
@@ -1538,7 +1510,6 @@ Q.meet_kulg_band = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
 -- (scr\jekan_work.script:4854-4859), host only. Expected KNOWN gap.
 Q.kulg_water_found = { save = "day 1. 07-14. cordon", task = "kulg_band_hutor_vater_task",
 	about = "Bring water: the guest carries the water - the 'got it' step must tick",
-	known = "jekan_work.hawe_kulg_band_hutor_vater checks the host's bag only (jekan_work.script:4855)",
 	steps = {
 		{ "info", "kulg_band_hutor_vater_task" },
 		{ "guest_item", "kulg_band_vater" },
@@ -1591,7 +1562,6 @@ Q.kulg_looser_kill = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse
 -- (scr\jekan_work.script:5003-5006), host only. Expected KNOWN gap.
 Q.kulg_cup_found = { save = "day 1. 07-14. cordon", task = "kulgband_kill_looser_task",
 	about = "Kill Chuhan: the guest carries Chuhan's cup - the 'got it' step must tick",
-	known = "jekan_work.have_kulg_band_cups checks the host's bag only (jekan_work.script:5004)",
 	steps = {
 		{ "info", "kulgband_kill_looser_task" },
 		{ "guest_item", "kulgband_cup" },
@@ -1623,7 +1593,6 @@ Q.kulg_cup_turnin = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse"
 -- dar_filin_shron_door_zone.ltx:5,11, is a zone + item check - no step kind.) Expected KNOWN gap.
 Q.kulg_medusa_found = { save = "day 1. 07-14. cordon", task = "dar_kulgband_assistant_task",
 	about = "Open the cache door: the guest carries the special Medusa - its step must tick",
-	known = "jekan_work.have_af_medusa_special checks the host's bag only (jekan_work.script:5143)",
 	steps = {
 		{ "info", "dar_kulgband_assistant_job" },
 		{ "guest_item", "af_medusa_special" },
