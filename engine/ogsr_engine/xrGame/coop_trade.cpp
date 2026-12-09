@@ -503,7 +503,8 @@ static void coop_host_spawn_request(NET_Packet& P, CActor* from, u16 from_actor)
     shared_str sect;
     P.r_stringZ(sect);
     const float cond = std::clamp(P.r_float(), 0.f, 1.f);
-    if (!sect.size() || !pSettings->section_exist(sect) || !pSettings->line_exist(sect, "inv_weight") || !from->g_Alive())
+    // (co-op security review 2026-12-09: "class" too -- a section without it stopped the host with a FATAL)
+    if (!sect.size() || !pSettings->section_exist(sect) || !pSettings->line_exist(sect, "inv_weight") || !pSettings->line_exist(sect, "class") || !from->g_Alive())
     {
         Msg("! COOP: guest [%u] asked for [%s]: not an inventory item", from_actor, sect.c_str());
         return;
@@ -1357,9 +1358,21 @@ static void coop_launcher_apply(NET_Packet& P, u16 from_guest)
     P.r_vec3(X.c);
     Fvector vel;
     P.r_vec3(vel);
-    const u16 shooter = P.r_u16();
+    u16 shooter = P.r_u16();
     shared_str ammo;
     P.r_stringZ(ammo);
+    if (from_guest != u16(-1))
+    {
+        // co-op (2026-12-09 security review): from a guest, the shooter is that guest (it could name anyone and
+        // pin its kills on them), and the ammo must be launcher ammo -- a made-up section stopped the host, a real
+        // non-grenade one was handed out when the grenade "returned" its ammo
+        shooter = from_guest;
+        if (ammo.size() && (!pSettings->section_exist(ammo) || !pSettings->line_exist(ammo, "fake_grenade_name")))
+        {
+            Msg("! COOP: launcher grenade [%u] from [%u] names [%s], not launcher ammo - ignored", id, from_guest, ammo.c_str());
+            return;
+        }
+    }
     CCustomRocket* R = smart_cast<CCustomRocket*>(Level().Objects.net_Find(id));
     Msg("* COOP: launcher grenade [%u] fired by [%u] from %.1f,%.1f,%.1f: %s", id, shooter, VPUSH(X.c), !R ? "not here" : R->H_Parent() ? "set" : "set (already loose)");
     if (R)
@@ -4520,11 +4533,56 @@ void coop_host_set_money(CActor* A, u32 money) { coop_set_money(A, money); }
 // joiner), and the others put it on that player.
 
 // the others' player: put this model on it (false = not a model, or no such player here)
+// co-op (2026-12-09 security review): the model a player wears comes from the network -- on the host from a guest,
+// and the host forwards it to every guest. A path longer than a path stopped the game (strconcat), and a model
+// without a skeleton crashed ChangeVisual. Only models a player can wear are taken: an outfit's actor_visual, or the
+// actor's own visual. (-coop_net_survey: log a refused one but still apply it -- tests only.)
+extern bool coop_net_survey();
+static bool coop_visual_wearable(const shared_str& vis)
+{
+    static xr_set<shared_str> wearable;
+    if (wearable.empty())
+    {
+        auto add = [](LPCSTR v) {
+            if (!v || !*v)
+                return;
+            xr_string s = v;
+            if (s.size() > 4 && !_stricmp(s.c_str() + s.size() - 4, ".ogf"))
+                s.resize(s.size() - 4);
+            wearable.insert(shared_str(s.c_str()));
+        };
+        for (const auto& [name, sect] : pSettings->sections())
+        {
+            LPCSTR v = nullptr;
+            if (sect && sect->line_exist("actor_visual", &v))
+                add(v);
+        }
+        if (pSettings->line_exist("actor", "visual"))
+            add(pSettings->r_string("actor", "visual"));
+        wearable.insert(shared_str("__dummy__"));
+    }
+    if (vis.size() >= 200)
+        return false;
+    xr_string s = vis.c_str();
+    if (s.size() > 4 && !_stricmp(s.c_str() + s.size() - 4, ".ogf"))
+        s.resize(s.size() - 4);
+    return wearable.count(shared_str(s.c_str())) != 0;
+}
+
 static bool coop_visual_apply(u16 actor, const shared_str& vis)
 {
     CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(actor));
     if (!A || A == Actor() || !vis.size())
         return false;
+    if (!coop_visual_wearable(vis))
+    {
+        static xr_set<shared_str> told;
+        if (told.insert(vis).second)
+            Msg("! COOP visual: player [%u] sent model [%.200s] that no outfit uses%s", actor, vis.c_str(),
+                coop_net_survey() ? " - would be refused (survey: applied)" : " - refused");
+        if (!coop_net_survey() || vis.size() >= 200)
+            return false;
+    }
     string_path f;
     const size_t l = vis.size();
     const bool has_ext = l > 4 && !_stricmp(vis.c_str() + l - 4, ".ogf"); // outfits' actor_visual may carry it
