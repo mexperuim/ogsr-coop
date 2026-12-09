@@ -83,8 +83,12 @@ bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16
         why = "it names another killer";
     }
     break;
-    case GE_INFO_TRANSFER:
     case GE_WPN_STATE_CHANGE:
+        // its weapon / grenade - also one it just dropped (it died) or threw: the guest was its last carrier
+        ok = own(destination) || coop_guest_may_destroy(destination, me);
+        why = "it acts on an object that is not the guest's";
+        break;
+    case GE_INFO_TRANSFER:
     case GEG_PLAYER_ATTACH_HOLDER:
     case GEG_PLAYER_DETACH_HOLDER:
     case GEG_PLAYER_ACTIVATEARTEFACT:
