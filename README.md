@@ -108,7 +108,9 @@ Build: `build_engine.cmd` (Visual Studio 2022, x64 Release). The co-op exe goes 
 The OGSR engine team; the OGSR Gunslinger Addon authors; GSC Game World for S.T.A.L.K.E.R. This is a fan project and
 needs a legal copy of the game and the addon.
 
-## Third-party code and security
+## Licence, third-party code and security
 
+Free to download, build and play. **Modifying or redistributing the co-op code (including re-uploading
+the mod) needs permission from the owner, mexperuim** — see [`LICENSE`](LICENSE); ask by opening an issue.
 The engine is the [OGSR Engine](https://github.com/OGSR/OGSR-Engine) under its own terms ([`engine/LICENSE.md`](engine/LICENSE.md): non-commercial).
 Components and their licences: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Found a security problem? Report it privately — see [`SECURITY.md`](SECURITY.md).
