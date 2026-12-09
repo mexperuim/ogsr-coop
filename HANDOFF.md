@@ -1,3 +1,37 @@
+# >>> 2026-12-09 - NETWORK SECURITY HARDENING (branch fix/net-hardening) <<<
+
+User priority: exploits over the network that could lead to code execution (RCE) on a host or guest. DD Co-op did
+the first review (guest message whitelist, guest event gate, bounded r_stringZ, visual/launcher/spawn checks, ENet
+limits); this session finished its open items and ran two memory-safety audits of every network reader.
+Fixed (all on the branch):
+- heap overflow: actor UPDATE dead-body block sized from the network into a 1 KB buffer (guest->host and
+  host->guest) - the one realistic RCE; use-after-free when the host destroys an object a guest still holds
+  (GE_DESTROY now detaches children/holder first)
+- out-of-range indexes: weapon next-ammo type (state events, net_Spawn), hit type, community team/relation tables
+- NET_Packet: r_seek clamps + flags overflow, r_elapsed never wraps, 16 pad bytes after the buffer; no
+  M_EVENT_PACK inside a pack; guest side checks empty/overrun pack entries
+- guest event gate (xrServer_process_event.cpp coop_guest_event_ok): item moves only for items (never NPCs,
+  players, cars) into/out of the guest, what it carries, a stash or dead body; hits must name the guest/its
+  weapon/a grenade it threw or land on the guest; kill credit must name the guest; destroy / weapon state on what it
+  carries or last carried (coop_guest_may_destroy); GE_TRANSFER_AMMO no longer taken from guests
+- flood limits: per-peer queue cap 2048 (kick), half-open ENet peer evicted when slots run out, Steam peer LRU,
+  connection-data request deduped; gear/kit/reward/task-need/ride/talk/stash-put bounds (coop_trade, coop_kit,
+  coop_tasks, coop_party, coop_talk, coop_zones)
+Verified on the rig: `-coop_net_survey` pass (logs "would be DROPPED" without dropping) over fire, phys, rules,
+pickup, trade, ammo, grenade, ride, stash, outfit, exofit, car, drive, relations, names, guestplayer, guest level
+jump, rejoin -> every legit gap widened; then the same parts with blocking ON: all PASS, no malformed/kick lines.
+Still dropped on purpose (seen in play, correct): events a guest's COPY of another player/NPC sends (DIE/REJECT/HIT
+on the host's actor [0], kill credit for an NPC another NPC killed), and guest M_SPAWN (guests get items via
+ctSpawnItem). Network version unchanged (host-side checks); hosts are protected once they run the fixed build.
+Accepted by the user, not fixed: exoskeleton counts as "eatable" for ctSpawnItem respawn ("more like cheating").
+Left (crash/DoS or cheating only, no memory corruption): free stash_place backpack; offline password guessing from a
+captured hello2 (needs PAKE or long passwords); host-forced client_data load on guests, unbounded counts, strcat
+aborts, unknown info ids, the F_entity_Create assert; npctrade duplicate ids / price wrap; guests editing the host's
+map marks. Lua: no network string reaches loadstring/console/dynamic function names (checked).
+
+Quests (2026-12-09, PR #7 merged): items a GUEST carries now count for the story's item checks (task objectives,
+dialogs, on_take callbacks via coop_quests.guest_took) - all 85 quest tests PASS (the 29 KNOWN are gone).
+
 # >>> 2026-12-08 - QUEST TESTS (regression suite, one test per quest) <<<
 
 `Coop-QuestTests.ps1` (rig) runs every test in `gamedata/scripts/coop_qtest.script`, each as its own host+guest
