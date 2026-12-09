@@ -155,6 +155,22 @@ public:
     }
 };
 
+// COOP: "coop_debug <action> <args>" - the debug menu's actions from the console (coop_debug.script): the host runs them,
+// a guest asks the host (refused unless the host allows guest cheats). "coop_debug help" lists them.
+class CCC_CoopDebug : public IConsole_Command
+{
+public:
+    CCC_CoopDebug(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+    virtual void Execute(LPCSTR args)
+    {
+        luabind::functor<void> f;
+        if (g_pGameLevel && ai().script_engine().functor<void>("coop_debug.console", f))
+            f(args ? args : "");
+        else
+            Msg("! coop_debug works in a game only");
+    }
+};
+
 class CCC_MemStats : public IConsole_Command
 {
 public:
@@ -1502,6 +1518,7 @@ void CCC_RegisterCommands()
     CMD1(CCC_MemStats, "stat_memory");
     CMD1(CCC_CoopSpawnHere, "coop_spawn_here");
     CMD1(CCC_CoopRegroup, "coop_regroup");
+    CMD1(CCC_CoopDebug, "coop_debug");
     CMD1(CCC_UI_Reload, "ui_reload");
 
     // game

@@ -741,6 +741,58 @@ static void coop_set_money(CActor* A, u32 money)
     Level().Server->coop_send_to_guests(P);
 }
 
+// ---- debug menu (coop_debug.script) ----------------------------------------------------------------------------
+// host: add (or take) money of any player - its own or a guest's (debug "money")
+void coop_lua_add_money(u16 actor, int delta)
+{
+    if (!g_pGameLevel || !Level().Server || Level().CoopRemote())
+        return;
+    CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(actor));
+    if (!A)
+        return;
+    const s64 now = s64(A->get_money()) + delta;
+    coop_set_money(A, u32(std::clamp<s64>(now, 0, 999999999)));
+}
+
+// any side: item sections for the debug menu's list - those with an inventory name, whose section or shown name
+// contains `filter` (case-insensitive); "section<tab>name" lines, at most `max_n`
+LPCSTR coop_lua_item_sections(LPCSTR filter, int max_n)
+{
+    static xr_string out;
+    out.clear();
+    xr_string f = filter ? filter : "";
+    for (auto& c : f)
+        c = char(tolower(u8(c)));
+    int n = 0;
+    for (const auto& [name, sect] : pSettings->sections())
+    {
+        if (!sect || n >= max_n)
+            continue;
+        LPCSTR inv = nullptr, cls = nullptr;
+        // (an empty value reads as null)
+        if (!sect->line_exist("inv_name", &inv) || !inv || !*inv || !sect->line_exist("class", &cls) || !sect->line_exist("cost"))
+            continue;
+        const xr_string sname = name.c_str();
+        const xr_string shown = CStringTable().translate(inv).c_str();
+        if (!f.empty())
+        {
+            xr_string a = sname, b = shown;
+            for (auto& c : a)
+                c = char(tolower(u8(c)));
+            for (auto& c : b)
+                c = char(tolower(u8(c)));
+            if (a.find(f) == xr_string::npos && b.find(f) == xr_string::npos)
+                continue;
+        }
+        out += sname;
+        out += '\t';
+        out += shown;
+        out += '\n';
+        ++n;
+    }
+    return out.c_str();
+}
+
 static bool coop_item_tradable(CObject* O, CActor* owner)
 {
     CInventoryItem* I = O ? smart_cast<CInventoryItem*>(O) : nullptr;

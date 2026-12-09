@@ -10,6 +10,7 @@ function attach( sm )
     coop_quests.install() -- story scenes take every guest along (coop_quests.script)
     sm:subscribe({ signal = "on_update", fun = coop_quests.arena_update, queued = true })
     sm:subscribe({ signal = "on_update", fun = coop_zones.shelter_update, queued = true }) -- guests' shelter icons
+    coop_debug.attach(sm) -- F8 debug menu, coop_debug console command, -coop_debug_run
     sm:subscribe({ signal = "on_update", fun = coop_zones.monolith_martyr_update, queued = true })
   end
 end

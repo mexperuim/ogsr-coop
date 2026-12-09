@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- COOP: the debug menu (F8 in game, ui_coop_debug.script) - styled like the co-op panel -->
+<window>
+	<form x="0" y="0" width="1024" height="768" stretch="1">
+		<back x="0" y="0" width="1024" height="768" stretch="1">
+			<texture a="215" r="0" g="0" b="0">ui\ui_noise</texture>
+		</back>
+		<caption x="800" y="55" width="200" height="25" complex_mode="0">
+			<text font="letterica18" r="184" g="168" b="131">Co-op debug</text>
+		</caption>
+		<status x="20" y="55" width="980" height="25" complex_mode="1">
+			<text font="letterica16" r="216" g="186" b="140"></text>
+		</status>
+		<lbl_search x="20" y="88" width="380" height="25" complex_mode="0">
+			<text font="letterica16" r="216" g="186" b="140">Find an item (name or section):</text>
+		</lbl_search>
+		<edit_search x="20" y="113" width="380" height="25">
+			<texture>ui_linetext_e</texture>
+			<text font="letterica18" r="240" g="217" b="182"/>
+		</edit_search>
+		<btn_find x="420" y="100" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Find</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_find>
+		<list_frame x="20" y="160" width="560" height="470">
+			<texture></texture>
+		</list_frame>
+		<list x="20" y="160" width="560" height="470" item_weight="100" item_height="20">
+			<font font="letterica16" r="216" g="186" b="140" />
+		</list>
+		<lbl_count x="20" y="650" width="60" height="25" complex_mode="0">
+			<text font="letterica16" r="216" g="186" b="140">Count:</text>
+		</lbl_count>
+		<edit_count x="85" y="650" width="60" height="25">
+			<texture>ui_linetext_e</texture>
+			<text font="letterica18" r="240" g="217" b="182"/>
+		</edit_count>
+		<btn_give x="160" y="638" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Give</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_give>
+		<btn_heal x="640" y="160" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Heal</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_heal>
+		<btn_rest x="820" y="160" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Rest</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_rest>
+		<btn_money x="640" y="218" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">+10000 RU</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_money>
+		<btn_storm x="820" y="218" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Psi storm</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_storm>
+		<btn_pos x="640" y="276" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Where am I</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_pos>
+		<btn_guests x="820" y="276" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Guest cheats</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_guests>
+		<lbl_cmd x="640" y="350" width="360" height="40" complex_mode="1">
+			<text font="letterica16" r="216" g="186" b="140">Command (type help for the list):</text>
+		</lbl_cmd>
+		<edit_cmd x="640" y="395" width="360" height="25">
+			<texture>ui_linetext_e</texture>
+			<text font="letterica18" r="240" g="217" b="182"/>
+		</edit_cmd>
+		<btn_run x="640" y="430" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Run</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_run>
+		<btn_close x="820" y="430" width="157" height="48">
+			<texture>ui_button_main01</texture>
+			<text font="letterica18">Close</text>
+			<text_color>
+				<e r="227" g="199" b="178"/> <t r="180" g="153" b="155"/> <d r="106" g="95" b="91"/> <h r="0" g="0" b="0"/>
+			</text_color>
+		</btn_close>
+		<result x="20" y="700" width="980" height="55" complex_mode="1">
+			<text font="letterica16" r="216" g="186" b="140"></text>
+		</result>
+	</form>
+</window>

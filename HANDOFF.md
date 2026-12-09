@@ -1,3 +1,18 @@
+# >>> 2026-12-09 - DEBUG MENU (F8) / coop_debug - use it in tests <<<
+
+One set of debug actions (`gamedata/scripts/coop_debug.script`), three ways in - all run ON THE HOST for whoever asked:
+- F8 in game (host or guest): `ui_coop_debug.script` + `config/ui/ui_coop_debug.xml` - item search + Give, Heal, Rest,
+  +10000 RU, Psi storm, Where am I, Guest cheats, and a command line. (F7 is the game's quickload.)
+- console: `coop_debug <action> <args>`, `;` between commands; `coop_debug help` lists them.
+- tests/tools: `-coop_debug_run spawn+wpn_ak74+2;money+5000` (`+` = space) runs once in game (host 3 s, guest 10 s
+  after the first update); `menu+ak` opens the window, searches and screenshots it.
+Actions: spawn, money, heal, sleep, tp (player or x y z), pos, npc, time, weather, storm, info, noinfo, hasinfo,
+guests on|off, help. A guest's request goes through `coop.guest_ask("debug")` and is refused unless the host ran
+`coop_debug guests on` (kept in the host's save, off by default - the security gate stays closed for guests).
+Each action logs `* COOP debug: [who] <command> -> <result>`. Engine: `coop.add_money`, `coop.item_sections`,
+console command `coop_debug`. Test parts: debug (host runs, guest refused), debugguest (allowed), debugmenu.
+Add new actions with `action(name, usage, world, fn)`; tests should trigger events this way, never wait on time.
+
 # >>> 2026-12-08 - QUEST TESTS (regression suite, one test per quest) <<<
 
 `Coop-QuestTests.ps1` (rig) runs every test in `gamedata/scripts/coop_qtest.script`, each as its own host+guest

@@ -1,0 +1,156 @@
+-- COOP: the debug menu window (F8 in game; coop_debug.script holds the actions and runs them on the host).
+-- Host and guests get the same window; a guest's clicks become requests to the host (refused unless the host allows
+-- guest cheats). Every button is a coop_debug command line, so the console / -coop_debug_run can do the same.
+
+class "debug_item" (CUIListItemEx)
+function debug_item:__init() super()
+	self:SetWndRect(0, 0, 560, 20)
+	self.txt = CUIStatic()
+	self.txt:SetAutoDelete(true)
+	self:AttachChild(self.txt)
+	self.txt:SetWndRect(4, 0, 550, 20)
+	self.txt:SetFont(GetFontLetterica16Russian())
+	self.txt:SetTextColor(255, 216, 186, 140)
+	self.txt:SetTextAlign(CGameFont.alLeft)
+end
+
+class "debug_menu" (CUIScriptWnd)
+
+local wnd -- the open window (coop_debug.guest_answer shows results in it)
+
+function debug_menu:__init() super()
+	self:Init(0, 0, 1024, 768)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_coop_debug.xml")
+	local form = xml:InitStatic("form", self)
+	xml:InitStatic("form:back", form)
+	xml:InitStatic("form:caption", form)
+	self.status = xml:InitStatic("form:status", form)
+	xml:InitStatic("form:lbl_search", form)
+	self.edit_search = xml:InitEditBox("form:edit_search", form)
+	xml:InitFrame("form:list_frame", form)
+	local list = xml:InitList("form:list", form)
+	list:ShowSelectedItem(true)
+	self:Register(list, "list_window")
+	xml:InitStatic("form:lbl_count", form)
+	self.edit_count = xml:InitEditBox("form:edit_count", form)
+	self.edit_count:SetText("1")
+	xml:InitStatic("form:lbl_cmd", form)
+	self.edit_cmd = xml:InitEditBox("form:edit_cmd", form)
+	self.result = xml:InitStatic("form:result", form)
+	local buttons = {
+		btn_find = self.OnFind, btn_give = self.OnGive, btn_heal = self.OnHeal, btn_rest = self.OnRest,
+		btn_money = self.OnMoney, btn_storm = self.OnStorm, btn_pos = self.OnPos, btn_guests = self.OnGuests,
+		btn_run = self.OnRun, btn_close = self.OnClose,
+	}
+	for name, fn in pairs(buttons) do
+		self:Register(xml:Init3tButton("form:" .. name, form), name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, fn, self)
+	end
+	self:AddCallback("list_window", ui_events.WINDOW_LBUTTON_DB_CLICK, self.OnGive, self)
+	self.sections = {}
+	self:ShowStatus()
+	self:Fill("")
+end
+
+local function guest_game() return coop and coop.mode and coop.mode() == "guest" end
+
+function debug_menu:ShowStatus()
+	local who = guest_game() and "You are a guest: your requests go to the host" or "You are the host"
+	local cheats = guest_game() and "" or ("  |  guest cheats: " .. (coop_debug.guests_allowed() and "ON" or "off"))
+	self.status:SetText(who .. cheats)
+end
+
+-- the item list: sections whose section or shown name contains the search text (the engine reads the game's items)
+function debug_menu:Fill(filter)
+	local list = self:GetListWnd("list_window")
+	list:RemoveAll()
+	self.sections = {}
+	local text = coop.item_sections and coop.item_sections(filter or "", 400) or ""
+	local rows = {}
+	for line in string.gmatch(text, "[^\n]+") do
+		local sect, name = string.match(line, "^([^\t]+)\t?(.*)$")
+		if sect then table.insert(rows, { sect = sect, name = name ~= "" and name or sect }) end
+	end
+	table.sort(rows, function(a, b) return a.name < b.name or a.name == b.name and a.sect < b.sect end)
+	for _, r in ipairs(rows) do
+		local itm = debug_item()
+		itm.txt:SetText(string.format("%s  -  %s", r.name, r.sect))
+		list:AddItem(itm)
+		table.insert(self.sections, r.sect)
+	end
+	self.result:SetText(string.format("%d items%s", #self.sections, #self.sections >= 400 and " (first 400 - narrow the search)" or ""))
+end
+
+function debug_menu:Do(line)
+	self.result:SetText(guest_game() and ("asked the host: " .. line) or line)
+	coop_debug.request(line)
+end
+
+function debug_menu:OnFind() self:Fill(self.edit_search:GetText()) end
+function debug_menu:OnGive()
+	local list = self:GetListWnd("list_window")
+	local i = list:GetSelectedItem()
+	local sect = i and i >= 0 and self.sections[i + 1]
+	if not sect then self.result:SetText("pick an item first") return end
+	self:Do(string.format("spawn %s %d", sect, tonumber(self.edit_count:GetText()) or 1))
+end
+function debug_menu:OnHeal() self:Do("heal") end
+function debug_menu:OnRest() self:Do("sleep") end
+function debug_menu:OnMoney() self:Do("money 10000") end
+function debug_menu:OnStorm() self:Do("storm") end
+function debug_menu:OnPos() self:Do("pos") end
+function debug_menu:OnGuests()
+	if guest_game() then self.result:SetText("only the host decides that") return end
+	self:Do("guests " .. (coop_debug.guests_allowed() and "off" or "on"))
+	self:ShowStatus()
+end
+function debug_menu:OnRun()
+	local line = self.edit_cmd:GetText()
+	if line and line ~= "" then self:Do(line) end
+end
+function debug_menu:OnClose()
+	wnd = nil
+	self:GetHolder():start_stop_menu(self, true)
+end
+
+function debug_menu:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		if dik == DIK_keys.DIK_ESCAPE or dik == DIK_keys.DIK_F8 then
+			self:OnClose()
+		elseif dik == DIK_keys.DIK_RETURN or dik == DIK_keys.DIK_NUMPADENTER then
+			if self.edit_cmd:GetText() ~= "" then self:OnRun() else self:OnFind() end
+		end
+	end
+	return true
+end
+
+-- coop_debug.on_key_down (F8)
+-- (search: fill the list for it; shot: a test - screenshot the window a moment later)
+function open(search, shot)
+	if wnd then return end
+	wnd = debug_menu()
+	level.start_stop_menu(wnd, true)
+	if search then
+		wnd.edit_search:SetText(search)
+		wnd:OnFind()
+	end
+	log1(string.format("* COOP debug: menu opened, %d items listed", #wnd.sections))
+	wnd.shot_frames = shot and 0 or nil
+end
+
+function debug_menu:Update()
+	CUIScriptWnd.Update(self)
+	if not self.shot_frames then return end
+	self.shot_frames = self.shot_frames + 1
+	if self.shot_frames == 60 then
+		screenshot(screenshot_modes.normal, "")
+		log1("* COOP debug: menu screenshot")
+	end
+end
+
+-- coop_debug.guest_answer: the host's answer shows in the open window
+function on_result(text)
+	if wnd and wnd.result then wnd.result:SetText(text) end
+end

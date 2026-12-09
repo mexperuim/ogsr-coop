@@ -83,6 +83,9 @@ $AllParts = [ordered]@{
     relations = @{ Host = @("-coop_test_relations"); Guest = @() } # host: a quest makes an NPC hostile to the host's player - it must be hostile to the guest too (shared party relations)
     lamps = @{ Host = @("-coop_test_lamps"); Guest = @() } # host: a script switches a lamp off and on - the guest follows both
     guestplayer = @{ Host = @(); Guest = @("-coop_test_guestplayer") } # RUN ALONE (trade/pickup parts move its items). guest: its own player features run - quick slot key eats an item with its use animation, night vision key
+    debug = @{ Host = @("-coop_debug_run", "spawn+medkit+2;money+1000;pos"); Guest = @("-coop_debug_run", "spawn+bread+1") } # debug menu commands: the host's run; a guest's is refused (guest cheats off)
+    debugguest = @{ Host = @("-coop_debug_run", "guests+on"); Guest = @("-coop_debug_run", "spawn+bread+2;money+500;heal;tp+host") } # the host allows guest cheats: the guest's commands run on the host for it
+    debugmenu = @{ Host = @("-coop_debug_run", "menu+ak"); Guest = @("-coop_debug_run", "menu+bread") } # the F8 window opens on both, lists items, screenshots itself
     turn = @{ Host = @(); Guest = @("-coop_test_turn") } # the guest turns its view slowly for 30 s; read the "frame pacing" lines of both logs (user: turning stutters on the guest)
     sleep = @{ Host = @("-coop_test_lua", "sleep"); Guest = @("-coop_test_sleep") } # the host sleeps 3 h: the guest's clock follows and its need for sleep goes DOWN (it slept too)
     stash = @{ Host = @(); Guest = @("-coop_test_stash") } # guest: sets a backpack down, opens it (host keeps what is inside), puts an item in and takes it out; the empty backpack comes back
@@ -1019,6 +1022,21 @@ if (($Tests -contains "hostaway" -or $Tests -contains "hostawayold") -and $G.Log
     Write-Host "[autotest] hostaway  : $($result.HostAway)"
 }
 
+# debug menu commands (coop_debug.script): every expected "* COOP debug: [who] <command> -> <result>" line in the host's log
+$result.Debug = "n/a"
+if (($Tests -contains "debug" -or $Tests -contains "debugguest") -and $H.Log) {
+    $hT = Read-Shared $H.Log.FullName; $gT = if ($G.Log) { Read-Shared $G.Log.FullName } else { "" }
+    $want = if ($Tests -contains "debug") {
+        @('\[host\] spawn medkit 2 -> gave 2 x medkit', '\[host\] money 1000 -> money \+1000', '\[host\] pos -> \S+ ', '\] spawn bread 1 -> refused')
+    } else {
+        @('\[host\] guests on -> guest cheats ON', '\] spawn bread 2 -> gave 2 x bread', '\] money 500 -> money \+500', '\] heal -> healed', '\] tp host -> teleported')
+    }
+    $miss = @($want | Where-Object { $hT -notmatch $_ })
+    $told = $gT -match 'COOP debug: host says'
+    $result.Debug = $(if ($miss.Count -eq 0 -and $told) { "OK" } else { "BROKEN" }) + " (missing: $($miss -join ' | '); guest got the answer: $told)"
+    Write-Host "[autotest] debug     : $($result.Debug)"
+}
+
 # blowout: a forced blowout's deadly stage hurts the guest outside (host's lua verdict) and its effects reached the guest
 $result.Blowout = "n/a"
 if (($Tests -contains "blowout" -or $Tests -contains "blowouthide") -and $H.Log) {
@@ -1099,10 +1117,11 @@ if ($Tests -contains "qt") {
 $luaBroken = @($luaRes.Values | Where-Object { $_ -match '^(BROKEN|NOT RUN)' }).Count -gt 0
 
 # parts that didn't run are reported as skipped and never fail the run
-$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; blowouthide = "Blowout"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
+$partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; blowouthide = "Blowout"; debug = "Debug"; debugguest = "Debug"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
 foreach ($k in $partResult.Keys) { $v = $partResult[$k]; if (-not @($partResult.Keys | Where-Object { $partResult[$_] -eq $v -and $Tests -contains $_ }).Count) { $result[$v] = "skipped" } } # (two parts may share one result)
 if ($Tests -notcontains "trade") { $result.Kit = $(if ($result.Kit -match '^OK') { $result.Kit } else { "skipped" }) }
 $pass = ($result.Host -eq "OK" -and $result.Guest -eq "OK" -and $result.Soak -eq "OK" -and $result.SaveLoad -in "OK", "skipped" -and $result.NpcSync -notmatch '^(FROZEN|DRIFT)' -and $result.GuestFire -notmatch '^NOT' -and $result.Combat -notmatch '^(DEATH MISMATCH|BODIES)' -and $result.Reconnect -in "OK", "skipped" -and $result.Jump -notmatch 'CRASH|TIMEOUT' -and $result.Env -notmatch '^MISMATCH' -and $result.Phys -notmatch '^(NOT SYNCED|DRIFT)' -and $result.Rules -notmatch '^BROKEN' -and $result.Pickup -notmatch '^BROKEN' -and $result.Trade -notmatch '^BROKEN' -and $result.Kit -notmatch '^MISMATCH' -and $result.Ammo -notmatch '^BROKEN' -and $result.HostAmmo -notmatch '^BROKEN' -and $result.Gear -notmatch '^BROKEN' -and $result.Cond -notmatch '^BROKEN' -and $result.Quest -notmatch '^BROKEN' -and $result.Talk -notmatch '^BROKEN' -and $result.Reward -notmatch '^BROKEN' -and $result.NpcTrade -notmatch '^BROKEN' -and $result.Marks -notmatch '^BROKEN' -and $result.Names -notmatch '^BROKEN' -and $result.Outfit -notmatch '^BROKEN' -and $result.Suicide -notmatch '^BROKEN' -and $result.Relations -notmatch '^BROKEN' -and $result.Lamps -notmatch '^BROKEN' -and $result.GuestPlayer -notmatch '^BROKEN' -and $result.Stash -notmatch '^BROKEN' -and $result.Car -notmatch '^BROKEN' -and $result.Ride -notmatch '^BROKEN' -and $result.Drive -notmatch '^BROKEN' -and $result.HostRide -notmatch '^BROKEN' -and $result.HostFirst -notmatch '^BROKEN' -and $result.HostDrive -notmatch '^BROKEN' -and $result.NpcView -notmatch '^BROKEN' -and $result.HostAway -notmatch '^BROKEN' -and $result.Integrity -notmatch '^BROKEN' -and $result.Lang -notmatch '^BROKEN' -and $result.Grenade -notmatch '^BROKEN' -and $result.QT -notmatch '^(BROKEN|NOT RUN)' -and -not $luaBroken)
+if ("$($result.Debug)" -match '^BROKEN') { $pass = $false }
 # the game autosaves on quest events: drop the saves the quest test made
 # the names test (-coop_name Tester_One) leaves the guest's saved default name and the host's claims as they were
 if ($Tests -contains "names" -or $GuestName -or $RejoinName) {
@@ -1149,6 +1168,7 @@ $rep.Add("lang    : $($result.Lang)")
 $rep.Add("grenade : $($result.Grenade)")
 $rep.Add("rejoin  : $($result.Reconnect)")
 $rep.Add("jump    : $($result.Jump)")
+$rep.Add("debug   : $($result.Debug)")
 $shots | ForEach-Object { $rep.Add("shot    : $_") }
 $sides = @($H, $G); if ($S) { $sides += $S }
 foreach ($s in $sides) {

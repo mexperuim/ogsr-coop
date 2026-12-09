@@ -177,6 +177,8 @@ void coop_send_drive_key(u16 car, int cmd, bool pressed); // guest driver: a dri
 void coop_host_ride(u16 car, bool driver); // host: our player in a car (0xffff = got out) -> every guest sees it seated
 void coop_lua_guest_ask(LPCSTR op, LPCSTR args); // guest player scripts -> host coop_zones.guest_ask
 void coop_lua_answer_guest(u16 guest, LPCSTR op, LPCSTR args); // host script -> that guest's coop_guest_player.host_answer
+void coop_lua_add_money(u16 actor, int delta); // debug menu: host adds money to any player
+LPCSTR coop_lua_item_sections(LPCSTR filter, int max_n); // debug menu: item sections matching a filter
 void coop_npc_particle(CObject* who, LPCSTR name, const Fmatrix& at); // host: a script's one-shot particle on an NPC
 u32 coop_loop_ps_start(LPCSTR name, const Fmatrix& at); // host: a script's looped effect starts -> its relay id (0 = not relayed)
 void coop_loop_ps_move(u32 id, const Fmatrix& at);

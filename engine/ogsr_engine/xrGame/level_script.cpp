@@ -1238,6 +1238,7 @@ void CLevel::script_register(lua_State* L)
                        def("guest_item_release", &coop_lua_guest_item_release), def("release_item", &coop_lua_host_item_release),
                        def("hold_guest_gear", &coop_kit_hold), def("hold_guest_items", &coop_kit_hold_only), def("give_back_gear", &coop_kit_give_back), def("held_gear_count", &coop_kit_held_count),
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
+                       def("add_money", &coop_lua_add_money), def("item_sections", &coop_lua_item_sections),
                        def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
                        def("talking_guest", &coop_talk_acting_guest), def("end_session", &coop_lua_end_session), def("input_locked", &coop_lua_input_locked),
                        def("guest_forced_talk", &coop_lua_guest_forced_talk), def("talk_busy", &coop_lua_talk_busy), def("guest_car", &coop_lua_guest_car),

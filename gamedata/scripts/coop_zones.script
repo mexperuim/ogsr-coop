@@ -993,6 +993,8 @@ function guest_ask(guest_id, op, args)
 		local a = split(args)
 		local id = tonumber(table.remove(a, 1))
 		if id and stash_near(g, id) then stash_put(guest_id, g, id, a) end
+	elseif op == "debug" then -- the guest's debug menu / coop_debug command (refused unless the host allows it)
+		coop_debug.guest_request(guest_id, args)
 	elseif op == "regroup" then -- the guest typed coop_regroup: bring it next to the host's player
 		regroup(guest_id)
 	elseif op == "stash_place" then -- the guest used a backpack item: it is set down where the guest stands
