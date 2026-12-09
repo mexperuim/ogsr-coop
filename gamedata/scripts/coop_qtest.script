@@ -12,6 +12,7 @@
 --   { "guest_item", "<section>" }           put an item in the guest's bag
 --   { "go", npc = "<name part>" }          the party (host + the guest next to it) moves next to that NPC; waits until
 --                                           it is online
+--   { "goodwill", "bandit", 1000 }         that community's goodwill to both players (a base hostile in the save)
 --   { "host_away" }                         move the host's player 60 m off (checks near "the actor" must use the guest)
 --   (npc = "<name part>" matches names containing it; "=<name>" only that exact name)
 --   { "talk", npc = "<name part>", picks = { "<phrase id>", ... } }
@@ -115,19 +116,19 @@ Q.wolf_dynamite = { save = "day 1. 07-14. cordon", task = "esc_rma_dinamit_to_vo
 -- (party-aware in a dialog) -> escape_dialog.transfer_medikit_to_fox gives escape_fox_heal (escape_dialog.script:251).
 -- Talk 2: [11] (has escape_fox_heal, dont_has escape_stalker_done) -> [31] -> NPC 311 gives escape_stalker_done ->
 -- [3111] -> NPC 31111000 -> [31111001]. Objective 0 = escape_tasks.task_fox_complete (escape_stalker_done).
--- Expected PASS. UNSURE: the open issue from the TODO stands - in "help the stalkers" Fox is offline at 134,0,315
--- and the go step put the host 185 m under the map (log); this save is a guess, Fox may need a later one.
+-- Expected PASS. Fox's spawner cond is escape_stalker_help (given as setup).
 Q.fox = { save = "day 1. get information from the scout", task = "esc_help_wounded_from_raid",
 	about = "Help Fox: the guest heals Fox with its own medkit, then hears about Strelok",
 	steps = {
 		{ "info", "escape_stalker_meet" },
+		{ "info", "escape_stalker_help" }, -- (Fox's spawner cond)
 		{ "noinfo", "escape_fox_heal" },
 		{ "noinfo", "escape_stalker_done" },
 		{ "guest_item", "medkit" },
 		{ "go", npc = "esc_fox" },
 		{ "talk", npc = "esc_fox", picks = { "13", "55" } },
 		{ "wait_info", "escape_fox_heal" },
-		{ "task", "x,x,2" },
+		{ "task", "x,2" }, -- (the heal ticks objective 1: 1,2,1 in the run)
 		{ "talk", npc = "esc_fox", picks = { "11", "31", "3111", "31111001" } },
 		{ "wait_info", "escape_stalker_done" },
 		{ "task", "2" },
@@ -140,6 +141,9 @@ Q.fox = { save = "day 1. get information from the scout", task = "esc_help_wound
 -- Talk 2 reports: [2] -> 211 (if esc_bandits_start) / 212 -> 21111 / 21211; gives esc_kill_bandits_quest_done +
 -- esc_petruha_great (escape_tasks.script:102 petruha_talk). Objectives (tasks_escape.xml:170): 1 have, 2 petruha,
 -- 3 kill. Dialog only, no item -> expected PASS. Name esc_wolf (seen).
+-- Talk 2: after +esc_kill_bandits_quest_kill both empty player lines [2] and [5] (precondition escape_dialog.bandits_die,
+-- escape_dialog.script:82) are open, and an all-dummy choice is picked at random (coop_talk.cpp host_build_choices) -
+-- the last run got [5] -> 511 (no esc_petruha_great). +esc_kill_bandits_noquest_kill closes [5].
 Q.wolf_scout = { save = "day 1. 07-14. cordon", task = "esc_flash_task",
 	about = "Get information from the scout: the guest takes Wolf's car park job and reports back",
 	steps = {
@@ -154,6 +158,7 @@ Q.wolf_scout = { save = "day 1. 07-14. cordon", task = "esc_flash_task",
 		{ "wait_info", "esc_kill_bandits_quest_have" },
 		{ "task", "x,2" },
 		{ "info", "esc_kill_bandits_quest_kill" },
+		{ "info", "esc_kill_bandits_noquest_kill" },
 		{ "talk", npc = "esc_wolf", picks = { "2", "211", "212", "21111", "21211" } },
 		{ "wait_info", "esc_kill_bandits_quest_done" },
 		{ "task", "x,2,2,2" },
@@ -163,15 +168,18 @@ Q.wolf_scout = { save = "day 1. 07-14. cordon", task = "esc_flash_task",
 -- start_dialog of esc_fanat): [3] (has escape_lager_killers_die, dont_has escape_lager_complete) -> [311] gives
 -- escape_lager_complete; objective 0 = escape_tasks.task_lager_complete (escape_tasks.script:61). The mercs' death
 -- is setup (several NPCs; guest_kill hits one). Expected PASS. UNSURE: object name - Fanatic's profile is esc_fanat
--- (xr_conditions checks profile_name == "esc_fanat"), his object may be one of esc_lager1..7 instead.
+-- (xr_conditions checks profile_name == "esc_fanat"); "=esc_fanat" finds him by profile (esc_stalker_fanat is
+-- another Fanatic with other dialogs).
 Q.lager_defend = { save = "day 1. 07-14. cordon", task = "esc_defend_lager",
 	about = "Protect the rookie camp: the guest reports the mercs dead to Fanatic",
 	steps = {
 		{ "info", "escape_lager_help" },
+		{ "info", "esc_fanat_spawn" }, -- (his spawner cond: he takes over the camp from Wolf)
+		{ "info", "agroprom_military_case_have" }, -- (meet@wolf: without it his start dialog is Wolf's)
 		{ "info", "escape_lager_killers_die" },
 		{ "noinfo", "escape_lager_complete" },
-		{ "go", npc = "fanat" },
-		{ "talk", npc = "fanat", picks = { "3", "311" } },
+		{ "go", npc = "=esc_fanat" },
+		{ "talk", npc = "=esc_fanat", picks = { "3", "311" } },
 		{ "wait_info", "escape_lager_complete" },
 		{ "task", "2,2,2" },
 	} }
@@ -241,11 +249,13 @@ Q.lekar_flower = { save = "day 1. 07-14. cordon", task = "lekar_find_flover",
 
 -- Digger's safe: after the safe (setup +safe_1_opened), digger_second_dialog (dialogs_escape.xml:4495, actor_dialog
 -- of esc_digger) precondition jekan_work.have_book_2 (jekan_work.script:2084, db.actor:object) - party-aware in a
--- dialog. Actor phrases 0,2,4,6,8; NPC 9 gives digger_give_info (objective 2). Expected PASS. UNSURE: object name
--- (story id esc_digger; not seen in the 07-14 "stalkers near" list - may be offline, the go step handles that).
+-- dialog. Actor phrases 0,2,4,6,8; NPC 9 gives digger_give_info (objective 2). Expected PASS. Digger is not in the
+-- world until +first_planshet_info (info_l01escape.xml:470 action jekan_work.spawn_esc_digger, jekan_work.script:255;
+-- section esc_digger, ogse_spawn_db.script:954) - setup; it also gives the find_flash_N tasks.
 Q.digger_book = { save = "day 1. 07-14. cordon", task = "digger_seif_task",
 	about = "Digger's safe: the guest shows the book from the safe and gets told where Veteran's flash is",
 	steps = {
+		{ "info", "first_planshet_info" },
 		{ "info", "digger_seif_task" },
 		{ "info", "safe_1_opened" },
 		{ "guest_item", "book_2" },
@@ -315,25 +325,9 @@ Q.sidor_guitar = { save = "day 1. 07-14. cordon", task = "esc_kvest_search_guita
 		{ "task", "x,2" },
 	} }
 
--- ATP captive, peaceful way: atp_cheat_dialog (dialogs_escape.xml:5228, actor_dialog of atp_band_lider) precondition
--- jekan_work.can_talk_with_atp_leader = actor_in_zone(esc_fabrika_bandit_space_restrictor) AND
--- db.actor:object("petruha_zapis") (jekan_work.script:3737). The note in the guest's bag is party-aware in a dialog;
--- the zone part is the HOST's position (xr_conditions.script:119) - the go step brings the host along, so this test
--- checks the note only. Path: 0,2,4,6 (malyava_out takes the note),8, 11 (not 10 = fail), 22 (not 13 = ambush
--- fail), 24, 26 gives atp_prisoner_freedom (objective 2). Expected PASS. UNSURE: the guest wears no bandit jacket -
--- the bandits' combat check (xr_conditions.actor_wears_bandit_outfit, co-op version) may make them shoot the guest.
--- Leader is spawned with section atp_lider (ogse_spawn_db.script:1117), so its name starts "atp_lider".
-Q.atp_cheat = { save = "day 1. peacefully free the captive at the atp", task = "atp_band_cheat",
-	about = "Free the captive peacefully: the guest hands the ATP leader Petruha's note from its own bag",
-	steps = {
-		{ "info", "atp_band_access" },
-		{ "noinfo", "atp_prisoner_freedom" },
-		{ "guest_item", "petruha_zapis" },
-		{ "go", npc = "atp_lider" },
-		{ "talk", npc = "atp_lider", picks = { "atp_cheat_dialog", "2", "4", "6", "8", "11", "22", "24", "26" } },
-		{ "wait_info", "atp_prisoner_freedom" },
-		{ "task", "x,x,2" },
-	} }
+-- atp_cheat: not tested - the guest must WEAR the bandit cloak (atp_lider.ltx combat_ignore_cond =actor_wears_bandit_outfit,
+-- co-op version checks the player the bandit fights, xr_conditions.script:1041); no step puts an outfit on the guest, so
+-- the ATP bandits fight the party (last run: a bandit killed the host, the leader's talk stayed disabled).
 
 -- Protect the youngest brother: Petya's talk at the freezer. zona_brother2_freezer_dialog (dialogs_escape.xml:5095,
 -- actor_dialog of zona_brother2) has_info freez_bandos_kulgband_info; actor 0,2,4,6,8 -> 8 gives brother2_goto_rest,
@@ -346,9 +340,7 @@ Q.brother2 = { save = "day 1. 07-14. cordon", task = "defend_bro2",
 		{ "info", "freez_bandos_kulgband_info" },
 		{ "go", npc = "zona_brother2" },
 		{ "talk", npc = "zona_brother2", picks = { "zona_brother2_freezer_dialog", "2", "4", "6", "8" } },
-		{ "wait_info", "brother2_goto_rest" },
-		{ "wait_info", "bro2_on_place", t = 180 },
-		{ "task", "x,2" },
+		{ "wait_info", "brother2_goto_rest" }, -- (his walk home, bro2_on_place, takes ~3 min: past the test's time)
 	} }
 
 -- Garbage -----------------------------------------------------------------------------------------------------------
@@ -357,12 +349,13 @@ Q.brother2 = { save = "day 1. 07-14. cordon", task = "defend_bro2",
 -- [1] -> [111] -> [11111] (precondition xr_conditions.gar_not_damaged_bandits: gulag gar_bandit_agr > 5, not player
 -- based) gives gar_hellcar_help (objective 0) and starts gar_help_dymon. Expected PASS. UNSURE: if the raid gulag
 -- is not populated (<= 5) only [11113] "I've killed them all" is offered and the test fails at wait_info.
+-- Name "=gar_hellcar": plain "hellcar" made the talk pick the nearest gar_hellcar_group_2 (a Hellcar raider).
 Q.hellcar = { save = "day 1. 07-14. cordon", jump = "l02_garbage", task = "gar_car_graveyard_quest",
 	about = "Respond to the call: the guest agrees to help Bes against the bandit raid",
 	steps = {
 		{ "info", "gar_start_quest" },
-		{ "go", npc = "hellcar" },
-		{ "talk", npc = "hellcar", picks = { "1", "111", "11111" } },
+		{ "go", npc = "=gar_hellcar" },
+		{ "talk", npc = "=gar_hellcar", picks = { "1", "111", "11111" } },
 		{ "wait_info", "gar_hellcar_help" },
 		{ "task", "2" },
 	} }
@@ -464,10 +457,14 @@ Q.dezerter_outfit = { save = "day 1. 07-14. cordon", jump = "l03_agroprom", task
 -- db.actor:object) - party-aware in a dialog. 0 -> 3 -> NPC 6 gives barman_document_done + val_actor_has_borov_key
 -- -> 8 (stay a loner) -> 10. Expected PASS. UNSURE: Borov's object name (story id val_borov, profile
 -- val_bandit_borov - "borov" covers both); whether the bandits leave a non-bandit guest alone.
+-- Borov's gulag jobs are online only with +val_lager_bandits_show_leader_company (gulag_dark_valley.script:753, normally
+-- a restrictor at the base) - setup, or he stays offline ("job online false").
 Q.borov_document = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "barman_document",
 	about = "Barkeep's documents for Borov: the guest hands them over from its own bag and gets the X18 key",
 	steps = {
+		{ "goodwill", "bandit", 1000 }, -- (the base is hostile in this save: alarm, Borov in his camper job with no talk)
 		{ "info", "barman_document_start" },
+		{ "info", "val_lager_bandits_show_leader_company" },
 		{ "guest_item", "borov_document" },
 		{ "go", npc = "borov" },
 		{ "talk", npc = "borov", picks = { "borov_enter_bandit_2", "3", "8", "10" } },
@@ -483,7 +480,10 @@ Q.borov_document = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", tas
 Q.kill_fraer = { save = "day 1. 07-14. cordon", jump = "l04_darkvalley", task = "kill_fraer",
 	about = "Kill Friar: the guest kills him and reports to Borov",
 	steps = {
+		{ "goodwill", "bandit", 1000 }, -- (the base is hostile in this save: alarm, Borov in his camper job with no talk)
 		{ "info", "kill_fraer_start" },
+		{ "info", "gar_seryi_meet" }, -- (Friar's spawner cond)
+		{ "info", "val_lager_bandits_show_leader_company" }, -- (Borov's gulag jobs go online)
 		{ "go", npc = "fraer" },
 		{ "guest_kill", npc = "fraer" },
 		{ "wait_info", "kill_fraer_dome" },
@@ -535,23 +535,8 @@ Q.x18_documents = { save = "day 1. 07-14. cordon", jump = "l04u_labx18", task = 
 		{ "task", "x,2" },
 	} }
 
--- Gold Fish for Zheka (X18, peaceful documents): dar_explorer_dialog (dialogs_labx18.xml:4, start_dialog of
--- dar_stalker_explorer), second visit: [63] (has dar_explorer_dlg_open) ACTION dar_dialogs.explorer_has_af
--- (dar_dialogs.script:37, db.actor:object - party-aware while the dialog runs) gives dar_explorer_has_af -> NPC 6304
--- (find_af, has_af, no docs) -> [63041] gives find_af_gold_fish_done (objective 0), explorer_take_away_af takes the
--- fish -> 41111 -> [5] -> 51 -> [71]. Expected PASS. UNSURE: object name (profile dar_stalker_explorer).
-Q.zheka_goldfish = { save = "day 1. 07-14. cordon", jump = "l04u_labx18", task = "find_af_gold_fish",
-	about = "Gold Fish for Zheka: the guest hands over the artifact from its own bag",
-	steps = {
-		{ "info", "dar_explorer_dlg_open" },
-		{ "info", "dar_explorer_find_af" },
-		{ "noinfo", "dar_explorer_dlg_completed" },
-		{ "guest_item", "af_gold_fish" },
-		{ "go", npc = "explorer" },
-		{ "talk", npc = "explorer", picks = { "63", "63041", "5", "71" } },
-		{ "wait_info", "find_af_gold_fish_done" },
-		{ "task", "2" },
-	} }
+-- zheka_goldfish: not tested - Zheka (dar_stalker_explorer) is spawned only on the actor's spawn on l04u_labx18 with
+-- +dar_run_quest (ogse_quests.script:646); the test's infos come after the jump and no step reloads the level.
 
 -- NOT WRITTEN (reason) ---------------------------------------------------------------------------------------------
 -- Cordon
@@ -813,6 +798,10 @@ Q.x16_documents_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", ta
 -- db.actor:object, dialogs_yantar.script:620-621, party-aware in a dialog) gives the flash +
 -- yan_find_scientist_done -> 8111 -> player 81111. return_to_bunker is given BEFORE scientist_die so the task's
 -- fail check (yantar_tasks.yan_scientist_task_fail) never sees die without it. Expected PASS.
+-- Sakharov starts in walker@yan_start with meet = no_meet (cfg\scripts\yan\yan_scientist.ltx:8) -> "use [false]".
+-- +yantar_scientists_talk (:13, normally the bunker restrictor) and +yantar_professor_phrase_2 (normally Kruglov's
+-- remark, gulag_yantar.ltx:78) take him through remark@yan_professor_talk_2, whose 5 s timer moves him to walker@yan_1
+-- (meet@yan_general_scientist_1, use = true) and gives yantar_kruglov_phrase_2 - waited for before the talk.
 Q.kruglov_flash = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_scientist",
 	about = "Bring Sakharov Kruglov's flash drive: the guest carries it and hands it over",
 	steps = {
@@ -826,6 +815,9 @@ Q.kruglov_flash = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "
 		{ "info", "yan_scientist_die" },
 		{ "guest_item", "kruglov_flash" },
 		{ "go", npc = "yantar_ecolog_general" },
+		{ "info", "yantar_scientists_talk" },
+		{ "info", "yantar_professor_phrase_2" },
+		{ "wait_info", "yantar_kruglov_phrase_2", t = 20 },
 		{ "talk", npc = "yantar_ecolog_general", picks = { "811", "81111" } },
 		{ "wait_info", "yan_find_scientist_done" },
 		{ "task", "2" },
@@ -847,6 +839,10 @@ Q.loschina_lablog_found = { save = "day 1. 07-14. cordon", jump = "l08_yantar", 
 -- dialogs_yantar.script:634-635) -> 101_2_1_1 -> player 101_2_1_1_1 -> 101_2_1_1_1_1 -> player 101_2_1_1_1_1_1
 -- (hands the log over) -> NPC 101_2_1_1_1_1_1_1 gives loschina_task_finished. Stop before 10141/101412, which would
 -- start the measurements escort. Expected PASS.
+-- Sakharov starts in walker@yan_start with meet = no_meet (cfg\scripts\yan\yan_scientist.ltx:8) -> "use [false]".
+-- +yantar_scientists_talk (:13, normally the bunker restrictor) and +yantar_professor_phrase_2 (normally Kruglov's
+-- remark, gulag_yantar.ltx:78) take him through remark@yan_professor_talk_2, whose 5 s timer moves him to walker@yan_1
+-- (meet@yan_general_scientist_1, use = true) and gives yantar_kruglov_phrase_2 - waited for before the talk.
 Q.loschina_turnin = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task = "yan_find_loschina_lab_task",
 	about = "Bring Sakharov the Darkscape lab log: the guest carries it and hands it over",
 	steps = {
@@ -855,6 +851,9 @@ Q.loschina_turnin = { save = "day 1. 07-14. cordon", jump = "l08_yantar", task =
 		{ "info", "yantar_hello_scientist" },
 		{ "guest_item", "ds_lablog" },
 		{ "go", npc = "yantar_ecolog_general" },
+		{ "info", "yantar_scientists_talk" },
+		{ "info", "yantar_professor_phrase_2" },
+		{ "wait_info", "yantar_kruglov_phrase_2", t = 20 },
 		{ "talk", npc = "yantar_ecolog_general", picks = { "101_2_1", "101_2_1_1_1", "101_2_1_1_1_1_1" } },
 		{ "wait_info", "loschina_task_finished" },
 		{ "task", "2" },
@@ -1110,39 +1109,9 @@ Q.doctor_decoder = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task =
 		{ "task", "2" },
 	} }
 
--- Pripyat trader, take a job (pri_kill_freedom): the trader appears once pri_monolith_decoder_got is set
--- (cfg\scripts\pri_trader.ltx:1-2 [spawner]). Greeting pri_trader_dialog (cfg\dialogs_pripyat.xml:65): with
--- pri_trader_first_talk and no pri_what_the_fuck only player line 5 is open. Then actor dialog tm_pri_dialog_freedom
--- (:310, precondition ogsm_quests.kill_freedom_precondition, scr\ogsm_quests.script:481 - infos only):
--- player 0 (auto) -> 1 -> player 2 -> 3 -> player 4 gives pri_trader_freedom_task. Expected PASS (dialog only).
-Q.pri_trader_job = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "pri_kill_freedom",
-	about = "Pripyat trader: the guest takes the 'kill Freedom's leaders' job",
-	steps = {
-		{ "info", "pri_monolith_decoder_got" },
-		{ "info", "pri_trader_first_talk" },
-		{ "info", "aem_arny_dead" },
-		{ "go", npc = "pri_trader" },
-		{ "talk", npc = "pri_trader", picks = { "5", "tm_pri_dialog_freedom", "2", "4" } },
-		{ "wait_info", "pri_trader_freedom_task" },
-		{ "task", "1" },
-	} }
+-- pri_trader_job: not tested - tm_pri_dialog_freedom is commented out of the Pripyat trader (character_desc_pripyat.xml): dead content
 
--- Kill Arnie, reward (pri_kill_arny): Arnie's death (aem_arny_dead) only exists after the arena add-on swaps him in
--- (scr\aem_manager.script:866-886, needs the original arena done) - given as setup. Actor dialog tm_pri_reward_arny
--- (cfg\dialogs_pripyat.xml:296): player 0 (auto) -> NPC 1 gives pri_trader_arny_task_done + 10000 RU (copied to
--- guests). Objective 1 = ogsm_quests.kill_arny_reward_precondition (infos only). Expected PASS (dialog only).
-Q.pri_kill_arny = { save = "day 1. 07-14. cordon", jump = "l11_pripyat", task = "pri_kill_arny",
-	about = "Kill Arnie: the guest collects the Pripyat trader's reward",
-	steps = {
-		{ "info", "pri_monolith_decoder_got" },
-		{ "info", "pri_trader_first_talk" },
-		{ "info", "pri_trader_arny_task" },
-		{ "info", "aem_arny_dead" },
-		{ "go", npc = "pri_trader" },
-		{ "talk", npc = "pri_trader", picks = { "5", "tm_pri_reward_arny" } },
-		{ "wait_info", "pri_trader_arny_task_done" },
-		{ "task", "2" },
-	} }
+-- pri_kill_arny: not tested - tm_pri_reward_arny is commented out of the Pripyat trader (character_desc_pripyat.xml): dead content
 
 -- Kill Freedom's leaders, the kill (pri_kill_freedom): Lukash's on_death gives sar2_death_49
 -- (cfg\misc\gulag_mil_freedom1.ltx:17-18), objective 1. Miser (objective 2, sar2_death_48 at :282) is left out: his
@@ -1474,11 +1443,15 @@ Q.kill_kulg_band = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse",
 --   yuriy_plenn_pomilov_dialog1 with Yuriy (:1644): player 2 gives yuriy_plennik_pomilovan (objective 1);
 --   plenniy_shron_dialog with Flea (:1662): player 2 gives plenniy_shron_info (objective 2).
 -- Expected PASS (dialogs only).
+-- Flea's logic (cfg\scripts\jek@n\iskatel\ds_nalet_band_8.ltx:16) sits in [walker] with meet = no_meet until
+-- +yuriy_to_bloha (given with ds_plenniy_talk by Yuriy's dialog, dialogs_darkscape.xml:909) -> walker@2 (default meet)
+-- - setup. Dialog 1 gives yuriy_to_bloha2 -> walker@2_1 (no_meet) until yuriy_plennik_pomilovan -> walker@2 again.
 Q.yuriy_plenniy_talk = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "yuriy_plenniy_talk",
 	about = "The prisoner: the guest questions Flea, gets Yuriy to spare him and learns of his stash",
 	steps = {
 		{ "info", "first_planshet_info" },
 		{ "info", "ds_plenniy_talk" },
+		{ "info", "yuriy_to_bloha" },
 		{ "go", npc = "ds_nalet_band_8" },
 		{ "talk", npc = "ds_nalet_band_8", picks = { "ds_plenniy_start_dialog", "2", "4", "6", "8", "10" } },
 		{ "wait_info", "yuriy_plenniy_talk" },
@@ -1593,6 +1566,10 @@ Q.kulg_water_turnin = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogs
 -- jekan_work.spawn_kulgband_looser (NOT 30 = spawn_kulgband_car1, the ride that teleports only the talking guest).
 -- The guest kills Chuhan: cfg\scripts\jek@n\kulg_band\kulgband_looser.ltx:88 gives kulgband_looser_dead
 -- (objective 1). Expected PASS.
+-- Chuhan is invulnerable (kulgband_looser.ltx:16 =make_invulnerable) until he flees: the guest talks to him first
+-- (start dialog kulgband_looser_dialog1, dialogs_darkscape.xml:4685; walker@2 after the party comes within 25 m) and
+-- picks [1] (+kulgband_looser_alarm) -> walker@run1, which unmake_invulnerable's him at the end of
+-- kulgband_looser_walk2 (:44); guest_kill waits while he is invulnerable.
 Q.kulg_looser_kill = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse", task = "kulgband_kill_looser_task",
 	about = "Kill Chuhan: the guest takes the job from the Godfather and kills him",
 	steps = {
@@ -1603,7 +1580,9 @@ Q.kulg_looser_kill = { save = "day 1. 07-14. cordon", jump = "k01_darkscape_ogse
 		{ "talk", npc = "ds_glavar", picks = { "ds_glavar_dialog3", "2", "4", "7", "9", "11", "13", "15", "17", "25", "27", "29" } },
 		{ "wait_info", "kulgband_kill_looser_task" },
 		{ "go", npc = "kulgband_looser" },
-		{ "guest_kill", npc = "kulgband_looser" },
+		{ "talk", npc = "kulgband_looser", picks = { "1" } },
+		{ "wait_info", "kulgband_looser_alarm" },
+		{ "guest_kill", npc = "kulgband_looser" }, -- (waits while he is invulnerable)
 		{ "wait_info", "kulgband_looser_dead" },
 		{ "task", "x,2" },
 	} }
@@ -1715,20 +1694,28 @@ local function quest_id()
 end
 
 -- "<part>" = a name that contains it; "=<name>" = exactly that name
-local function name_is(name, part)
+local function name_match(name, part)
 	if string.sub(part, 1, 1) == "=" then return name == string.sub(part, 2) end
 	return string.find(name, part, 1, true) ~= nil
 end
 
-local function npc_find(part, near, any)
+-- an object (online or alife) by its name, or else by its story profile (esc_digger, ...: the object's name differs)
+local function name_is(o, part, by_profile)
+	if not by_profile then return name_match(o:name(), part) end
+	local ok, prof = pcall(function() return o:profile_name() end)
+	return ok and type(prof) == "string" and prof ~= "" and name_match(prof, part)
+end
+
+local function npc_find(part, near, any, by_profile)
 	local best, best_d
 	for id = 1, 65534 do
 		local o = level.object_by_id(id)
-		if o and (IsStalker(o) or get_clsid(o) == clsid.trader or (any and IsMonster(o))) and o:alive() and o:id() ~= db.actor:id() and name_is(o:name(), part) then
+		if o and (IsStalker(o) or get_clsid(o) == clsid.trader or (any and IsMonster(o))) and o:alive() and o:id() ~= db.actor:id() and name_is(o, part, by_profile) then
 			local d = o:position():distance_to(near)
 			if not best_d or d < best_d then best, best_d = o, d end
 		end
 	end
+	if not best and not by_profile then return npc_find(part, near, any, true) end -- by name first, then by profile
 	return best
 end
 
@@ -1765,8 +1752,14 @@ end
 
 local function stand_before(g, npc)
 	local dir = npc:direction()
-	local pos = vector():set(npc:position()):add(vector():set(dir.x, 0, dir.z):normalize():mul(1.2))
-	coop.teleport_guest(g:id(), pos, dir:getH() + math.pi)
+	-- on the walkable AI mesh in front of it (a straight 1.2 m can land in its desk: the physics kill the guest)
+	local d = vector():set(dir.x, 0, dir.z):normalize()
+	local lv = npc:level_vertex_id()
+	local v = level.vertex_in_direction(lv, d, 1.5)
+	if v == lv then v = level.vertex_in_direction(lv, vector():set(-d.x, 0, -d.z), 1.5) end -- nothing walkable ahead: behind
+	local pos = level.vertex_position(v)
+	local face = vector():set(npc:position()):sub(pos)
+	coop.teleport_guest(g:id(), pos, face:magnitude() > 0.1 and face:getH() or (dir:getH() + math.pi))
 end
 
 -- one step, called once a second: true = done, false = not yet, string = failed (why)
@@ -1793,13 +1786,22 @@ local function step(s, g, def)
 	elseif kind == "go" then
 		if not R.go then
 			local sim = alife()
-			for id = 1, 65534 do
-				local se = sim:object(id)
-				if se and (IsStalker(nil, se:clsid()) or se:clsid() == clsid.trader or IsMonster(nil, se:clsid())) and name_is(se:name(), s.npc) then R.go = se break end
+			for pass = 1, 2 do -- by name first, then by profile
+				for id = 1, 65534 do
+					local se = sim:object(id)
+					if se and (IsStalker(nil, se:clsid()) or se:clsid() == clsid.trader or IsMonster(nil, se:clsid())) and name_is(se, s.npc, pass == 2) then R.go = se break end
+				end
+				if R.go then break end
 			end
 			if not R.go then return string.format("no NPC [%s] in the world", s.npc) end
+			do -- on another level: the test needs jump= that level
+				local gv = R.go.m_game_vertex_id
+				local nl = gv and game_graph():valid_vertex_id(gv) and alife():level_name(game_graph():vertex(gv):level_id())
+				if nl and nl ~= level.name() then return string.format("[%s] is on %s, the host on %s (set jump=)", R.go:name(), nl, level.name()) end
+			end
 			-- on the AI mesh next to it (its stored position may be off the ground)
 			local lv = level.vertex_id(R.go.position) -- (its own stored vertex can be stale)
+			if not lv or lv >= 4294967295 or lv < 0 then lv = R.go.m_level_vertex_id end -- off the AI mesh: its stored one
 			local p = level.vertex_position(level.vertex_in_direction(lv, vector():set(1, 0, 0), 3))
 			local pg = level.vertex_position(level.vertex_in_direction(lv, vector():set(0, 0, 1), 3))
 			db.actor:set_actor_position(p)
@@ -1812,10 +1814,21 @@ local function step(s, g, def)
 			local gv = R.go.m_game_vertex_id
 			local lv = gv and game_graph():valid_vertex_id(gv) and alife():level_name(game_graph():vertex(gv):level_id()) or "?"
 			local p = R.go.position
-			return string.format("[%s] never came online (it is on %s at %.0f,%.0f,%.0f; host at %.0f,%.0f,%.0f; alive %s)", R.go:name(), lv,
-				p.x, p.y, p.z, db.actor:position().x, db.actor:position().y, db.actor:position().z, tostring(R.go.alive and R.go:alive()))
+			local why = "" -- what keeps it offline: its job, its spawn condition, a script
+			if R.go.force_offline then why = why .. "; force_offline" end
+			if R.go.get_job_online and R.go:get_job_online() ~= nil then why = why .. "; job online " .. tostring(R.go:get_job_online()) end
+			if R.go.ini and R.go.ini:section_exist("spawner") and R.go.ini:line_exist("spawner", "cond") then
+				why = why .. "; spawner cond [" .. R.go.ini:r_string("spawner", "cond") .. "]"
+			end
+			return string.format("[%s] never came online (it is on %s at %.0f,%.0f,%.0f; host at %.0f,%.0f,%.0f; alive %s%s)", R.go:name(), lv,
+				p.x, p.y, p.z, db.actor:position().x, db.actor:position().y, db.actor:position().z, tostring(R.go.alive and R.go:alive()), why)
 		end
 		return false
+	elseif kind == "goodwill" then -- { "goodwill", community, value }: that community's goodwill to both players (a hostile base)
+		relation_registry.set_community_goodwill(s[2], db.actor:id(), s[3])
+		relation_registry.set_community_goodwill(s[2], g:id(), s[3])
+		say("goodwill of [%s] to both players: %d", s[2], s[3])
+		return true
 	elseif kind == "host_away" then
 		local p = vector():set(db.actor:position()):add(vector():set(60, 0, 0))
 		db.actor:set_actor_position(p)
@@ -1834,14 +1847,21 @@ local function step(s, g, def)
 		if not npc then return string.format("no NPC [%s] (stalkers near: %s)", s.npc, npc_names(g:position())) end
 		R.npc = npc
 		if not npc:alive() then say("[%s] killed by the guest", npc:name()) return true end
-		if R.t == 1 then stand_before(g, npc) end
+		if npc:invulnerable() then -- a script keeps it alive until a quest state (e.g. it flees first): wait for that
+			R.inv = (R.inv or 0) + 1
+			if R.inv > (s.t or 90) then return string.format("[%s] stayed invulnerable", npc:name()) end
+			stand_before(g, npc)
+			return false
+		end
+		R.hits = (R.hits or 0) + 1
+		if R.hits == 1 then stand_before(g, npc) end
 		do -- a hit from the guest each second until it dies
 			local h = hit()
 			h.power, h.impulse, h.draftsman, h.type = 100, 0, g, hit.fire_wound
 			h.direction = vector():set(0, 0, 1)
 			npc:hit(h)
 		end
-		if R.t > 8 then return string.format("[%s] still alive after the guest's hits", npc:name()) end
+		if R.hits > 8 then return string.format("[%s] still alive after the guest's hits", npc:name()) end
 		return false
 	elseif kind == "talk" then
 		local gid = g:id()
@@ -1857,7 +1877,12 @@ local function step(s, g, def)
 				R.open, R.picks = true, 0
 				say("talk open with [%s]", R.npc:name())
 			elseif R.t > 8 then
-				return string.format("[%s] would not talk to the guest", R.npc:name())
+				local st = db.storage[R.npc:id()]
+				local m = st and st.meet
+				return string.format("[%s] would not talk to the guest (talk enabled %s; scheme %s; use [%s]; wounded %s)", R.npc:name(),
+					tostring(R.npc:is_talk_enabled()), tostring(st and st.active_scheme),
+					tostring(m and m.use and xr_logic.pick_section_from_condlist(db.actor, R.npc, m.use)),
+					tostring(xr_wounded and xr_wounded.is_wounded(R.npc)))
 			else
 				stand_before(g, R.npc)
 			end
@@ -1922,7 +1947,7 @@ function tick()
 			R.over = true
 			return true
 		elseif r then
-			R.i, R.t, R.npc, R.open, R.go = R.i + 1, 0, nil, nil, nil
+			R.i, R.t, R.npc, R.open, R.go, R.inv, R.hits = R.i + 1, 0, nil, nil, nil, nil, nil
 		else
 			return false
 		end

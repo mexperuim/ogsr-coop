@@ -10,6 +10,8 @@
 #include "character_info.h"
 #include "relation_registry.h"
 #include "ai_space.h"
+#include "script_engine.h"
+#include "coop_names.h"
 #include "alife_simulator.h"
 #include "alife_registry_container.h"
 #include "script_game_object.h"
@@ -256,6 +258,14 @@ void CActor::RunTalkDialog(CInventoryOwner* talk_partner)
         extern void coop_notice(LPCSTR text);
         coop_notice("Your partner is talking to someone.");
         return;
+    }
+    // COOP: the NPC's meet keeps talk on for an unarmed guest while the host has a gun out - the host's own refusal
+    if (this == Actor() && *coop_mode())
+    {
+        luabind::functor<bool> ok;
+        CGameObject* GO = smart_cast<CGameObject*>(talk_partner);
+        if (GO && ai().script_engine().functor<bool>("coop_zones.host_armed_talk_ok", ok) && !ok(GO->lua_game_object()))
+            return;
     }
     //предложить поговорить с нами
     if (talk_partner->OfferTalk(this))

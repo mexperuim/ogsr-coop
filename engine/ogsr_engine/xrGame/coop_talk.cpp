@@ -441,6 +441,7 @@ bool coop_talk_capture_iconed(LPCSTR text, LPCSTR texture, const Frect& rect, LP
 // guest
 
 static bool g_open = false;
+static bool g_opening = false; // guest: inside the ctkOpen handling
 static u16 g_npc = 0xffff;
 static xr_vector<std::pair<shared_str, shared_str>> g_choices;
 
@@ -512,10 +513,19 @@ void coop_talk_guest_receive(NET_Packet& P)
         Actor()->CInventoryOwner::StartTalk(N, false);
         N->CInventoryOwner::StartTalk(Actor(), false);
         const bool shown = sp->TalkMenu && sp->TalkMenu->IsShown();
+        g_opening = true; // a window hidden while ours opens (the menu toggle) does not end the talk on the host
         if (shown) // (StartTalk toggles: it would close a talk window that is already up)
             sp->TalkMenu->InitTalkDialog();
         else
+        {
             sp->StartTalk();
+            if (sp->TalkMenu && !sp->TalkMenu->IsShown()) // it was still on the menu stack (a long frame): toggled off - again
+            {
+                Msg("* COOP talk: the talk window toggled off while opening - opened again");
+                sp->StartTalk();
+            }
+        }
+        g_opening = false;
         Msg("* COOP talk: guest window open with [%u]%s", npc, shown ? " (it was up already)" : "");
     }
     const u8 n = P.r_u8();
@@ -580,7 +590,7 @@ void coop_talk_guest_pick(const shared_str& value)
 
 void coop_talk_guest_closed()
 {
-    if (!g_open)
+    if (!g_open || g_opening)
         return;
     g_open = false;
     if (CInventoryOwner* N = npc_of(g_npc))

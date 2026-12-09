@@ -557,6 +557,10 @@ void coop_tasks_client_receive_list(NET_Packet& P)
     {
         g_initial_done = true;
         Msg("* COOP: quest: guest holds the host's %u tasks", u32(g_list.size()));
+        if (strstr(Core.Params, "-coop_trace") && Actor()) // the first full list: each task's states (later ones log on change)
+            for (auto& e : g_list)
+                if (CGameTask* t = find_keyed(Actor()->GameTaskManager().GameTasks(), e.first))
+                    Msg("* COOP: quest: guest [%s] states %s", sz(e.first), state_str(t));
     }
     guest_sync_markers_and_active();
 }

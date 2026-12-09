@@ -169,7 +169,7 @@ $AllParts = [ordered]@{
     outfit = @{ Host = @("-coop_test_outfit"); Guest = @("-coop_test_outfit") }  # guest puts on an outfit: both machines show its model
     marks  = @{ Host = @("-coop_test_marks"); Guest = @("-coop_test_marks") }  # shared map markers: add / rename / remove both ways
     names  = @{ Host = @(); Guest = @("-coop_name", "Tester_One") }  # guest joins under its own name (claimed with its key). NOTE: saves that name as the guest's default (coop_identity.ltx)
-    qt     = @{ Host = @("-coop_test_lua", "qt"); Guest = @() }               # one quest test (-Quest <id>, coop_qtest.script): the guest does the quest step, the quest moves on; the guest PDA mirrors it
+    qt     = @{ Host = @("-coop_test_lua", "qt", "-coop_test_god"); Guest = @("-coop_test_god") }               # one quest test (-Quest <id>, coop_qtest.script): the guest does the quest step, the quest moves on; the guest PDA mirrors it
     quest  = @{ Host = @("-coop_test_quest"); Guest = @() }                    # host gets + finishes a 2-step quest; guest's PDA mirrors it
 }
 if ($Only) { $Tests = @($Only) }

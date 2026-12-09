@@ -410,13 +410,18 @@ function Cmeet_manager:process_use()
 		t = xr_logic.pick_section_from_condlist(db.actor, self.npc, self.a.use_wpn)
 		if t == "false" then
 			self.disable_talk_weapon = true
+			-- COOP: the host's gun must not shut the NPC up for an unarmed guest: talk stays as without it, and the
+			-- engine refuses the armed host's own talk (CActor::RunTalkDialog -> coop_zones.host_armed_talk_ok)
+			if coop and coop.mode() == "host" then
+				t = xr_logic.pick_section_from_condlist(db.actor, self.npc, self.a.use)
+			end
 		end
 	else
 		t = xr_logic.pick_section_from_condlist(db.actor, self.npc, self.a.use)
 		self.disable_talk_weapon = false
-	end	
-	-- проверка по дистанции
-	if (is_talking and self.npc:position():distance_to_sqr(db.actor:position()) > 9) and
+	end
+	-- проверка по дистанции (COOP: the host's player's - not when the NPC talks to a guest)
+	if (is_talking and db.actor:is_talking() and self.npc:position():distance_to_sqr(db.actor:position()) > 9) and
 		t ~= "self"
 	then
 		self.npc:stop_talk()

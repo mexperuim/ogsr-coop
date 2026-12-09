@@ -9,6 +9,14 @@ Results: PASS / KNOWN (fails on a gap the test names in `known = "..."`) / FAIL 
 `_appdata_\coop_questtest_last.txt`. `-Only a,b` runs some; `-List` lists them. Add quests in play order.
 A test that fails on an NPC it can't find logs the stalkers near the guest - pick the name from that list.
 
+2026-12-09 full run (85 tests): 0 FAIL, 56 PASS, 29 KNOWN. Every KNOWN is one gap class: the quest's check looks in
+the host's bag only (`db.actor:object(...)` / host-only callbacks), so an item the GUEST carries never ticks the step.
+Fixing that class (route item checks through both players) turns those 29 into PASS - the obvious next job.
+Real bugs the suite found and fixed: host's drawn weapon made NPCs refuse talk to everyone (xr_meet use_wpn ->
+use in host mode + RunTalkDialog check); the guest's talk was cut when the HOST stood >3 m from the NPC (xr_meet);
+guest talk window toggled itself shut after a long frame and ended the talk (coop_talk.cpp g_opening).
+Test-only: `-coop_test_god` (no player dies, guests too on the host); `goodwill` step; NPC match by profile name.
+
 # >>> 2026-12-06 - CO-OP 1.9.1 RELEASED <<<
 
 v1.9.1 tagged and on GitHub (network version 10, joins 1.9). New since 1.9: first-person smoking (coop_items.ltx

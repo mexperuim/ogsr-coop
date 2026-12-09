@@ -20,7 +20,11 @@
 #define MAX_SATIETY 1.0f
 #define START_SATIETY 0.5f
 
-BOOL GodMode() { return psActorFlags.test(AF_GODMODE); }
+BOOL GodMode()
+{
+    static const bool test_god = !!strstr(Core.Params, "-coop_test_god"); // COOP quest tests: no player dies (on the host: guests too)
+    return psActorFlags.test(AF_GODMODE) || test_god;
+}
 
 CActorCondition::CActorCondition(CActor* object) : inherited(object)
 {

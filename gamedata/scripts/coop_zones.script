@@ -692,6 +692,15 @@ end
 -- a guest with a weapon out asks to talk (host, coop_talk): the same rule as for the host's player (xr_meet:
 -- companions don't mind; otherwise the NPC's meet "use_wpn" decides, "false" = refuses). A refusal makes the NPC
 -- say its "put your weapon away" line. Returns true when the NPC will talk.
+-- engine (CActor::RunTalkDialog, host): the host's player with a gun out - may it talk? xr_meet keeps talk enabled for
+-- the unarmed guest, so the use_wpn refusal for the host is checked here
+function host_armed_talk_ok(npc)
+	if not coop or coop.mode() ~= "host" or not db.actor then return true end
+	local it = db.actor:active_item()
+	if not it or not it:is_weapon() or it:is_binoculars() then return true end
+	return armed_talk_ok(npc)
+end
+
 function armed_talk_ok(npc)
 	if xr_companion and xr_companion.is_companion(npc:id()) then return true end
 	local st = db.storage[npc:id()] and db.storage[npc:id()].meet
