@@ -164,6 +164,21 @@ u32 coop_names_claim(LPCSTR name, LPCSTR key, bool in_use)
         return ckBadName;
     if (in_use)
         return ckNameInUse;
+    // co-op (2026-12-09 security review): the key goes into coop_names.ltx as a value -- a key carrying a line break
+    // could write its own sections ("Duplicate section" on every later join) or forge another name's claim. Keys are
+    // made as hex (coop_identity.ltx, 16 digits); anything else is treated as no key at all.
+    if (key && *key)
+    {
+        const size_t n = xr_strlen(key);
+        bool hex = n <= 64;
+        for (size_t i = 0; hex && i < n; ++i)
+            hex = isxdigit((unsigned char)key[i]) != 0;
+        if (!hex)
+        {
+            Msg("! COOP: [%s] sent a malformed name key - treated as none", name);
+            key = nullptr;
+        }
+    }
     string_path p;
     ltx_path(p, "coop_names.ltx");
     CInifile ini(p, FALSE, TRUE, TRUE); // read + write back

@@ -443,7 +443,7 @@ void CWeaponMagazined::ReloadMagazine()
     // a guest's only launcher grenade, so the guest's own reload found nothing and loaded nothing.)
     const bool coop_replay = !Local() && H_Parent() && smart_cast<CActor*>(H_Parent());
 
-    if (m_set_next_ammoType_on_reload != u32(-1))
+    if (m_set_next_ammoType_on_reload != u32(-1) && m_set_next_ammoType_on_reload < m_ammoTypes.size()) // (co-op: in range)
     {
         m_ammoType = m_set_next_ammoType_on_reload;
         m_set_next_ammoType_on_reload = u32(-1);

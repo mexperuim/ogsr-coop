@@ -106,6 +106,13 @@ BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
     const auto wgl = smart_cast<CSE_ALifeItemWeaponMagazinedWGL*>(DC);
     m_ammoType2 = m_ammoType2 > 0 ? m_ammoType2 : wgl->ammo_type2;
     iAmmoElapsed2 = iAmmoElapsed2 > 0 ? iAmmoElapsed2 : wgl->a_elapsed2;
+    if (!wgl->m_bGrenadeMode) // (co-op security audit: indexes from a guest's update; grenade mode checks below)
+    {
+        if (m_ammoType >= m_ammoTypes.size())
+            m_ammoType = 0;
+        if (m_ammoType2 >= m_ammoTypes2.size())
+            m_ammoType2 = 0;
+    }
 
     // Msg("~~[%s][%s] net_Spawn", __FUNCTION__, this->Name());
 
@@ -118,6 +125,11 @@ BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
         iMagazineSize = 1;
 
         m_ammoTypes.swap(m_ammoTypes2);
+        // (co-op security audit: indexes that came from a guest's update - each must fit the list it now indexes)
+        if (m_ammoType >= m_ammoTypes.size())
+            m_ammoType = 0;
+        if (m_ammoType2 >= m_ammoTypes2.size())
+            m_ammoType2 = 0;
 
         // reloading
         m_DefaultCartridge.Load(*m_ammoTypes[m_ammoType], u8(m_ammoType));

@@ -193,10 +193,35 @@ void CGameObject::OnEvent(NET_Packet& P, u16 type)
     }
     break;
     case GE_DESTROY: {
+        // co-op (security audit 2026-12-09): a destroy from the network for an object something still holds left the
+        // holder's inventory (slots, belt, m_all) or the children's Parent pointing at freed memory - used on the next
+        // frame. The server always rejects first; when it did not (a malicious host), do the reject here.
+        auto reject_from = [](CGameObject* holder, CObject* item) {
+            NET_Packet R;
+            R.w_u16(item->ID());
+            R.w_u8(1); // just before destroy
+            R.r_pos = 0;
+            holder->OnEvent(R, GE_OWNERSHIP_REJECT);
+        };
+        xr_vector<CObject*> children;
+        for (u32 i = 0; i < Level().Objects.o_count(); ++i)
+            if (CObject* O = Level().Objects.o_get_by_iterator(i); O && O != this && O->H_Parent() == this)
+                children.push_back(O);
+        for (CObject* O : children)
+        {
+            Msg("! GE_DESTROY for [%d][%s] while it still holds [%d][%s] - rejected first", ID(), cName().c_str(), O->ID(), O->cName().c_str());
+            reject_from(this, O);
+            if (O->H_Parent() == this)
+                O->H_SetParent(nullptr, TRUE);
+        }
         if (H_Parent())
         {
             Msg("GE_DESTROY arrived, but H_Parent() exist. object[%d][%s] parent[%d][%s] [%d]", ID(), cName().c_str(), H_Parent()->ID(), H_Parent()->cName().c_str(),
                 Device.dwFrame);
+            if (CGameObject* holder = smart_cast<CGameObject*>(H_Parent()))
+                reject_from(holder, this);
+            if (H_Parent())
+                H_SetParent(nullptr, TRUE);
         }
         if (!Level().is_removing_objects())
         {

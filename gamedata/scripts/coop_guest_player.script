@@ -753,6 +753,8 @@ function stash_test_update()
 	if st_step == 0 then
 		st_step = 1
 		st_tr0 = st_count("treasure_item")
+		-- something to put in: a kit may hold only weapons, ammo and devices
+		alife():create("bread", db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
 		coop.guest_ask("stash_place", "")
 		log1("* COOP: test stash: set a backpack down")
 	elseif st_step == 1 then

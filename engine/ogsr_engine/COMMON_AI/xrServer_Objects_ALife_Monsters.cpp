@@ -1206,8 +1206,18 @@ void CSE_ALifeCreatureActor::UPDATE_Read(NET_Packet& tNetPacket)
     ////////////// Import dead body ////////////////////
     Msg("A mi ni hera tut ne chitaem (m_u16NumItems == %d)", m_u16NumItems);
     {
+        // co-op (security audit 2026-12-09): the size came from the network - up to ~16 MB copied into a 1 KB buffer
+        // (a heap overflow a remote player could aim). Co-op never sends dead-body data (m_u16NumItems is 0 or 1):
+        // anything that does not fit is a malformed update - read nothing more of it.
         m_BoneDataSize = tNetPacket.r_u8();
-        u32 BodyDataSize = 24 + m_BoneDataSize * m_u16NumItems;
+        const u32 BodyDataSize = 24 + u32(m_BoneDataSize) * u32(m_u16NumItems);
+        if (BodyDataSize > sizeof(m_DeadBodyData) || BodyDataSize > tNetPacket.r_elapsed())
+        {
+            tNetPacket.r_overflow = true;
+            tNetPacket.r_pos = tNetPacket.B.count;
+            m_u16NumItems = 0;
+            return;
+        }
         tNetPacket.r(m_DeadBodyData, BodyDataSize);
     };
 };

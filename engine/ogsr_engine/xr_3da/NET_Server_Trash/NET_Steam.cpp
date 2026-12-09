@@ -183,6 +183,8 @@ struct Bridge
     sockaddr_in guest_client{}; // guest: where the ENet client is (learned from its first datagram)
     bool guest_client_known = false;
     std::map<u64, SOCKET> peers; // host: one local socket per Steam peer (the ENet server sees each as its own address)
+    std::map<u64, u64> peer_heard; // host: when each peer was last heard from, as a running count of datagrams (not time)
+    u64 heard_count{};
     std::thread worker;
     std::atomic<bool> stop{false};
     SOCKET fake_sock = INVALID_SOCKET; // -coop_steam_fake: the stand-in for Steam
@@ -224,7 +226,19 @@ struct Bridge
         if (it != peers.end())
             return it->second;
         if (peers.size() >= 8)
-            return INVALID_SOCKET;
+        {
+            // security review 2026-12-09: peers were never let go unless Steam reported a failed session - eight Steam
+            // ids that came and went and nobody else could join through Steam. The ENet server has only four player
+            // slots, so with eight bridges at least four are dead: the one heard from least recently goes.
+            u64 quiet = 0, least = ~0ull;
+            for (auto& [pid, heard] : peer_heard)
+                if (heard < least)
+                    least = heard, quiet = pid;
+            if (!quiet)
+                return INVALID_SOCKET;
+            Msg("* STEAM: every bridge in use - letting go of the quietest peer [%llu]", quiet);
+            drop_peer(quiet);
+        }
         SOCKET s = local_socket();
         if (s == INVALID_SOCKET)
             return s;
@@ -245,6 +259,7 @@ struct Bridge
             return;
         closesocket(it->second);
         peers.erase(it);
+        peer_heard.erase(id);
     }
 
     void callbacks(int pipe)
@@ -297,6 +312,8 @@ struct Bridge
         if (host)
         {
             SOCKET s = peer_socket(id);
+            if (s != INVALID_SOCKET)
+                peer_heard[id] = ++heard_count;
             if (s != INVALID_SOCKET)
                 send(s, (const char*)data, size, 0);
         }
