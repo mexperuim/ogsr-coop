@@ -437,11 +437,29 @@ public:
         A.mul(s);
     }
 
-    IC void r_stringZ(LPSTR S)
+    // Co-op (2026-12-09 security review): a string read into a fixed buffer is cut to the buffer, never past it.
+    // The old r_stringZ(LPSTR) copied whatever length the packet carried -- a remote player could overflow
+    // string256 etc. on the stack. Taking the array by reference lets the compiler pass its size; a caller with a
+    // bare pointer no longer compiles, so every such reader has to say how big its buffer is (r_stringZ(p, size)).
+    template <size_t N>
+    IC void r_stringZ(char (&S)[N])
+    {
+        r_stringZ(S, N);
+    }
+
+    IC void r_stringZ(LPSTR S, size_t cap)
     {
         const u32 len = r_strlen_safe();
-        r(S, len + 1);
-        S[len] = 0;
+        if (!cap)
+        {
+            r_advance(len + 1);
+            return;
+        }
+        const u32 keep = len < cap - 1 ? len : (u32)(cap - 1);
+        if (keep)
+            r(S, keep);
+        S[keep] = 0;
+        r_advance(len + 1 - keep); // the rest of the string and its terminator
     }
 
     IC void r_stringZ(xr_string& dest)

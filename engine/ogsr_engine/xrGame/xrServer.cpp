@@ -412,7 +412,11 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 
     VERIFY(verify_entities());
     xrClientData* CL = ID_to_client(sender);
-    R_ASSERT2(CL, make_string("packet type [%d]", type).c_str());
+    if (!CL) // co-op: the peer was refused or left before its request was handled
+    {
+        csPlayers.Leave();
+        return 0;
+    }
 
     switch (type)
     {
@@ -437,6 +441,38 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 }
 
 extern float g_fCatchObjectTime;
+// Co-op (2026-12-09 security review) -----------------------------------------------------------------------------
+// The engine's message handlers below were written for the host's own game: nothing checked who sent a message, so
+// any guest could save the game to any path, force loads, or crash the host with a host-only message. A guest's game
+// only ever sends the types listed here; the host drops anything else from a guest. Every distinct type a guest sends
+// is logged once per session, so a type this list forgot shows up in the log ("DROPPED") instead of failing silently.
+// -coop_net_survey (tests only): log what would be dropped, drop nothing -- to check these lists against real play
+bool coop_net_survey()
+{
+    static const bool on = !!strstr(Core.Params, "-coop_net_survey");
+    return on;
+}
+
+static bool coop_guest_msg_ok(u16 type, xrClientData* CL)
+{
+    bool ok = false;
+    switch (type)
+    {
+    case M_UPDATE:
+    case M_EVENT:
+    case M_EVENT_PACK:
+    case M_CLIENTREADY:
+    case M_CLIENT_REQUEST_CONNECTION_DATA:
+    case M_CHANGE_LEVEL:
+    case M_COOP_TRADE: ok = true; break;
+    }
+    static xr_set<u16> seen;
+    if (seen.insert(type).second)
+        Msg("%s COOP net: guest [%s] sends message type %u%s", ok ? "*" : "!", CL->name.c_str(), type,
+            ok ? "" : coop_net_survey() ? " - would be DROPPED (survey: allowed)" : " - DROPPED (a guest never sends it)");
+    return ok || coop_net_survey();
+}
+
 u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadcasting with "flags" as returned
 {
     u16 type;
@@ -446,6 +482,14 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 
     VERIFY(verify_entities());
     xrClientData* CL = ID_to_client(sender);
+
+    // Co-op: a message from a peer with no client record (refused, or already gone) is not handled at all -- the
+    // handlers assume a client and crashed on it. A guest may only send what a guest's game sends.
+    if (!CL || (!CL->flags.bLocal && !coop_guest_msg_ok(type, CL)))
+    {
+        csPlayers.Leave();
+        return 0;
+    }
 
     switch (type)
     {
@@ -471,7 +515,11 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
         while (!P.r_eof())
         {
             tmpP.B.count = P.r_u8();
+            if (!tmpP.B.count) // an empty entry: r() would assert (co-op: a guest could crash the host with one byte)
+                break;
             P.r(&tmpP.B.data, tmpP.B.count);
+            if (P.r_overflow) // the entry runs past the message
+                break;
 
             OnMessage(tmpP, sender);
         }

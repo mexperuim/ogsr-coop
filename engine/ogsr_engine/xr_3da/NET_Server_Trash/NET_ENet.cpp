@@ -547,7 +547,13 @@ bool XRNetServer::Listen(u16 port, IXRNetServerSink* sink)
 
     ENetHost* host = enet_host_create(&addr, 4, kChannelCount, 0, 0);
     if (host)
+    {
         host->checksum = enet_crc32; // integrity: corrupted datagrams are dropped by the transport (and resent)
+        // co-op (2026-12-09 security review): ENet's defaults let any peer -- before the handshake, a stranger too --
+        // make the host hold 32 MB per message and 32 MB of queued data. No co-op message is bigger than one packet.
+        host->maximumPacketSize = XRNET_MAX_PACKET;
+        host->maximumWaitingData = 4 * 1024 * 1024;
+    }
     if (!host)
     {
         Msg("! XRNET: can't listen on port [%u]", port);

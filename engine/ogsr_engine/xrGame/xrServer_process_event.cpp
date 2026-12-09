@@ -12,6 +12,101 @@
 
 #pragma todo("KRodin: заменить на прямые вызовы вместо этих всратых ивентов!")
 
+// Co-op (2026-12-09 security review) -----------------------------------------------------------------------------
+// The handlers in Process_event were written for the host's own game and trust the sender completely: a guest could
+// hit or kill anyone in another player's name, move or teleport any object, take items out of any inventory, or
+// crash the host with an unknown event. A guest's events may only act on the guest's own actor or what it carries
+// (or an object the server already counts as the guest's, e.g. its thrown grenade); its hits must name itself (or
+// its weapon) as the attacker. Every distinct (event, verdict) a guest sends is logged once, so a legitimate event
+// this check forgot shows up as "DROPPED" in the host's log. -coop_net_survey logs without dropping (tests only).
+extern bool coop_net_survey();
+
+bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16 destination)
+{
+    xrClientData* CL = ID_to_client(sender);
+    if (!CL)
+        return false; // a peer with no client record: nothing to act for
+    if (CL->flags.bLocal)
+        return true; // the host's own game
+
+    const u16 me = CL->owner ? CL->owner->ID : u16(-1);
+    // the guest's actor, something it carries (any depth), or an object the server already gives to this guest
+    auto own = [&](u16 id) -> bool {
+        for (int depth = 0; id != u16(-1) && depth < 8; ++depth)
+        {
+            if (id == me)
+                return true;
+            CSE_Abstract* e = game->get_entity_from_eid(id);
+            if (!e)
+                return false;
+            if (e->owner == CL)
+                return true;
+            id = e->ID_Parent;
+        }
+        return false;
+    };
+
+    bool known = true;
+    bool ok = false;
+    LPCSTR why = "";
+    switch (type)
+    {
+    case GE_HIT: {
+        // the target may be anyone; the attacker named in the hit must be this guest (or its weapon)
+        const u32 pos = P.r_tell();
+        const u16 who = P.r_u16();
+        const u16 weapon = P.r_u16();
+        P.r_seek(pos);
+        ok = own(who) || (who == u16(-1) && own(weapon));
+        why = "the hit names another attacker";
+    }
+    break;
+    case GE_INFO_TRANSFER:
+    case GE_WPN_STATE_CHANGE:
+    case GEG_PLAYER_ATTACH_HOLDER:
+    case GEG_PLAYER_DETACH_HOLDER:
+    case GEG_PLAYER_ACTIVATEARTEFACT:
+    case GEG_PLAYER_ITEM2SLOT:
+    case GEG_PLAYER_ITEM2BELT:
+    case GEG_PLAYER_ITEM2RUCK:
+    case GE_GRENADE_EXPLODE:
+    case GE_TRADE_BUY:
+    case GE_OWNERSHIP_TAKE:
+    case GE_TRANSFER_TAKE:
+    case GE_TRADE_SELL:
+    case GE_OWNERSHIP_REJECT:
+    case GE_TRANSFER_REJECT:
+    case GE_LAUNCH_ROCKET:
+    case GE_DESTROY:
+    case GE_TRANSFER_AMMO:
+    case GE_ASSIGN_KILLER:
+    case GE_CHANGE_VISUAL:
+    case GE_DIE:
+    case GE_CHANGE_POS:
+    case GE_TELEPORT_OBJECT:
+    case GE_ADD_RESTRICTION:
+    case GE_REMOVE_RESTRICTION:
+    case GE_REMOVE_ALL_RESTRICTIONS:
+    case GE_FREEZE_OBJECT:
+        // taking / dropping / using / changing: only on the guest itself or what it carries
+        ok = own(destination);
+        why = "it acts on an object that is not the guest's";
+        break;
+    default:
+        known = false;
+        why = "an event type the host does not take from guests";
+        break;
+    }
+
+    // log each distinct (event, verdict) once per session
+    static xr_set<u32> seen;
+    if (seen.insert(u32(type) << 1 | u32(ok)).second)
+        Msg("%s COOP net: guest [%s] sends event %u to [%u]%s%s", ok ? "*" : "!", CL->name.c_str(), type, destination,
+            ok ? "" : coop_net_survey() ? " - would be DROPPED (survey: allowed): " : " - DROPPED: ", ok ? "" : why);
+    (void)known;
+    return ok || coop_net_survey();
+}
+
 void xrServer::Process_event(NET_Packet& P, ClientID sender)
 {
 #ifdef SLOW_VERIFY_ENTITIES
@@ -29,6 +124,9 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
     // read generic info
     P.r_u16(type);
     P.r_u16(destination);
+
+    if (!coop_guest_event_ok(P, sender, type, destination))
+        return;
 
     CSE_Abstract* receiver = game->get_entity_from_eid(destination);
     if (receiver)

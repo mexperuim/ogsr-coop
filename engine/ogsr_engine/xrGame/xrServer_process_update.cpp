@@ -46,6 +46,13 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 
             if ((P.r_tell() - _pos) != size)
             {
+                if (!CL->flags.bLocal)
+                {
+                    // co-op: a guest's update that doesn't match its size used to stop the host (Debug.fatal below);
+                    // the rest of this message can't be trusted -- drop it, as the guest side does (Level_network.cpp)
+                    Msg("! COOP net: guest [%s] sent a malformed update for [%u] - dropped", CL->name.c_str(), ID);
+                    break;
+                }
                 string16 tmp;
                 CLSID2TEXT(E->m_tClassID, tmp);
                 Debug.fatal(DEBUG_INFO, "Beer from the creator of '%s'", tmp);
