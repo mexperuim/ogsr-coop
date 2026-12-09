@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "../../coop_trade.h"
+#include "../../../coop_trade.h"
 #include "base_monster.h"
 #include "../anti_aim_ability.h"
 #include "../../../actor.h"
