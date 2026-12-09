@@ -468,7 +468,7 @@ bool CWeaponShotgun::HaveCartridgeInInventory(u8 cnt)
     if (!m_pCurrentInventory)
         return false;
 
-    if (m_set_next_ammoType_on_reload != u32(-1))
+    if (m_set_next_ammoType_on_reload != u32(-1) && m_set_next_ammoType_on_reload < m_ammoTypes.size()) // (co-op: in range)
     {
         m_ammoType = m_set_next_ammoType_on_reload;
         m_set_next_ammoType_on_reload = u32(-1);
@@ -501,7 +501,7 @@ bool CWeaponShotgun::HaveCartridgeInInventory(u8 cnt)
 
 u8 CWeaponShotgun::AddCartridge(u8 cnt)
 {
-    if (m_set_next_ammoType_on_reload != u32(-1))
+    if (m_set_next_ammoType_on_reload != u32(-1) && m_set_next_ammoType_on_reload < m_ammoTypes.size()) // (co-op: in range)
     {
         m_ammoType = m_set_next_ammoType_on_reload;
         m_set_next_ammoType_on_reload = u32(-1);

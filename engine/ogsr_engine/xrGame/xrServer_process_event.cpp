@@ -69,16 +69,31 @@ bool xrServer::coop_guest_event_ok(NET_Packet& P, ClientID sender, u16 type, u16
     case GEG_PLAYER_ITEM2SLOT:
     case GEG_PLAYER_ITEM2BELT:
     case GEG_PLAYER_ITEM2RUCK:
-    case GE_GRENADE_EXPLODE:
     case GE_TRADE_BUY:
     case GE_OWNERSHIP_TAKE:
     case GE_TRANSFER_TAKE:
     case GE_TRADE_SELL:
     case GE_OWNERSHIP_REJECT:
     case GE_TRANSFER_REJECT:
-    case GE_LAUNCH_ROCKET:
+    case GE_LAUNCH_ROCKET: {
+        // (security audit 2026-12-09) what moves must be an item - or a rocket/grenade under the guest's own weapon.
+        // Taking an NPC, a player or a car re-parented it under the guest and crashed the host (null casts).
+        const u32 pos = P.r_tell();
+        const u16 id_entity = P.r_u16();
+        P.r_seek(pos);
+        CSE_Abstract* e = game->get_entity_from_eid(id_entity);
+        CSE_Abstract* d = game->get_entity_from_eid(destination);
+        const bool item = e && smart_cast<CSE_ALifeInventoryItem*>(e);
+        const bool body = e && (smart_cast<CSE_ALifeCreatureAbstract*>(e) || smart_cast<CSE_ALifeCar*>(e) || smart_cast<CSE_ALifeHelicopter*>(e));
+        if (destination == me)
+            ok = item;
+        else
+            ok = own(destination) && d && smart_cast<CSE_ALifeItemWeapon*>(d) && e && !body;
+        why = "it moves something that is not an item, or into something that is not the guest or its weapon";
+    }
+    break;
+    case GE_GRENADE_EXPLODE:
     case GE_DESTROY:
-    case GE_TRANSFER_AMMO:
     case GE_ASSIGN_KILLER:
     case GE_CHANGE_VISUAL:
     case GE_DIE:

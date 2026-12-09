@@ -523,6 +523,9 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
             P.r(&tmpP.B.data, tmpP.B.count);
             if (P.r_overflow) // the entry runs past the message
                 break;
+            // a pack inside a pack: each level put 8 KB on the stack - deep enough, it ran out (security audit)
+            if (tmpP.B.count >= 2 && *(const u16*)tmpP.B.data == M_EVENT_PACK)
+                continue;
 
             OnMessage(tmpP, sender);
         }

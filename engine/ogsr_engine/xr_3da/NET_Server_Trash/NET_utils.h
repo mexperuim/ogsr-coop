@@ -9,6 +9,9 @@ constexpr u32 NET_PacketSizeLimit = 8192;
 struct NET_Buffer
 {
     BYTE data[NET_PacketSizeLimit];
+    // co-op (security audit 2026-12-09): the fixed-size readers (r_u64, r_vec4...) read at r_pos before checking it;
+    // at the very end of a full buffer that ran up to 16 bytes past data[]. This keeps such a read inside the packet.
+    BYTE pad_after_data[16]{};
     u32 count;
 };
 
@@ -210,7 +213,11 @@ public:
     {
         R_ASSERT(pos < NET_PacketSizeLimit);
         //ASSERT_FMT_DBG(pos < B.count, "!![%s] pos: [%u], B.count: [%u]", __FUNCTION__, pos, B.count);
-
+        if (pos > B.count) // co-op (security audit): never past the message - flagged, like any read past its end
+        {
+            r_overflow = true;
+            pos = B.count;
+        }
         r_pos = pos;
     }
     IC u32 r_tell() { return r_pos; }
@@ -233,7 +240,7 @@ public:
         r_pos += count;
     }
     IC BOOL r_eof() { return r_pos >= B.count; }
-    IC u32 r_elapsed() { return B.count - r_pos; }
+    IC u32 r_elapsed() { return r_pos < B.count ? B.count - r_pos : 0; } // (co-op: never wraps around)
     IC void r_advance(u32 size)
     {
         if (r_pos + size > B.count)
