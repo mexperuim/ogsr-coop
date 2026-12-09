@@ -718,6 +718,8 @@ Q.rg6_found = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_fre
 		{ "task", "x,x,x,2" },
 	} }
 
+-- (Since the guest-items fix the task sees the guest's RG-6 and gives mil_svoboda_rg6_gain, so the greeting takes
+-- phrase 3 -> 31 -> 311, which hands the RG-6 over and gives bar_svoboda_rg6_done.)
 -- RG-6 turn-in to Voronin: greeting bar_dolg_leader_start takes dummy 1 (bar_dialogs.dont_have_rg6 is true while
 -- mil_svoboda_rg6_gain is missing, scr\bar_dialogs.script:204-206) -> 11; then actor dialog
 -- bar_dolg_leader_quest_rg6_finish (cfg\dialogs_bar.xml:4770): precondition have_rg6 = first_speaker:object
@@ -728,7 +730,7 @@ Q.rg6_turnin = { save = "day 1. 07-14. cordon", jump = "l05_bar", task = "mil_fr
 		{ "info", "bar_svoboda_rg6_start" },
 		{ "guest_item", "mil_m202" },
 		{ "go", npc = "bar_dolg_leader" },
-		{ "talk", npc = "bar_dolg_leader", picks = { "bar_dolg_leader_quest_rg6_finish" } },
+		{ "talk", npc = "bar_dolg_leader", picks = { "311" } },
 		{ "wait_info", "bar_svoboda_rg6_done" },
 		{ "task", "2" },
 	} }
