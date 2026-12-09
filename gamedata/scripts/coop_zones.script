@@ -31,6 +31,52 @@ function hit_guest(g, power, hit_type)
 	g:hit(h)
 end
 
+-- blowout / psi storm (ogse_surge_mgr): the deadly stage hits each guest outside a hideout every second, and the wave
+-- (deadly_blowout) once - by the guest's own shelter, not the host's. ogse_hideouts.npc_inside_safe_zone is the rule
+-- the host's player gets.
+function surge_guests(hit_data)
+	if not hit_data then return end
+	for_each_guest(function(g)
+		if ogse_hideouts.npc_inside_safe_zone(g) then return end
+		if hit_data.power and hit_data.type then
+			hit_guest(g, hit_data.power, hit_data.type)
+		else
+			for _, hd in ipairs(hit_data) do hit_guest(g, hd.power, hd.type) end
+		end
+	end)
+end
+local guest_blown = {} -- [guest id] = true: the wave already hit it this blowout
+function blowout_guests()
+	for_each_guest(function(g)
+		if guest_blown[g:id()] or ogse_hideouts.npc_inside_safe_zone(g) then return end
+		guest_blown[g:id()] = true
+		local power = ogse.level_blow_damage() * (ogse.armor_class(g) or 5)
+		hit_guest(g, power, hit.explosion)
+		log1(string.format("* COOP: blowout wave hits guest [%d] outside a hideout (power %.3f)", g:id(), power))
+	end)
+end
+function surge_over()
+	guest_blown = {}
+end
+
+-- each guest's shelter icon (the blue house): the host checks where the guest stands and tells it when that changes
+-- (host on_update, dsh_monster_attack.attach)
+local guest_sheltered = {} -- [guest id] = last state sent
+function shelter_update()
+	ogse_signals.get_mgr():reschedule(500)
+	if not coop or not coop.answer_guest or not ogse_hideouts then return end
+	local seen = {}
+	for_each_guest(function(g)
+		local id = g:id()
+		local inside = ogse_hideouts.npc_inside_safe_zone(g) and true or false
+		seen[id] = inside
+		if guest_sheltered[id] ~= inside then
+			coop.answer_guest(id, "shelter", inside and "1" or "0")
+		end
+	end)
+	guest_sheltered = seen
+end
+
 -- psy antenna (sr_psy_antenna): each zone reports which guests stand in it; a guest is hit every 5 s with the sum
 -- of the zones it is in (the host's rule)
 -- the zone's screen effect on each guest inside (same postprocess and strength as the host gets)
@@ -386,11 +432,29 @@ function water(zone, drain)
 end
 
 -- sleep (ogse_sleep_mgr.begin_sleep): the host slept and the shared clock moved on - the guests wake rested too
-function sleep_guests()
+function sleep_guests(sec)
 	if not coop or not coop.guest_condition then return end
 	for_each_guest(function(g)
 		coop.guest_condition(g:id(), 0, 1, 0, 0)
+		if sec and coop.answer_guest then
+			coop.answer_guest(g:id(), "slept", string.format("%d %d", math.floor(sec), ogse_sleep_mgr.coop_host_wake_min()))
+		end
 	end)
+end
+
+-- test hook (-coop_test_lua sleep, host): once a guest is in, the host sleeps 3 hours (the real sleep code: clock,
+-- weather, guests). The verdict is the GUEST's "test sleep:" line (coop_guest_player.sleep_test_update).
+local slp = { step = 0 }
+function test_sleep()
+	if coop.guest_count() < 1 then return false end
+	slp.step = slp.step + 1
+	if slp.step < 8 then return false end -- let the guest settle (one call per second)
+	local t0 = game.get_game_time()
+	log1(string.format("* COOP: host sleep: starts at %s", t0:timeToString(game.CTime.TimeToMinutes)))
+	ogse_sleep_mgr.begin_sleep(3)
+	local t1 = game.get_game_time()
+	log1(string.format("* COOP: host sleep: woke at %s after %d min", t1:timeToString(game.CTime.TimeToMinutes), math.floor(t1:diffSec(t0) / 60)))
+	return true
 end
 
 -- test hook (-coop_test_devices, host, every second): the edited device scripts load; a pretend water zone around
@@ -1817,29 +1881,63 @@ end
 -- test part blowout (-coop_test_lua blowout, host, each second): starts a blowout now (the weather manager's next
 -- surge time set to now), keeps both players outside any hideout, logs the stages; PASS once the deadly stage has hurt
 -- the guest through the host (its health drops while it stands outside)
-local bo_step, bo_hp, bo_try, bo_stages = 0, nil, 0, {}
+local bo_step, bo_hp, bo_rad, bo_try, bo_stages = 0, nil, 0, 0, {}
+-- -coop_test_blowout_hide: the HOST waits in a hideout; the guest first steps into it (its shelter icon must turn on),
+-- then stands outside - and must still be hurt (it used to be safe while the host was)
+local bo_hide = string.find(command_line(), "-coop_test_blowout_hide", 1, true) ~= nil
+local bo_hide_pos, bo_hide_step
+local function bo_find_hideout()
+	for _, id in pairs(ogse_hideouts.restrictor_list or {}) do
+		local z = level.object_by_id(id)
+		if z then
+			local p = z:position()
+			local v = level.vertex_id(p)
+			if v and v < 4294967295 then
+				local vp = level.vertex_position(v)
+				if z:inside(vp) then return vp end
+			end
+		end
+	end
+end
 function test_blowout()
 	if coop.guest_count() < 1 then return false end
 	local g = level.object_by_id(coop.guest_id(1))
 	if not g then return false end
 	bo_step = bo_step + 1
-	local wm = dsh_cop_weather.get_weather_mgr()
-	if bo_step == 1 then
-		if has_alife_info("pre_blowout") then
-			log1("* COOP: test blowout: a blowout is already on")
-		else
-			wm.next_surge_time = game.get_game_time() + seconds2ctime(10)
-			for _, fc in pairs(wm.forecasts) do
-				fc.surge_frame_assigned = false
-				for _, pt in ipairs(fc.forecast) do pt.surge_start = nil end
-			end
-			wm:update_forecast()
-			wm.next_update = nil
-			log1("* COOP: test blowout: next surge set to now")
+	-- the deadly stage straight away (debug path, no waiting for the weather): the stage infos the weather's surge
+	-- frames give, up to surge_process_stage_07 (ogse_surge_mgr: the wave + is_surge_raskolbas)
+	if bo_step == (bo_hide and 9 or 3) and not has_alife_info("blowout") then
+		for _, info in ipairs({ "pre_blowout", "pre_blowout2", "blowout", "surge_process_stage_07" }) do
+			db.actor:give_info_portion(info)
 		end
+		log1("* COOP: test blowout: deadly stage started directly")
+	end
+	if bo_hide then
+		if bo_step == 1 then
+			bo_hide_pos = bo_find_hideout()
+			if not bo_hide_pos then log1("* COOP: test blowout: FAIL no hideout on this level") return true end
+			db.actor:set_actor_position(bo_hide_pos)
+			coop.teleport_guest(g:id(), bo_hide_pos, -1000) -- the guest steps in too: icon on
+			log1("* COOP: test blowout: host and guest in a hideout")
+		elseif not bo_hide_step and bo_step >= 6 then
+			bo_hide_step = bo_step -- the guest leaves: 60 m away, out in the open
+			for i = 1, 24 do
+				local a = math.rad(i * 15)
+				local v = level.vertex_id(vector():set(bo_hide_pos.x + 60 * math.cos(a), bo_hide_pos.y, bo_hide_pos.z + 60 * math.sin(a)))
+				if v and v < 4294967295 then
+					local p = level.vertex_position(v)
+					coop.teleport_guest(g:id(), p, -1000)
+					break
+				end
+			end
+			log1("* COOP: test blowout: the guest goes outside, the host stays in")
+		elseif bo_hide_step and ogse_hideouts.npc_inside_safe_zone(g) and bo_step % 5 == 0 then
+			bo_hide_step = nil -- landed in another hideout: try again
+		end
+		if not ogse_hideouts.npc_inside_safe_zone(db.actor) then db.actor:set_actor_position(bo_hide_pos) end
 	end
 	-- both out in the open: a hideout keeps the hit off (the guest's on the host by the same check)
-	local inside = ogse_hideouts.npc_inside_safe_zone(db.actor) or ogse_hideouts.npc_inside_safe_zone(g)
+	local inside = not bo_hide and (ogse_hideouts.npc_inside_safe_zone(db.actor) or ogse_hideouts.npc_inside_safe_zone(g))
 	if inside and bo_try < 40 then
 		bo_try = bo_try + 1
 		local base = db.actor:position()
@@ -1858,20 +1956,22 @@ function test_blowout()
 		end
 	end
 	local deadly = has_alife_info("blowout") and ogse_surge_mgr.is_surge_started
-	if deadly and not bo_hp then bo_hp = g.health end
+	if deadly and not bo_hp then bo_hp, bo_rad = g.health, g.radiation end
 	-- nobody dies of the test
 	if db.actor.health < 0.5 then db.actor.health = 1 end
 	if bo_step % 5 == 0 then
 		log1(string.format("* COOP: test blowout: step %d surge %s deadly %s, host %s hp %.2f, guest %s hp %.2f",
 			bo_step, tostring(ogse_surge_mgr.is_surge_started), tostring(deadly), inside and "inside?" or "outside",
-			db.actor.health, ogse_hideouts.npc_inside_safe_zone(g) and "inside" or "outside", g.health))
+			db.actor.health, ogse_hideouts.npc_inside_safe_zone(g) and "inside" or "outside", g.health) .. string.format(" rad %.3f", g.radiation))
 	end
-	if bo_hp and g.health < bo_hp - 0.02 then
-		log1(string.format("* COOP: test blowout: PASS the guest was hurt outside (hp %.2f -> %.2f)", bo_hp, g.health))
+	-- hurt: health (the wave) or radiation (Cordon's deadly stage is 0.001 radiation a second)
+	if bo_hp and (g.health < bo_hp - 0.02 or g.radiation > bo_rad + 0.02) and (not bo_hide or bo_hide_step) then
+		log1(string.format("* COOP: test blowout: PASS the guest was hurt outside (hp %.2f -> %.2f, rad %.3f -> %.3f), host %s", bo_hp, g.health, bo_rad, g.radiation,
+			ogse_hideouts.npc_inside_safe_zone(db.actor) and "in a hideout" or "outside"))
 		return true
 	end
-	if bo_step >= 300 then
-		log1("* COOP: test blowout: FAIL " .. (bo_stages.blowout and "the guest was never hurt" or "no deadly stage in 300 s"))
+	if bo_step >= 60 then
+		log1("* COOP: test blowout: FAIL " .. (bo_stages.blowout and "the guest was never hurt" or "no deadly stage in 60 s"))
 		return true
 	end
 	return false

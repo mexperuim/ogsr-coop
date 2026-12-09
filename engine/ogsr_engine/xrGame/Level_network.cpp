@@ -1655,6 +1655,8 @@ void coop_phys_guest_frame(CLevel& L)
     }
 }
 
+float g_coop_frame_net_ms = 0.f, g_coop_frame_upd_ms = 0.f; // (CLevel::OnFrame measures them)
+
 // COOP trace (guest, -coop_trace): while our player is in a car, how evenly our view moves frame to frame -
 // a frame whose move is far off the moves around it is logged (what the user sees as a short jump)
 void coop_trace_ride_frames(CLevel& L)
@@ -1670,6 +1672,50 @@ void coop_trace_ride_frames(CLevel& L)
     static const bool trace = !!strstr(Core.Params, "-coop_trace");
     if (!trace || !Actor())
         return;
+    // (0) frame pacing (user: "slightly turning causes microstutters" on the guest): an uneven frame is one well over
+    // the running average. Logged every 5 s with what the frame before it spent on the network and co-op updates,
+    // and how many frames the view was turning - host and guest both, to compare
+    {
+        static float ema = 0.f, worst = 0.f, net_sum = 0.f, upd_sum = 0.f, net_bad = 0.f, upd_bad = 0.f, net_max = 0.f, prev_yaw = 0.f;
+        static float prev_net = 0.f, prev_upd = 0.f;
+        static u32 n = 0, bad = 0, turning = 0, bad_turning = 0, next = 0;
+        const float dt = Device.fTimeDelta * 1000.f;
+        float yaw, pitch;
+        Device.vCameraDirection.getHP(yaw, pitch);
+        float dyaw = _abs(angle_difference(yaw, prev_yaw));
+        prev_yaw = yaw;
+        const bool turn = dyaw > 0.0005f && dyaw < 0.5f;
+        if (ema <= 0.f)
+            ema = dt;
+        const bool uneven = n > 10 && dt > ema * 1.5f && dt - ema > 3.f;
+        if (uneven)
+        {
+            ++bad;
+            bad_turning += turn;
+            worst = _max(worst, dt);
+            net_bad += prev_net;
+            upd_bad += prev_upd;
+        }
+        ema += (dt - ema) * 0.05f;
+        ++n;
+        turning += turn;
+        net_sum += prev_net;
+        upd_sum += prev_upd;
+        net_max = _max(net_max, prev_net);
+        extern float g_coop_frame_net_ms, g_coop_frame_upd_ms;
+        prev_net = g_coop_frame_net_ms;
+        prev_upd = g_coop_frame_upd_ms;
+        if (Device.dwTimeGlobal >= next)
+        {
+            if (next && n)
+                Msg("* COOP: frame pacing: %u frames avg %.1f ms, uneven %u (%u while turning, %u turning frames), worst %.1f ms; "
+                    "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven",
+                    n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f);
+            n = bad = turning = bad_turning = 0;
+            worst = net_sum = upd_sum = net_bad = upd_bad = net_max = 0.f;
+            next = Device.dwTimeGlobal + 5000;
+        }
+    }
     // (1) long frames here - in a moving car the whole view stops and then jumps on (always counted, in a car or not)
     static u32 frame_prev = 0, long_n = 0, long_car = 0, frames_all = 0, long_next = 0;
     static float long_worst = 0.f;

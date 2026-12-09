@@ -9,6 +9,7 @@ function attach( sm )
     coop_zones.install_play_dead()
     coop_quests.install() -- story scenes take every guest along (coop_quests.script)
     sm:subscribe({ signal = "on_update", fun = coop_quests.arena_update, queued = true })
+    sm:subscribe({ signal = "on_update", fun = coop_zones.shelter_update, queued = true }) -- guests' shelter icons
     sm:subscribe({ signal = "on_update", fun = coop_zones.monolith_martyr_update, queued = true })
   end
 end
