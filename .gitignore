@@ -37,3 +37,7 @@ mods/
 private_mods/
 nexus/*.zip
 nexus/*.mp4
+
+# Python bytecode
+__pycache__/
+*.pyc
