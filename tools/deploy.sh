@@ -21,5 +21,5 @@ done
     cp "gamedata/$f" "$GAME/gamedata/$f"
 done
 cp "release_src/Play Co-op.bat" "$GAME/"
-cp Coop-AutoTest.ps1 "$GAME/"          # dev test harness (not shipped)
+cp Coop-AutoTest.ps1 Coop-QuestTests.ps1 "$GAME/"   # dev test harness (not shipped)
 echo "deployed to $GAME"

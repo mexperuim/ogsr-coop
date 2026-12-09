@@ -222,6 +222,7 @@ static void host_finish(bool tell_guest)
     g_s = SCoopTalkSession();
 }
 
+static bool g_test_unarmed = false; // quest tests: the guest talks as if unarmed (its test gun stays out)
 void coop_talk_host_start(u16 guest, u16 npc, bool forced)
 {
     if (g_s.active && g_s.guest == guest)
@@ -245,7 +246,7 @@ void coop_talk_host_start(u16 guest, u16 npc, bool forced)
     if (!forced && G->Position().distance_to(NA->Position()) > 4.f)
         return refuse(coop_msg("coop_too_far").c_str());
     // a weapon out: the NPC may refuse, as it would the host's player (coop_zones.armed_talk_ok)
-    if (const u16 held = forced ? u16(0xffff) : coop_guest_held(guest); held != 0xffff)
+    if (const u16 held = forced || g_test_unarmed ? u16(0xffff) : coop_guest_held(guest); held != 0xffff)
         if (CWeapon* W = smart_cast<CWeapon*>(Level().Objects.net_Find(held)); W && !smart_cast<CWeaponBinoculars*>(W))
         {
             luabind::functor<bool> ok;
@@ -321,6 +322,38 @@ void coop_talk_host_end(u16 guest)
 {
     if (g_s.active && g_s.guest == guest)
         host_finish(false);
+}
+
+// quest tests (host scripts, coop_qtest.script): a guest's dialog through the same host path its messages take -
+// start it, read the choices offered, pick one, close it
+bool coop_test_talk_start(u16 guest, u16 npc)
+{
+    g_test_unarmed = true;
+    coop_talk_host_start(guest, npc, false);
+    g_test_unarmed = false;
+    return g_s.active && g_s.guest == guest;
+}
+LPCSTR coop_test_talk_choices()
+{
+    static xr_string s;
+    s.clear();
+    for (auto& c : g_s.choices)
+        s += xr_string(s.empty() ? "" : "|") + sz(c.second);
+    return s.c_str();
+}
+bool coop_test_talk_open(u16 guest) { return g_s.active && g_s.guest == guest; }
+void coop_test_talk_pick(u16 guest, LPCSTR id)
+{
+    NET_Packet P;
+    P.write_start();
+    P.w_stringZ(id);
+    P.read_start();
+    coop_talk_host_pick(guest, P);
+}
+void coop_test_talk_end(u16 guest)
+{
+    if (g_s.active && g_s.guest == guest)
+        host_finish(true);
 }
 
 void coop_talk_host_update()

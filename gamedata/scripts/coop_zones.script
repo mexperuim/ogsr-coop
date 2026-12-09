@@ -2770,3 +2770,6 @@ function test_banditcheat()
 	end
 	return false
 end
+
+-- -coop_test_lua qt -coop_qtest <id> (host): one quest test from coop_qtest.script
+function test_qt() return coop_qtest.tick() end

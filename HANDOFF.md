@@ -1,3 +1,14 @@
+# >>> 2026-12-08 - QUEST TESTS (regression suite, one test per quest) <<<
+
+`Coop-QuestTests.ps1` (rig) runs every test in `gamedata/scripts/coop_qtest.script`, each as its own host+guest
+session on the test's save (`Coop-AutoTest.ps1 -Quest <id>`, part `qt`). A test is data: save, task, steps (give an
+info to start the quest, put the quest item in the GUEST's bag, the guest talks / kills, wait for the info, expect
+task states). The guest's dialog runs through the real host talk path (`coop.test_talk_start/choices/pick/end`,
+coop_talk.cpp). After the verdict the harness checks the guest's PDA shows the host's last states of the task.
+Results: PASS / KNOWN (fails on a gap the test names in `known = "..."`) / FAIL (a regression). Summary in
+`_appdata_\coop_questtest_last.txt`. `-Only a,b` runs some; `-List` lists them. Add quests in play order.
+A test that fails on an NPC it can't find logs the stalkers near the guest - pick the name from that list.
+
 # >>> 2026-12-06 - CO-OP 1.9.1 RELEASED <<<
 
 v1.9.1 tagged and on GitHub (network version 10, joins 1.9). New since 1.9: first-person smoking (coop_items.ltx

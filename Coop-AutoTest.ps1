@@ -36,6 +36,7 @@ param(
     [string]$Lang = "",          # co-op text language for both sides this run (-coop_lang_rus / -coop_lang_ukr)
     [string[]]$HostExtra = @(),  # extra command-line switches for the host (e.g. -coop_car_20hz), to compare variants
     [string[]]$GuestExtra = @(), # ... and for the guest
+    [string]$Quest = "",         # one quest test from gamedata\scripts\coop_qtest.script (part qt; Coop-QuestTests.ps1 runs them all)
     [string]$Connect = "127.0.0.1" # the guest joins this (an IP, or a Steam code steam:<appid>:<id>: then the host needs -HostExtra -coop_steam,<appid>)
 )
 
@@ -168,14 +169,17 @@ $AllParts = [ordered]@{
     outfit = @{ Host = @("-coop_test_outfit"); Guest = @("-coop_test_outfit") }  # guest puts on an outfit: both machines show its model
     marks  = @{ Host = @("-coop_test_marks"); Guest = @("-coop_test_marks") }  # shared map markers: add / rename / remove both ways
     names  = @{ Host = @(); Guest = @("-coop_name", "Tester_One") }  # guest joins under its own name (claimed with its key). NOTE: saves that name as the guest's default (coop_identity.ltx)
+    qt     = @{ Host = @("-coop_test_lua", "qt"); Guest = @() }               # one quest test (-Quest <id>, coop_qtest.script): the guest does the quest step, the quest moves on; the guest PDA mirrors it
     quest  = @{ Host = @("-coop_test_quest"); Guest = @() }                    # host gets + finishes a 2-step quest; guest's PDA mirrors it
 }
 if ($Only) { $Tests = @($Only) }
+if ($Quest -and (-not $Tests -or $Tests.Count -eq 0)) { $Tests = @("qt") }
 if (-not $Tests -or $Tests.Count -eq 0) { $Tests = @("fire", "phys", "rules", "pickup", "trade", "quest") }  # ammo: run alone, the fire bot interrupts its reload
 $Tests = @($Tests | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -and $_ -ne "none" })
 foreach ($t in $Tests) { if (-not $AllParts.Contains($t)) { throw "unknown test part '$t' (parts: $($AllParts.Keys -join ', '))" } }
 $saveArgs += @("-coop_trace"); $tileGuest += @("-coop_trace")
 foreach ($t in $Tests) { $saveArgs += $AllParts[$t].Host; $tileGuest += $AllParts[$t].Guest }
+if ($Tests -contains "qt") { if (-not $Quest) { throw "part qt needs -Quest <id>" }; $saveArgs += @("-coop_qtest", $Quest) }
 if (@($Tests | Where-Object { $_ -in "fire", "fireaimed", "ammo", "guestplayer", "stash" }).Count) { $saveArgs += "-coop_test_kit" }  # parts that need the guest to carry a gun + food: a guest with none (a save where the host carries none) gets a rifle, ammo, bread once
 if ($GuestName) { $tileGuest += @("-coop_name", $GuestName) }
 $saveArgs += $HostExtra; $tileGuest += $GuestExtra
@@ -335,6 +339,8 @@ if ($result.Guest -eq "OK" -and $result.Jump -notmatch 'CRASH|TIMEOUT') {
         # the integrity part drops it on purpose - its own check makes sure the guest comes back)
         if ($Tests -notcontains "integrity" -and $Tests -notcontains "deathload" -and $Tests -notcontains "guestdeath" -and $Tests -notcontains "dutyreturn" -and $Tests -notcontains "ending" -and $Tests -notcontains "killzone" -and ([regex]::Matches((Read-Shared $H.Log.FullName), 'XRNET: peer \[\d+\] disconnected')).Count -gt $discBefore) { if ($result.Soak -eq "OK") { $result.Soak = "GUEST DISCONNECTED" } }
         if ($result.Soak -ne "OK") { break }
+        # a quest test is over once it says so (and the guest had a few seconds to get the last task update)
+        if ($Tests -contains "qt") { if ($null -eq $qtDone) { if ((Read-Shared $H.Log.FullName) -match 'test qt: (PASS|FAIL)') { $qtDone = Get-Date } } elseif (((Get-Date) - $qtDone).TotalSeconds -ge 5) { break } }
         Start-Sleep 2
     }
     Write-Host "[autotest] soak      : $($result.Soak)"
@@ -1068,13 +1074,30 @@ foreach ($lp in $LuaParts) {
     $luaRes[$lp] = $(if (-not $m.Success) { "NOT RUN" } elseif ($m.Groups[1].Value -eq "PASS") { "OK" } else { "BROKEN" }) + $(if ($m.Success) { " (" + $m.Groups[2].Value.Trim() + ")" })
     Write-Host ("[autotest] {0,-10}: {1}" -f $lp, $luaRes[$lp])
 }
+# qt: the quest test's own verdict, then the guest's PDA must hold the host's last states of that task
+$result.QT = "skipped"
+if ($Tests -contains "qt") {
+    $hT = if ($H.Log) { Read-Shared $H.Log.FullName } else { "" }
+    $gT = if ($G.Log) { Read-Shared $G.Log.FullName } else { "" }
+    $v = [regex]::Match($hT, "test qt: (PASS|FAIL) ([^`r`n]*)")
+    $task = [regex]::Match($hT, "qtest: task \[([^\]]+)\] at the start").Groups[1].Value
+    $mirror = "no task"
+    if ($task) {
+        $hs = @([regex]::Matches($hT, "quest: host \[$([regex]::Escape($task))\] states ([0-9,]+)") | ForEach-Object { $_.Groups[1].Value })
+        $gs = @([regex]::Matches($gT, "quest: guest \[$([regex]::Escape($task))\] states ([0-9,]+)") | ForEach-Object { $_.Groups[1].Value })
+        $mirror = if (-not $hs.Count) { "task unchanged on the host" } elseif ($gs.Count -and $gs[-1] -eq $hs[-1]) { "guest PDA $($gs[-1]) = host" } else { "guest PDA $(if ($gs.Count) { $gs[-1] } else { 'none' }) != host $($hs[-1])" }
+    }
+    $mirrorBad = $mirror -match '!='
+    $result.QT = $(if (-not $v.Success) { "NOT RUN" } elseif ($v.Groups[1].Value -eq "PASS" -and -not $mirrorBad) { "OK" } else { "BROKEN" }) + " ($(if ($v.Success) { $v.Groups[2].Value.Trim() } else { $Quest }); $mirror)"
+    Write-Host "[autotest] qt        : $($result.QT)"
+}
 $luaBroken = @($luaRes.Values | Where-Object { $_ -match '^(BROKEN|NOT RUN)' }).Count -gt 0
 
 # parts that didn't run are reported as skipped and never fail the run
 $partResult = @{ fire = "GuestFire"; phys = "Phys"; rules = "Rules"; pickup = "Pickup"; trade = "Trade"; ammo = "Ammo"; hostammo = "HostAmmo"; gear = "Gear"; cond = "Cond"; quest = "Quest"; talk = "Talk"; reward = "Reward"; npctrade = "NpcTrade"; marks = "Marks"; names = "Names"; outfit = "Outfit"; suicide = "Suicide"; relations = "Relations"; lamps = "Lamps"; guestplayer = "GuestPlayer"; stash = "Stash"; car = "Car"; ride = "Ride"; drive = "Drive"; hostride = "HostRide"; hostfirst = "HostFirst"; hostdrive = "HostDrive"; npcview = "NpcView"; hostaway = "HostAway"; blowout = "Blowout"; integrity = "Integrity"; lang = "Lang"; grenade = "Grenade" }
 foreach ($k in $partResult.Keys) { if ($Tests -notcontains $k) { $result[$partResult[$k]] = "skipped" } }
 if ($Tests -notcontains "trade") { $result.Kit = $(if ($result.Kit -match '^OK') { $result.Kit } else { "skipped" }) }
-$pass = ($result.Host -eq "OK" -and $result.Guest -eq "OK" -and $result.Soak -eq "OK" -and $result.SaveLoad -in "OK", "skipped" -and $result.NpcSync -notmatch '^(FROZEN|DRIFT)' -and $result.GuestFire -notmatch '^NOT' -and $result.Combat -notmatch '^(DEATH MISMATCH|BODIES)' -and $result.Reconnect -in "OK", "skipped" -and $result.Jump -notmatch 'CRASH|TIMEOUT' -and $result.Env -notmatch '^MISMATCH' -and $result.Phys -notmatch '^(NOT SYNCED|DRIFT)' -and $result.Rules -notmatch '^BROKEN' -and $result.Pickup -notmatch '^BROKEN' -and $result.Trade -notmatch '^BROKEN' -and $result.Kit -notmatch '^MISMATCH' -and $result.Ammo -notmatch '^BROKEN' -and $result.HostAmmo -notmatch '^BROKEN' -and $result.Gear -notmatch '^BROKEN' -and $result.Cond -notmatch '^BROKEN' -and $result.Quest -notmatch '^BROKEN' -and $result.Talk -notmatch '^BROKEN' -and $result.Reward -notmatch '^BROKEN' -and $result.NpcTrade -notmatch '^BROKEN' -and $result.Marks -notmatch '^BROKEN' -and $result.Names -notmatch '^BROKEN' -and $result.Outfit -notmatch '^BROKEN' -and $result.Suicide -notmatch '^BROKEN' -and $result.Relations -notmatch '^BROKEN' -and $result.Lamps -notmatch '^BROKEN' -and $result.GuestPlayer -notmatch '^BROKEN' -and $result.Stash -notmatch '^BROKEN' -and $result.Car -notmatch '^BROKEN' -and $result.Ride -notmatch '^BROKEN' -and $result.Drive -notmatch '^BROKEN' -and $result.HostRide -notmatch '^BROKEN' -and $result.HostFirst -notmatch '^BROKEN' -and $result.HostDrive -notmatch '^BROKEN' -and $result.NpcView -notmatch '^BROKEN' -and $result.HostAway -notmatch '^BROKEN' -and $result.Integrity -notmatch '^BROKEN' -and $result.Lang -notmatch '^BROKEN' -and $result.Grenade -notmatch '^BROKEN' -and -not $luaBroken)
+$pass = ($result.Host -eq "OK" -and $result.Guest -eq "OK" -and $result.Soak -eq "OK" -and $result.SaveLoad -in "OK", "skipped" -and $result.NpcSync -notmatch '^(FROZEN|DRIFT)' -and $result.GuestFire -notmatch '^NOT' -and $result.Combat -notmatch '^(DEATH MISMATCH|BODIES)' -and $result.Reconnect -in "OK", "skipped" -and $result.Jump -notmatch 'CRASH|TIMEOUT' -and $result.Env -notmatch '^MISMATCH' -and $result.Phys -notmatch '^(NOT SYNCED|DRIFT)' -and $result.Rules -notmatch '^BROKEN' -and $result.Pickup -notmatch '^BROKEN' -and $result.Trade -notmatch '^BROKEN' -and $result.Kit -notmatch '^MISMATCH' -and $result.Ammo -notmatch '^BROKEN' -and $result.HostAmmo -notmatch '^BROKEN' -and $result.Gear -notmatch '^BROKEN' -and $result.Cond -notmatch '^BROKEN' -and $result.Quest -notmatch '^BROKEN' -and $result.Talk -notmatch '^BROKEN' -and $result.Reward -notmatch '^BROKEN' -and $result.NpcTrade -notmatch '^BROKEN' -and $result.Marks -notmatch '^BROKEN' -and $result.Names -notmatch '^BROKEN' -and $result.Outfit -notmatch '^BROKEN' -and $result.Suicide -notmatch '^BROKEN' -and $result.Relations -notmatch '^BROKEN' -and $result.Lamps -notmatch '^BROKEN' -and $result.GuestPlayer -notmatch '^BROKEN' -and $result.Stash -notmatch '^BROKEN' -and $result.Car -notmatch '^BROKEN' -and $result.Ride -notmatch '^BROKEN' -and $result.Drive -notmatch '^BROKEN' -and $result.HostRide -notmatch '^BROKEN' -and $result.HostFirst -notmatch '^BROKEN' -and $result.HostDrive -notmatch '^BROKEN' -and $result.NpcView -notmatch '^BROKEN' -and $result.HostAway -notmatch '^BROKEN' -and $result.Integrity -notmatch '^BROKEN' -and $result.Lang -notmatch '^BROKEN' -and $result.Grenade -notmatch '^BROKEN' -and $result.QT -notmatch '^(BROKEN|NOT RUN)' -and -not $luaBroken)
 # the game autosaves on quest events: drop the saves the quest test made
 # the names test (-coop_name Tester_One) leaves the guest's saved default name and the host's claims as they were
 if ($Tests -contains "names" -or $GuestName -or $RejoinName) {
@@ -1109,6 +1132,7 @@ $rep.Add("h-ammo  : $($result.HostAmmo)")
 $rep.Add("gear    : $($result.Gear)")
 $rep.Add("cond    : $($result.Cond)")
 $rep.Add("quest   : $($result.Quest)")
+$rep.Add("qt      : $($result.QT)")
 $rep.Add("talk    : $($result.Talk)")
 $rep.Add("reward  : $($result.Reward)")
 $rep.Add("npctrade: $($result.NpcTrade)")

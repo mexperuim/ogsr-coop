@@ -927,6 +927,12 @@ static u16 coop_lua_guest_car(u16 guest)
     CActor* A = smart_cast<CActor*>(Level().Objects.net_Find(guest));
     return A && A != Actor() ? A->m_coop_ride_car : u16(0xffff);
 }
+// quest tests (coop_talk.cpp): drive a guest's dialog from the host's script
+bool coop_test_talk_start(u16 guest, u16 npc);
+LPCSTR coop_test_talk_choices();
+bool coop_test_talk_open(u16 guest);
+void coop_test_talk_pick(u16 guest, LPCSTR id);
+void coop_test_talk_end(u16 guest);
 static bool coop_lua_input_locked() { return g_bDisableAllInput; } // tests: is the host's own input locked
 
 static void coop_lua_end_session()
@@ -1234,7 +1240,9 @@ void CLevel::script_register(lua_State* L)
                        def("guest_ask", &coop_lua_guest_ask), def("answer_guest", &coop_lua_answer_guest),
                        def("guest_item_cond", &coop_kit_cond_needed), def("spawn_for_guest", &coop_lua_spawn_for_guest),
                        def("talking_guest", &coop_talk_acting_guest), def("end_session", &coop_lua_end_session), def("input_locked", &coop_lua_input_locked),
-                       def("guest_forced_talk", &coop_lua_guest_forced_talk), def("talk_busy", &coop_lua_talk_busy), def("guest_car", &coop_lua_guest_car))];
+                       def("guest_forced_talk", &coop_lua_guest_forced_talk), def("talk_busy", &coop_lua_talk_busy), def("guest_car", &coop_lua_guest_car),
+                       def("test_talk_start", &coop_test_talk_start), def("test_talk_choices", &coop_test_talk_choices), def("test_talk_open", &coop_test_talk_open),
+                       def("test_talk_pick", &coop_test_talk_pick), def("test_talk_end", &coop_test_talk_end))];
     module(L, "coop")[(def("saved_name", &coop_saved_name), def("saved_address", &coop_saved_address), def("take_refusal", &coop_take_refusal),
                        def("panel_requested", &coop_panel_requested), def("mode", &coop_mode), def("launch_host", &coop_launch_host),
                        def("launch_guest", &coop_launch_guest), def("saved_password", &coop_saved_password),

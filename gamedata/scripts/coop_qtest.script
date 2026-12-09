@@ -1,0 +1,291 @@
+-- COOP quest tests: one regression test per quest, run on the host by Coop-QuestTests.ps1
+-- (Coop-AutoTest.ps1 -Tests qt -Quest <id>; engine: -coop_test_lua qt -coop_qtest <id>).
+--
+-- Each test is data: the save it loads, the task it watches, and steps run in order, one a second.
+-- The steps do what a GUEST would do (carry the quest item, talk to the NPC, kill the target); the quest must move
+-- on as it does for the host's own player. The last line is "* COOP: test qt: PASS|FAIL <id> ...". The harness then
+-- checks the guest's PDA holds the same task states as the host's (its "quest: guest [task] states" log line).
+--
+-- Steps:
+--   { "info", "<info>" }                    give the host an info portion (starts a quest: setup, not under test)
+--   { "noinfo", "<info>" }                  take one away
+--   { "guest_item", "<section>" }           put an item in the guest's bag
+--   { "go", npc = "<name part>" }          the party (host + the guest next to it) moves next to that NPC; waits until
+--                                           it is online
+--   { "host_away" }                         move the host's player 60 m off (checks near "the actor" must use the guest)
+--   { "talk", npc = "<name part>", picks = { "<phrase id>", ... } }
+--                                           the guest walks up and talks; each time one of the picks is offered it is
+--                                           chosen; when none is, the talk ends
+--   { "guest_kill", npc = "<name part>" }   the guest kills it (one hit from the guest)
+--   { "wait_info", "<info>", t = 15 }       the info must appear within t seconds
+--   { "task", "<states>", t = 10 }          the task's objectives must reach these states ("x" = any), e.g. "2,x,2"
+--                                           0 failed, 1 in progress, 2 done
+-- Control run (Coop-QuestTests.ps1 -Control, engine -coop_qtest_host): "guest_item" goes to the HOST instead - a test
+-- must PASS then, or the test itself is wrong (not the co-op code).
+-- A test with known = "..." is a known co-op gap: it still runs and reports, and the note says why it fails.
+
+Q = {}
+
+-- Cordon ----------------------------------------------------------------------------------------------------------
+
+Q.tolik = { save = "day 1. find survivors after the helicopter attack - task complete", task = "tutorial_help_wounded_ogse",
+	about = "Find survivors: the guest gives wounded Tolik a medkit from its own bag",
+	steps = {
+		{ "noinfo", "tutorial_wounded_help" },
+		{ "noinfo", "tutorial_wounded_heal" },
+		{ "info", "tolik_help" },
+		{ "guest_item", "medkit" },
+		{ "talk", npc = "wounded", picks = { "1", "4", "42", "44" } },
+		{ "wait_info", "tutorial_wounded_help" },
+		{ "task", "2" },
+	} }
+
+Q.blood_stone = { save = "day 1. bring a radioactive blood stone artifact", task = "escape_trader_artifact_task",
+	about = "Bring Sidorovich the Blood Stone: the guest carries it - the 'found it' step must tick",
+	known = "the task's check looks in the host's bag only (PMA_escape.have_artefact)",
+	steps = {
+		{ "info", "artifact_started" },
+		{ "guest_item", "af_blood_tutorial" },
+		{ "wait_info", "artefact_gain" },
+		{ "task", "x,2" },
+	} }
+
+-- TODO Fox (esc_help_wounded_from_raid): finishes through two talks (medkit "13,5,55", then "11,3,31,311" ->
+-- escape_stalker_done); in "day 1. help the stalkers" Fox is not placed yet (offline at 134,0,315) - needs a later save.
+
+Q.blockpost_case = { save = "day 1. 07-14. cordon", task = "esc_blockpost_case_to_trader",
+	about = "Steal the case from the army outpost: the guest carries it - the 'got it' step must tick",
+	known = "escape_tasks checks the host's bag only (actor:object(\"quest_case_01\"))",
+	steps = {
+		{ "info", "escape_blockpost_case" },
+		{ "guest_item", "quest_case_01" },
+		{ "wait_info", "escape_blockpost_case_have" },
+		{ "task", "x,2" },
+	} }
+
+Q.wounded_flash = { save = "day 1. 06-18. cordon", task = nil,
+	about = "Tolik's flash drive: the guest carries it - Sidorovich must learn of it (tutorial_wounded_give_info)",
+	known = "escape_tasks checks the host's bag only (actor:object(\"esc_wounded_flash\"))",
+	steps = {
+		{ "guest_item", "esc_wounded_flash" },
+		{ "wait_info", "tutorial_wounded_give_info" },
+	} }
+
+-- runner ----------------------------------------------------------------------------------------------------------
+
+local R = { i = 1, t = 0 }
+
+local function say(fmt, ...) log1("* COOP: qtest: " .. string.format(fmt, ...)) end
+
+local function quest_id()
+	return string.match(command_line() or "", "%-coop_qtest%s+(%S+)")
+end
+
+local function npc_find(part, near)
+	local best, best_d
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and string.find(o:name(), part, 1, true) then
+			local d = o:position():distance_to(near)
+			if not best_d or d < best_d then best, best_d = o, d end
+		end
+	end
+	return best
+end
+
+local function npc_names(near)
+	local t = {}
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:alive() and o:id() ~= db.actor:id() and o:position():distance_to(near) < 150 then
+			t[#t + 1] = o:name()
+		end
+	end
+	return table.concat(t, ", ")
+end
+
+local function task_states(task, want)
+	local got, ok = {}, true
+	local i = 0
+	for w in string.gmatch(want, "[^,]+") do
+		local s = db.actor:get_task_state(task, i)
+		local n = tonumber(s) or -1
+		got[#got + 1] = tostring(n)
+		if w ~= "x" and tonumber(w) ~= n then ok = false end
+		if n < 0 then ok = false end
+		i = i + 1
+	end
+	return ok, table.concat(got, ",")
+end
+
+local function split(s)
+	local t = {}
+	for p in string.gmatch(s or "", "[^|]+") do t[#t + 1] = p end
+	return t
+end
+
+local function stand_before(g, npc)
+	local dir = npc:direction()
+	local pos = vector():set(npc:position()):add(vector():set(dir.x, 0, dir.z):normalize():mul(1.2))
+	coop.teleport_guest(g:id(), pos, dir:getH() + math.pi)
+end
+
+-- one step, called once a second: true = done, false = not yet, string = failed (why)
+local function step(s, g, def)
+	local kind = s[1]
+	R.t = R.t + 1
+	if kind == "info" then
+		db.actor:give_info_portion(s[2])
+		say("gave info [%s]", s[2])
+		return true
+	elseif kind == "noinfo" then
+		db.actor:disable_info_portion(s[2])
+		return true
+	elseif kind == "guest_item" then
+		if not system_ini():section_exist(s[2]) then return string.format("no item [%s] in this game", s[2]) end
+		if string.find(command_line() or "", "-coop_qtest_host", 1, true) then -- control run: the host carries it
+			alife():create(s[2], db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id(), db.actor:id())
+			say("[%s] into the HOST's bag (control run)", s[2])
+			return true
+		end
+		coop.spawn_for_guest(g:id(), s[2], 1.0, -1, 0, 0)
+		say("[%s] into the guest's bag", s[2])
+		return true
+	elseif kind == "go" then
+		if not R.go then
+			local sim = alife()
+			for id = 1, 65534 do
+				local se = sim:object(id)
+				if se and IsStalker(nil, se:clsid()) and string.find(se:name(), s.npc, 1, true) then R.go = se break end
+			end
+			if not R.go then return string.format("no NPC [%s] in the world", s.npc) end
+			-- on the AI mesh next to it (its stored position may be off the ground)
+			local lv = level.vertex_id(R.go.position) -- (its own stored vertex can be stale)
+			local p = level.vertex_position(level.vertex_in_direction(lv, vector():set(1, 0, 0), 3))
+			local pg = level.vertex_position(level.vertex_in_direction(lv, vector():set(0, 0, 1), 3))
+			db.actor:set_actor_position(p)
+			coop.teleport_guest(g:id(), pg, 0)
+			say("party goes to [%s]", R.go:name())
+			return false
+		end
+		if level.object_by_id(R.go.id) then say("[%s] is online", R.go:name()) return true end
+		if R.t > 20 then
+			local gv = R.go.m_game_vertex_id
+			local lv = gv and game_graph():valid_vertex_id(gv) and alife():level_name(game_graph():vertex(gv):level_id()) or "?"
+			local p = R.go.position
+			return string.format("[%s] never came online (it is on %s at %.0f,%.0f,%.0f; host at %.0f,%.0f,%.0f; alive %s)", R.go:name(), lv,
+				p.x, p.y, p.z, db.actor:position().x, db.actor:position().y, db.actor:position().z, tostring(R.go.alive and R.go:alive()))
+		end
+		return false
+	elseif kind == "host_away" then
+		local p = vector():set(db.actor:position()):add(vector():set(60, 0, 0))
+		db.actor:set_actor_position(p)
+		return true
+	elseif kind == "wait_info" then
+		if has_alife_info(s[2]) then say("info [%s] after %d s", s[2], R.t) return true end
+		if R.t > (s.t or 15) then return string.format("info [%s] never came (%d s)", s[2], R.t) end
+		return false
+	elseif kind == "task" then
+		local ok, got = task_states(def.task, s[2])
+		if ok then say("task [%s] states %s", def.task, got) return true end
+		if R.t > (s.t or 10) then return string.format("task [%s] states %s, want %s", def.task, got, s[2]) end
+		return false
+	elseif kind == "guest_kill" then
+		local npc = R.npc or npc_find(s.npc, g:position())
+		if not npc then return string.format("no NPC [%s] (stalkers near: %s)", s.npc, npc_names(g:position())) end
+		R.npc = npc
+		if not npc:alive() then say("[%s] killed", npc:name()) return true end
+		if R.t == 1 then
+			stand_before(g, npc)
+			local h = hit()
+			h.power, h.impulse, h.draftsman, h.type = 100, 0, g, hit.fire_wound
+			h.direction = vector():set(0, 0, 1)
+			npc:hit(h)
+		end
+		if R.t > 6 then return string.format("[%s] still alive after the guest's hit", npc:name()) end
+		return false
+	elseif kind == "talk" then
+		local gid = g:id()
+		if not R.npc then
+			R.npc = npc_find(s.npc, g:position())
+			if not R.npc then return string.format("no NPC [%s] (stalkers near: %s)", s.npc, npc_names(g:position())) end
+			stand_before(g, R.npc)
+			say("guest steps up to [%s]", R.npc:name())
+			return false
+		end
+		if not R.open then
+			if coop.test_talk_start(gid, R.npc:id()) then
+				R.open, R.picks = true, 0
+				say("talk open with [%s]", R.npc:name())
+			elseif R.t > 8 then
+				return string.format("[%s] would not talk to the guest", R.npc:name())
+			else
+				stand_before(g, R.npc)
+			end
+			return false
+		end
+		if not coop.test_talk_open(gid) then say("talk ended (%d picks)", R.picks) return true end
+		local choices = split(coop.test_talk_choices())
+		local pick
+		for _, want in ipairs(s.picks or {}) do
+			for _, c in ipairs(choices) do if c == want then pick = c break end end
+			if pick then break end
+		end
+		if not pick or R.picks >= 20 then
+			say("talk: no pick among [%s] - closing (%d picks)", table.concat(choices, " "), R.picks)
+			coop.test_talk_end(gid)
+			return true
+		end
+		R.picks = R.picks + 1
+		say("talk: pick [%s] of [%s]", pick, table.concat(choices, " "))
+		coop.test_talk_pick(gid, pick)
+		return false
+	end
+	return "unknown step " .. tostring(kind)
+end
+
+-- coop_zones.test_qt (engine, each second while a guest is in): true once the test is over
+function tick()
+	if R.over then return true end
+	if coop.guest_count() < 1 then return false end
+	local g = level.object_by_id(coop.guest_id(1))
+	if not g then return false end
+	local id = quest_id()
+	local def = id and Q[id]
+	if not def then
+		log1(string.format("* COOP: test qt: FAIL no quest test [%s]", tostring(id)))
+		R.over = true
+		return true
+	end
+	if not R.started then
+		R.started = true
+		say("[%s] %s%s", id, def.about, def.known and (" (known gap: " .. def.known .. ")") or "")
+		if def.task then
+			local _, got = task_states(def.task, "x,x,x,x,x,x,x,x")
+			say("task [%s] at the start: %s", def.task, got)
+		end
+		R.wait = 3 -- let the level settle
+		return false
+	end
+	if R.wait > 0 then R.wait = R.wait - 1 return false end
+	-- several quick steps may run in one second; a waiting one ends the turn
+	for _ = 1, 10 do
+		local s = def.steps[R.i]
+		if not s then
+			log1(string.format("* COOP: test qt: PASS %s (%d steps)%s", id, #def.steps, string.find(command_line() or "", "-coop_qtest_host", 1, true) and " (control run)" or def.known and " - the known gap is fixed" or ""))
+			R.over = true
+			return true
+		end
+		local r = step(s, g, def)
+		if type(r) == "string" then
+			log1(string.format("* COOP: test qt: FAIL %s at step %d (%s): %s%s", id, R.i, s[1], r, def.known and (" [known gap: " .. def.known .. "]") or ""))
+			R.over = true
+			return true
+		elseif r then
+			R.i, R.t, R.npc, R.open, R.go = R.i + 1, 0, nil, nil, nil
+		else
+			return false
+		end
+	end
+	return false
+end
