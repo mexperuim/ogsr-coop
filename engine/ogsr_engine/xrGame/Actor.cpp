@@ -1005,6 +1005,11 @@ void CActor::shedule_Update(u32 DT)
         m_holder->UpdateEx(currentFOV());
 
     Device.Statistic->cam_Update.Begin();
+    {
+        extern int g_coop_cam_updates; // COOP -coop_trace: the player's camera (and the gun's HUD camera) updates this frame
+        if (this == Actor())
+            ++g_coop_cam_updates;
+    }
     cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
     Device.Statistic->cam_Update.End();
 

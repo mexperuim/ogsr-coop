@@ -937,8 +937,14 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
     return 0;
 }
 
+int g_coop_hud_updates = 0; // COOP -coop_trace: player_hud::update calls this frame (frame pacing)
+int g_coop_hud_script_anim = 0; // COOP -coop_trace: frames a script hand animation blends the HUD (part, offset factor)
+float g_coop_hud_script_factor = 0.f;
+float g_coop_hands_x_min = 1e9f, g_coop_hands_x_max = -1e9f, g_coop_hands_step_max = 0.f, g_coop_hands_step_sum = 0.f; // COOP -coop_trace
+int g_coop_hands_n = 0;
 void player_hud::update(const Fmatrix& cam_trans)
 {
+    ++g_coop_hud_updates;
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
     //коллизи мог получить координаты ствола в обычном режиме, из которых уже будет делаться рейтрейс. skip_updated_frame тоже к этому относится.
     static bool need_update_collision{};
@@ -1001,6 +1007,11 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
         else if (script_anim_offset_factor != 0.f)
         {
+            if (need_update_collision_local)
+            {
+                ++g_coop_hud_script_anim;
+                g_coop_hud_script_factor = script_anim_offset_factor;
+            }
             Fvector& hand_pos = script_anim_part == 0 ? m1pos : m2pos;
             Fvector& hand_rot = script_anim_part == 0 ? m1rot : m2rot;
 
@@ -1040,6 +1051,19 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     m_transform.mul(trans, m_attach_offset);
     m_transform_2.mul(trans_2, m_attach_offset_2);
+    if (need_update_collision_local) // COOP -coop_trace: where the hands sit across the view (camera's right axis), frame to frame
+    {
+        static float prev_x = 0.f;
+        const float x = m_transform.c.dotproduct(cam_trans.i);
+        g_coop_hands_x_min = _min(g_coop_hands_x_min, x);
+        g_coop_hands_x_max = _max(g_coop_hands_x_max, x);
+        if (g_coop_hands_n++)
+        {
+            g_coop_hands_step_max = _max(g_coop_hands_step_max, _abs(x - prev_x));
+            g_coop_hands_step_sum += _abs(x - prev_x);
+        }
+        prev_x = x;
+    }
 
     bool hasHands = (m_attached_items[0] && m_attached_items[0]->m_has_separated_hands) || (m_attached_items[1] && m_attached_items[1]->m_has_separated_hands);
     if (hasHands || script_anim_item_model)

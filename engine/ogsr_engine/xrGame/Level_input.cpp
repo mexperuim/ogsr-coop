@@ -81,8 +81,11 @@ void CLevel::IR_OnMouseRelease(int btn) { IR_OnKeyboardRelease(mouse_button_2_ke
 
 void CLevel::IR_OnMouseHold(int btn) { IR_OnKeyboardHold(mouse_button_2_key[btn]); }
 
+int g_coop_mouse_dx = 0, g_coop_mouse_events = 0; // COOP -coop_trace: mouse counts / calls this frame (frame pacing)
 void CLevel::IR_OnMouseMove(int dx, int dy)
 {
+    g_coop_mouse_dx += dx;
+    ++g_coop_mouse_events;
     if (CImGuiEditor::Get().Editor_MouseMove(dx, dy))
         return;
 

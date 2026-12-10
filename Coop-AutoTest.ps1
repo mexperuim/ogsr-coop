@@ -87,7 +87,7 @@ $AllParts = [ordered]@{
     debugguest = @{ Host = @("-coop_debug_run", "guests+on"); Guest = @("-coop_debug_run", "spawn+bread+2;money+500;heal;tp+host") } # the host allows guest cheats: the guest's commands run on the host for it
     debugmenu = @{ Host = @("-coop_debug_run", "menu+ak"); Guest = @("-coop_debug_run", "menu+bread") } # the F8 window opens on both, lists items, screenshots itself
     f8 = @{ Host = @("-coop_test_f8"); Guest = @("-coop_test_f8") } # F8 pressed through the real input path: the debug menu opens and stays open, F8 again closes it
-    mouseturn = @{ Host = @("-coop_test_mouseturn"); Guest = @("-coop_test_mouseturn") } # the same mouse turning on both (engine input path); compare the "test mouseturn" gun-vs-view lines
+    mouseturn = @{ Host = @("-coop_test_mouseturn", "-coop_test_mouseturn_fast", "-coop_test_mouseturn_shots", "-coop_no_bg_cap", "-coop_debug_run", "spawn+wpn_toz34;slot+2"); Guest = @("-coop_test_mouseturn", "-coop_test_mouseturn_fast", "-coop_test_mouseturn_shots", "-coop_no_bg_cap", "-coop_debug_run", "held") } # the same fast mouse turning on both, same shotgun, uncapped (engine input path): gun-vs-view lines + 25 frames each in screenshots\coop_turn_*
     turn = @{ Host = @(); Guest = @("-coop_test_turn") } # the guest turns its view slowly for 30 s; read the "frame pacing" lines of both logs (user: turning stutters on the guest)
     sleep = @{ Host = @("-coop_test_lua", "sleep"); Guest = @("-coop_test_sleep") } # the host sleeps 3 h: the guest's clock follows and its need for sleep goes DOWN (it slept too)
     stash = @{ Host = @(); Guest = @("-coop_test_stash") } # guest: sets a backpack down, opens it (host keeps what is inside), puts an item in and takes it out; the empty backpack comes back

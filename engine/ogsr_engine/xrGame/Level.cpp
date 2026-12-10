@@ -751,19 +751,75 @@ void CLevel::OnFrame()
         static const bool test_mt = !!strstr(Core.Params, "-coop_test_mouseturn");
         if (test_mt && Actor())
         {
-            static u32 start = 0, next = 0, n = 0, spikes = 0;
-            static float acc = 0.f, prev_d = 0.f, sum = 0.f, worst = 0.f, cam_sum = 0.f;
+            static u32 start = 0, next = 0, n = 0, spikes = 0, cam_jumps = 0, body_jumps = 0;
+            static float acc = 0.f, prev_d = 0.f, sum = 0.f, worst = 0.f, cam_sum = 0.f, cam_worst = 0.f, body_worst = 0.f;
+            static Fvector prev_cam{}, prev_body{};
+            // the view must turn by what the mouse moved: yaw step / mouse counts of the frame before, against its
+            // running ratio - a frame well off it = the view out of step with the hand (fast turns show it)
+            static int prev_dx = 0;
+            static float prev_yaw = 0.f, ratio = 0.f;
+            static u32 off_steps = 0, back_steps = 0, ratio_n = 0;
+            static const float speed = strstr(Core.Params, "-coop_test_mouseturn_fast") ? 9000.f : 600.f;
+            static const u32 half = strstr(Core.Params, "-coop_test_mouseturn_fast") ? 450 : 2000;
             static bool have = false;
             if (!start)
                 start = Device.dwTimeGlobal;
             const u32 t = Device.dwTimeGlobal - start;
             if (t > 20000 && t < 50000)
             {
-                acc += ((t / 2000) % 2 ? -600.f : 600.f) * Device.fTimeDelta; // mouse counts a second
+                acc += ((t / half) % 2 ? -speed : speed) * Device.fTimeDelta; // mouse counts a second
                 const int dx = iFloor(acc);
                 acc -= float(dx);
                 if (dx)
                     IR_OnMouseMove(dx, 0);
+                // -coop_test_mouseturn_shots: 25 frames in a row saved mid-turn (what the screen shows, frame by frame)
+                {
+                    static const bool shots = !!strstr(Core.Params, "-coop_test_mouseturn_shots");
+                    static u32 shot_n = 0;
+                    if (shots && t > 31000 && shot_n < 25)
+                    {
+                        string64 nm;
+                        xr_sprintf(nm, "coop_turn_%s_%02u", m_bCoopRemote ? "guest" : "host", shot_n);
+                        Render->Screenshot(IRender_interface::SM_NORMAL, nm);
+                        ++shot_n;
+                    }
+                }
+                {
+                    float y, p;
+                    Device.vCameraDirection.getHP(y, p);
+                    const float step = angle_difference_signed(y, prev_yaw);
+                    if (have && prev_dx)
+                    {
+                        const float r = step / float(prev_dx);
+                        if (ratio_n > 30 && _abs(ratio) > 1e-7f)
+                        {
+                            if (r * ratio < 0.f)
+                                ++back_steps; // turned the other way than the hand
+                            else if (_abs(r - ratio) > 0.5f * _abs(ratio))
+                                ++off_steps;
+                        }
+                        if (r * ratio >= 0.f || ratio_n < 5)
+                        {
+                            ratio += (r - ratio) * (ratio_n < 5 ? 0.5f : 0.02f);
+                            ++ratio_n;
+                        }
+                    }
+                    prev_yaw = y;
+                    prev_dx = dx;
+                }
+                // standing still and turning: the view and the body must not move (a jump = the "teleporting" the user saw)
+                const Fvector cam = Device.vCameraPosition, body = Actor()->Position();
+                if (have)
+                {
+                    const float cs = cam.distance_to(prev_cam), bs = body.distance_to(prev_body);
+                    cam_sum += cs;
+                    cam_worst = _max(cam_worst, cs);
+                    body_worst = _max(body_worst, bs);
+                    cam_jumps += cs > 0.01f;
+                    body_jumps += bs > 0.01f;
+                }
+                prev_cam = cam;
+                prev_body = body;
                 CHudItem* H = Actor()->inventory().ActiveItem() ? smart_cast<CHudItem*>(Actor()->inventory().ActiveItem()) : nullptr;
                 attachable_hud_item* hi = H ? H->HudItemData() : nullptr;
                 if (hi)
@@ -787,9 +843,11 @@ void CLevel::OnFrame()
                 if (Device.dwTimeGlobal >= next)
                 {
                     if (next && n)
-                        Msg("* COOP: test mouseturn: %u frames, gun-vs-view step avg %.5f worst %.5f rad, spikes %u", n, sum / n, worst, spikes);
-                    n = spikes = 0;
-                    sum = worst = 0.f;
+                        Msg("* COOP: test mouseturn: %u frames, gun-vs-view step avg %.5f worst %.5f rad, spikes %u; view moved avg %.4f worst %.3f m, "
+                            "%u jumps over 1 cm; body worst %.3f m, %u jumps; view steps off the mouse %u, backwards %u", n, sum / n, worst, spikes, cam_sum / n, cam_worst, cam_jumps,
+                            body_worst, body_jumps, off_steps, back_steps);
+                    n = spikes = cam_jumps = body_jumps = off_steps = back_steps = 0;
+                    sum = worst = cam_sum = cam_worst = body_worst = 0.f;
                     next = Device.dwTimeGlobal + 5000;
                 }
             }

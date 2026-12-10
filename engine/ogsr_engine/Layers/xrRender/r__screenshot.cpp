@@ -56,6 +56,8 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
 
         string_path buf;
         sprintf_s(buf, sizeof(buf), "ss_%s_%s-(%s).%s", Core.UserName, TimeBuf, g_pGameLevel ? g_pGameLevel->name().c_str() : "mainmenu", UsePNG ? "png" : UseTGA ? "bmp" : "jpg");
+        if (name && *name) // COOP tests: a burst of frames, each its own file (the time stamp is per second)
+            sprintf_s(buf, sizeof(buf), "%s.%s", name, UsePNG ? "png" : UseTGA ? "bmp" : "jpg");
 
         if (UseTGA)
         {

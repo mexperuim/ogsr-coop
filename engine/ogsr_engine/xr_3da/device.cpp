@@ -424,6 +424,9 @@ void CRenderDevice::ShowMainWindow() const
     // COOP: "-coop_background" (auto-test) opens the window without taking focus, behind the user's windows
     if (strstr(Core.Params, "-coop_background"))
     {
+        // (and never takes it later: when the user closes the window in front, Windows activated the next one down -
+        // a hidden test game - which then held the mouse, and the user could not click the desktop or a browser)
+        SetWindowLongPtr(m_hWnd, GWL_EXSTYLE, GetWindowLongPtr(m_hWnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
         ShowWindow(m_hWnd, SW_SHOWNOACTIVATE);
         SetWindowPos(m_hWnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
