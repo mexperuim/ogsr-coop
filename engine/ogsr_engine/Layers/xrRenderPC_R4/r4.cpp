@@ -996,12 +996,6 @@ void CRender::End()
     {
         ZoneScopedN("Present");
 
-        // fullscreen: taken again once the game is back in front (Alt+Tab drops it); tearing isn't allowed in fullscreen
-        if (psDeviceFlags.test(rsExclusiveFullscreen) && !HW.m_fullscreen_now && GetForegroundWindow() == Device.m_hWnd)
-            HW.ApplyFullscreen(true);
-        else if (HW.m_fullscreen_now)
-            HW.ApplyFullscreen(false); // notices DXGI having dropped it
-
         if (psDeviceFlags.test(rsVSync))
             {
                 // 512: DXGI_PRESENT_ALLOW_TEARING - allows for true V-Sync off with flip model
@@ -1009,7 +1003,7 @@ void CRender::End()
             }
         else
             {
-                HW.m_pSwapChain->Present(0, HW.m_fullscreen_now ? 0 : DXGI_PRESENT_ALLOW_TEARING);
+                HW.m_pSwapChain->Present(0, DXGI_PRESENT_ALLOW_TEARING);
             }
     }
 
