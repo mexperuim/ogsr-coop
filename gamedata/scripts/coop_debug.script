@@ -253,13 +253,25 @@ local run_at
 
 function attach(sm)
 	sm:subscribe({ signal = "on_key_down", fun = this.on_key_down })
+	sm:subscribe({ signal = "on_key_up", fun = this.on_key_up })
 	if run_once then sm:subscribe({ signal = "on_update", fun = this.on_update }) end
 end
 
+-- F8 opens the menu on RELEASE: the press also reaches the window just opened, which closes on F8 (so opening on
+-- the press closed it again at once). The press notes whether the menu was open - then the release must not reopen it.
+local f8_menu_was_open = false
 function on_key_down(key, bind)
-	if key == DIK_keys.DIK_F8 and db.actor and not level.main_input_receiver() then
+	if key ~= DIK_keys.DIK_F8 then return end
+	f8_menu_was_open = ui_coop_debug.is_open()
+	log1(string.format("* COOP debug: F8 down (menu open %s, other window %s)", tostring(f8_menu_was_open), tostring(level.main_input_receiver() ~= nil)))
+end
+
+function on_key_up(key, bind)
+	if key ~= DIK_keys.DIK_F8 then return end
+	if not f8_menu_was_open and db.actor and not ui_coop_debug.is_open() and not level.main_input_receiver() then
 		ui_coop_debug.open()
 	end
+	f8_menu_was_open = false
 end
 
 -- (a guest runs them once the host has taken it in: 10 s after its first update; the host after 3 s)

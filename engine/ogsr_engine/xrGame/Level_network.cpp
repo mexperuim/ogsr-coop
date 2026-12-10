@@ -1679,12 +1679,28 @@ void coop_trace_ride_frames(CLevel& L)
         static float ema = 0.f, worst = 0.f, net_sum = 0.f, upd_sum = 0.f, net_bad = 0.f, upd_bad = 0.f, net_max = 0.f, prev_yaw = 0.f;
         static float prev_net = 0.f, prev_upd = 0.f;
         static u32 n = 0, bad = 0, turning = 0, bad_turning = 0, next = 0;
+        // the gun's own update skipped this frame (it would lag the view), and turn steps that stall or burst
+        // (input arriving unevenly though the frames are even): a held step = no turn between two turning frames
+        static u32 gun_skip = 0, gun_frames = 0, yaw_held = 0, yaw_burst = 0;
+        static float prev_dyaw = 0.f, prev_dyaw2 = 0.f;
         const float dt = Device.fTimeDelta * 1000.f;
         float yaw, pitch;
         Device.vCameraDirection.getHP(yaw, pitch);
         float dyaw = _abs(angle_difference(yaw, prev_yaw));
         prev_yaw = yaw;
         const bool turn = dyaw > 0.0005f && dyaw < 0.5f;
+        if (prev_dyaw2 > 0.0005f && prev_dyaw <= 0.0001f && turn)
+            ++yaw_held;
+        if (turn && prev_dyaw > 0.0005f && (dyaw > prev_dyaw * 2.5f || prev_dyaw > dyaw * 2.5f))
+            ++yaw_burst;
+        prev_dyaw2 = prev_dyaw;
+        prev_dyaw = dyaw;
+        if (PIItem gun = Actor() ? Actor()->inventory().ActiveItem() : nullptr)
+        {
+            ++gun_frames;
+            if (gun->object().dwFrame_UpdateCL + 1 < Device.dwFrame) // (this check runs before or after the gun's own update)
+                ++gun_skip;
+        }
         if (ema <= 0.f)
             ema = dt;
         const bool uneven = n > 10 && dt > ema * 1.5f && dt - ema > 3.f;
@@ -1709,9 +1725,12 @@ void coop_trace_ride_frames(CLevel& L)
         {
             if (next && n)
                 Msg("* COOP: frame pacing: %u frames avg %.1f ms, uneven %u (%u while turning, %u turning frames), worst %.1f ms; "
-                    "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven",
-                    n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f);
+                    "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven; "
+                    "gun not updated %u of %u frames; turn steps held %u, bursts %u",
+                    n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f,
+                    gun_skip, gun_frames, yaw_held, yaw_burst);
             n = bad = turning = bad_turning = 0;
+            gun_skip = gun_frames = yaw_held = yaw_burst = 0;
             worst = net_sum = upd_sum = net_bad = upd_bad = net_max = 0.f;
             next = Device.dwTimeGlobal + 5000;
         }

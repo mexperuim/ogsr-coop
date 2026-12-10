@@ -744,6 +744,83 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_mouseturn): real mouse input every frame (Level input path), 20-50 s in, turning
+    // left / right every 2 s at a steady speed - the same on host and guest. Logs every 5 s how evenly the gun moves
+    // against the view: the frame-to-frame change of (gun yaw - view yaw) - a smooth sway changes slowly, a stutter spikes
+    {
+        static const bool test_mt = !!strstr(Core.Params, "-coop_test_mouseturn");
+        if (test_mt && Actor())
+        {
+            static u32 start = 0, next = 0, n = 0, spikes = 0;
+            static float acc = 0.f, prev_d = 0.f, sum = 0.f, worst = 0.f, cam_sum = 0.f;
+            static bool have = false;
+            if (!start)
+                start = Device.dwTimeGlobal;
+            const u32 t = Device.dwTimeGlobal - start;
+            if (t > 20000 && t < 50000)
+            {
+                acc += ((t / 2000) % 2 ? -600.f : 600.f) * Device.fTimeDelta; // mouse counts a second
+                const int dx = iFloor(acc);
+                acc -= float(dx);
+                if (dx)
+                    IR_OnMouseMove(dx, 0);
+                CHudItem* H = Actor()->inventory().ActiveItem() ? smart_cast<CHudItem*>(Actor()->inventory().ActiveItem()) : nullptr;
+                attachable_hud_item* hi = H ? H->HudItemData() : nullptr;
+                if (hi)
+                {
+                    float gy, gp, cy, cp;
+                    hi->m_item_transform.k.getHP(gy, gp);
+                    Device.vCameraDirection.getHP(cy, cp);
+                    const float d = angle_difference_signed(gy, cy);
+                    if (have)
+                    {
+                        const float step = _abs(d - prev_d);
+                        ++n;
+                        sum += step;
+                        worst = _max(worst, step);
+                        if (n > 20 && step > 3.f * (sum / n) && step > 0.002f)
+                            ++spikes;
+                    }
+                    prev_d = d;
+                    have = true;
+                }
+                if (Device.dwTimeGlobal >= next)
+                {
+                    if (next && n)
+                        Msg("* COOP: test mouseturn: %u frames, gun-vs-view step avg %.5f worst %.5f rad, spikes %u", n, sum / n, worst, spikes);
+                    n = spikes = 0;
+                    sum = worst = 0.f;
+                    next = Device.dwTimeGlobal + 5000;
+                }
+            }
+        }
+    }
+
+    // COOP test hook (-coop_test_f8): press and release F8 through the real input path 20 s in (the debug menu opens
+    // and must stay open), then again 5 s later (it must close)
+    {
+        static const bool test_f8 = !!strstr(Core.Params, "-coop_test_f8");
+        if (test_f8 && Actor())
+        {
+            static u32 start = 0, step = 0;
+            if (!start)
+                start = Device.dwTimeGlobal;
+            const u32 t = Device.dwTimeGlobal - start;
+            if ((step == 0 && t > 20000) || (step == 2 && t > 25000))
+            {
+                Msg("* COOP: test f8: press");
+                IR_OnKeyboardPress(0x42); // DIK_F8
+                ++step;
+            }
+            else if ((step == 1 && t > 20300) || (step == 3 && t > 25300))
+            {
+                Msg("* COOP: test f8: release");
+                IR_OnKeyboardRelease(0x42); // DIK_F8
+                ++step;
+            }
+        }
+    }
+
     // COOP test hook (-coop_test_questpickup): the host drops quest items and a vodka at the guest's feet; the guest
     // picks them all up; the quest items must land in the HOST's bag (the host drives the quests), the vodka in the guest's
     {
