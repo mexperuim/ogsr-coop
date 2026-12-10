@@ -138,6 +138,9 @@ void CRenderDevice::PreCache(u32 amount, bool b_draw_loadscreen, bool b_wait_use
 
 ENGINE_API xr_list<fastdelegate::FastDelegate<bool()>> g_loading_events;
 
+ENGINE_API bool g_coop_cam_built_by_actor = false;
+ENGINE_API u32 g_coop_cam_built_frame = 0;
+ENGINE_API u32 g_coop_cam_built_actor_n = 0, g_coop_cam_built_device_n = 0;
 void CRenderDevice::OnCameraUpdated(bool from_actor)
 {
     static u32 frame{u32(-1)};
@@ -145,6 +148,9 @@ void CRenderDevice::OnCameraUpdated(bool from_actor)
         return;
 
     frame = dwFrame;
+    g_coop_cam_built_by_actor = from_actor; // COOP -coop_trace
+    ++(from_actor ? g_coop_cam_built_actor_n : g_coop_cam_built_device_n);
+    g_coop_cam_built_frame = dwFrame;
 
     // Precache
     if (dwPrecacheFrame)

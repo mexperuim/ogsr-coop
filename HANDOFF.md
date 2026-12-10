@@ -543,6 +543,13 @@ elapsed time ("wait N s then go ahead"). A timer may only be a local watchdog th
 
 ## Recurring bug classes (check these first)
 - Engine->Lua calls on the guest (it runs **no** scripts) — gate with `xrnet_is_guest()`.
+- 2026-12-09 GUEST GUN JUMPED WHEN TURNING (fixed): the other player's CActor::shedule_Update called
+  Device.OnCameraUpdated(true) first (scheduler order - on the guest only), so the frame's render/HUD matrices were
+  built from the camera before it turned (OnCameraUpdated runs once a frame); the gun, placed for the turned camera,
+  was drawn a frame's turn off (2-3.6 deg at fast turns, uneven with a real mouse). Only Level().CurrentEntity() calls
+  it now (`-coop_old_cam_order` = old). Trace (-coop_trace): "gun placed-vs-drawn view gap", "camera moved after this
+  frame's matrices were built" (+ caller stack; resolve offsets against xrEngine.pdb with dbghelp). Test part
+  `mouseturn` (+_fast, _shots): guest gap 0.034 rad avg -> 0.0002 (= host).
 - Code assuming "any CActor == the local player" (HUD, g_player_hud, inventory UI) — gate with
   `== Actor()` / `== Level().CurrentEntity()`.
 - Host work triggered by guest messages runs on the network/worker thread; anything touching Lua/A-Life must be

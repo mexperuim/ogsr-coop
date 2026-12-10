@@ -21,6 +21,7 @@ u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an addre
 #include "LevelDebugScript.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "Actor.h"
+#include "ActorEffector.h"
 #include "CustomMonster.h"
 #include "Inventory.h"
 #include "Weapon.h"
@@ -1690,6 +1691,9 @@ void coop_trace_ride_frames(CLevel& L)
         extern int g_coop_mouse_dx, g_coop_mouse_events, g_coop_hud_updates, g_coop_inertion_updates, g_coop_inertion_on;
         extern float g_coop_inertion_lag, g_coop_hud_script_factor;
         extern int g_coop_hud_script_anim, g_coop_hands_n;
+        extern u32 g_coop_hud_before_cam, g_coop_hud_after_cam;
+        extern float g_coop_hud_gap_sum, g_coop_hud_gap_max;
+        extern int g_coop_hud_gap_n;
         static u32 c_hist[3]{};
         extern float g_coop_hands_x_min, g_coop_hands_x_max, g_coop_hands_step_max, g_coop_hands_step_sum;
         static u32 first_eye = 0;
@@ -1788,12 +1792,86 @@ void coop_trace_ride_frames(CLevel& L)
                     "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven; "
                     "gun not updated %u of %u frames; turn steps held %u, bursts %u; "
                     "mouse: %u frames with input (%u events), view turned with no input %u, off the mouse %u, backwards %u, input gaps %u, input bursts %u; "
-                    "hud updates per frame 0/1/2/3+: %u/%u/%u/%u, gun sway steps 0/1/2/3+: %u/%u/%u/%u; sway on %d, avg lag %.4f, first-eye camera %u frames; script hand-anim blend %d frames (factor %.3f); hands across the view %.3f..%.3f m, step avg %.4f max %.4f; player camera updates per frame 0/1/2+: %u/%u/%u",
+                    "hud updates per frame 0/1/2/3+: %u/%u/%u/%u, gun sway steps 0/1/2/3+: %u/%u/%u/%u; sway on %d, avg lag %.4f, first-eye camera %u frames; script hand-anim blend %d frames (factor %.3f); hands across the view %.3f..%.3f m, step avg %.4f max %.4f; player camera updates per frame 0/1/2+: %u/%u/%u; gun placed before the camera turned %u frames, after %u; gun placed-vs-drawn view gap avg %.4f max %.4f rad (%d draws)",
                     n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f,
                     gun_skip, gun_frames, yaw_held, yaw_burst, m_frames, m_events, m_no_input, m_off, m_back, m_gap, m_burst,
                     h_hist[0], h_hist[1], h_hist[2], h_hist[3], i_hist[0], i_hist[1], i_hist[2], i_hist[3], g_coop_inertion_on,
                     g_coop_inertion_on ? g_coop_inertion_lag / g_coop_inertion_on : 0.f, first_eye, g_coop_hud_script_anim, g_coop_hud_script_factor,
-                    g_coop_hands_x_min, g_coop_hands_x_max, g_coop_hands_n > 1 ? g_coop_hands_step_sum / (g_coop_hands_n - 1) : 0.f, g_coop_hands_step_max, c_hist[0], c_hist[1], c_hist[2]);
+                    g_coop_hands_x_min, g_coop_hands_x_max, g_coop_hands_n > 1 ? g_coop_hands_step_sum / (g_coop_hands_n - 1) : 0.f, g_coop_hands_step_max, c_hist[0], c_hist[1], c_hist[2], g_coop_hud_before_cam, g_coop_hud_after_cam,
+                    g_coop_hud_gap_n ? g_coop_hud_gap_sum / g_coop_hud_gap_n : 0.f, g_coop_hud_gap_max, g_coop_hud_gap_n);
+            g_coop_hud_gap_sum = g_coop_hud_gap_max = 0.f;
+            g_coop_hud_gap_n = 0;
+            g_coop_hud_before_cam = g_coop_hud_after_cam = 0;
+            if (Actor())
+            {
+                string512 eff{};
+                for (CEffectorCam* e : Actor()->Cameras().coop_cam_effectors())
+                    if (e)
+                    {
+                        string32 one;
+                        xr_sprintf(one, " %d%s", int(e->GetType()), e->GetHudAffect() ? "" : "(not on gun)");
+                        xr_strcat(eff, one);
+                    }
+                Msg("* COOP: camera effects on the player:%s", eff[0] ? eff : " none");
+                Msg("* COOP: our player is the current entity %d, the view entity %d, the control entity %d", Level().CurrentEntity() == Actor(),
+                    Level().CurrentViewEntity() == Actor(), Level().CurrentControlEntity() == Actor());
+                extern float g_coop_stage_gap_sum, g_coop_stage_gap_max;
+                extern u32 g_coop_stage_n, g_coop_stage_stale;
+                Msg("* COOP: gun camera vs device camera when placing: avg %.4f max %.4f rad; placed before the camera ran %u of %u", 
+                    g_coop_stage_n ? g_coop_stage_gap_sum / g_coop_stage_n : 0.f, g_coop_stage_gap_max, g_coop_stage_stale, g_coop_stage_n);
+                g_coop_stage_gap_sum = g_coop_stage_gap_max = 0.f;
+                g_coop_stage_n = g_coop_stage_stale = 0;
+                extern ENGINE_API u32 g_coop_cam_built_actor_n, g_coop_cam_built_device_n;
+                extern u32 g_coop_hud_mat_stale;
+                Msg("* COOP: camera matrices built by the player %u / by the device %u frames; HUD matrix off the camera at draw %u draws",
+                    g_coop_cam_built_actor_n, g_coop_cam_built_device_n, g_coop_hud_mat_stale);
+                g_coop_cam_built_actor_n = g_coop_cam_built_device_n = g_coop_hud_mat_stale = 0;
+                extern ENGINE_API u32 g_coop_apply_after_build, g_coop_apply_after_build_level;
+                extern ENGINE_API void* g_coop_apply_after_build_ret;
+                {
+                    HMODULE mod = nullptr;
+                    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)g_coop_apply_after_build_ret, &mod);
+                    string_path mname{};
+                    if (mod)
+                        GetModuleFileNameA(mod, mname, sizeof(mname));
+                    Msg("* COOP: camera moved after this frame's matrices were built: %u (level camera %u), last from %s+0x%llx",
+                        g_coop_apply_after_build, g_coop_apply_after_build_level, mname[0] ? strrchr(mname, 0x5C) + 1 : "?",
+                        (unsigned long long)((char*)g_coop_apply_after_build_ret - (char*)mod));
+                }
+                {
+                    extern ENGINE_API void* g_coop_apply_after_build_stack[8];
+                    string1024 st{};
+                    for (void* a : g_coop_apply_after_build_stack)
+                    {
+                        HMODULE m = nullptr;
+                        if (!a || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &m))
+                            continue;
+                        string_path mn{};
+                        GetModuleFileNameA(m, mn, sizeof(mn));
+                        string128 one;
+                        xr_sprintf(one, " %s+0x%llx", strrchr(mn, 0x5C) + 1, (unsigned long long)((char*)a - (char*)m));
+                        xr_strcat(st, one);
+                    }
+                    Msg("* COOP: late camera move stack:%s", st);
+                }
+                g_coop_apply_after_build = g_coop_apply_after_build_level = 0;
+                extern ENGINE_API bool g_coop_cam_built_by_actor;
+                Msg("* COOP: this frame's camera matrices built by %s", g_coop_cam_built_by_actor ? "the player's camera" : "the device (fallback)");
+                extern u32 g_coop_draw_n;
+                extern float g_coop_draw_dx_sum, g_coop_draw_dx_max, g_coop_draw_dyaw_max, g_coop_draw_x_min, g_coop_draw_x_max, g_coop_draw_fov_min,
+                    g_coop_draw_fov_max;
+                Msg("* COOP: gun drawn: across the view %.3f..%.3f m, step avg %.4f max %.4f m, turn step max %.4f rad, hud fov %.3f..%.3f (%u frames)",
+                    g_coop_draw_x_min, g_coop_draw_x_max, g_coop_draw_n ? g_coop_draw_dx_sum / g_coop_draw_n : 0.f, g_coop_draw_dx_max,
+                    g_coop_draw_dyaw_max, g_coop_draw_fov_min, g_coop_draw_fov_max, g_coop_draw_n);
+                g_coop_draw_n = 0;
+                g_coop_draw_dx_sum = g_coop_draw_dx_max = g_coop_draw_dyaw_max = 0.f;
+                g_coop_draw_x_min = g_coop_draw_fov_min = 1e9f;
+                g_coop_draw_x_max = g_coop_draw_fov_max = -1e9f;
+                if (PIItem it = Actor()->inventory().ActiveItem())
+                    if (CHudItem* hi = smart_cast<CHudItem*>(it))
+                        Msg("* COOP: gun animation now [%s], actor move state 0x%x", hi->coop_current_motion().c_str(), Actor()->MovingState());
+                Msg("* COOP: time: device time factor %.3f, frame dt %.4f s, real dt %.4f s", Device.time_factor(), Device.fTimeDelta, Device.fTimeDeltaReal);
+            }
             c_hist[0] = c_hist[1] = c_hist[2] = 0;
             g_coop_hands_x_min = 1e9f;
             g_coop_hands_x_max = -1e9f;

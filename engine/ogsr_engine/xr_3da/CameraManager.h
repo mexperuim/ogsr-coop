@@ -112,6 +112,7 @@ protected:
     void Update(const Fvector& P, const Fvector& D, const Fvector& N, float fFOV_Dest, float fASPECT_Dest, float fFAR_Dest, u32 flags);
 
 public:
+    const EffectorCamVec& coop_cam_effectors() const { return m_EffectorsCam; } // COOP -coop_trace
 #ifdef DEBUG
     u32 dbg_upd_frame;
 #endif

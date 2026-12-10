@@ -785,6 +785,9 @@ float g_coop_inertion_lag = 0.f;                           // COOP -coop_trace: 
 void CHudItem::UpdateInertion(Fmatrix& trans)
 {
     ++g_coop_inertion_updates;
+    static const bool no_sway = !!strstr(Core.Params, "-coop_test_nosway"); // COOP test: the gun's sway off (guest stutter hunt)
+    if (no_sway)
+        return;
     if (HudInertionEnabled() && HudInertionAllowed())
     {
         ++g_coop_inertion_on;

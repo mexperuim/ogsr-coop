@@ -449,9 +449,22 @@ void CCameraManager::UpdatePPEffectors()
     pp_affected.validate("after applying pp");
 }
 
+ENGINE_API u32 g_coop_apply_after_build = 0, g_coop_apply_after_build_level = 0; // COOP -coop_trace
+ENGINE_API void* g_coop_apply_after_build_ret = nullptr;
+ENGINE_API void* g_coop_apply_after_build_stack[8]{};
 void CCameraManager::ApplyDevice(bool effectOnly)
 {
     ZoneScoped;
+    {
+        extern ENGINE_API u32 g_coop_cam_built_frame;
+        if (!effectOnly && g_coop_cam_built_frame == Device.dwFrame && !m_cam_info.d.similar(Device.vCameraDirection, 1e-5f))
+        {
+            ++g_coop_apply_after_build;
+            g_coop_apply_after_build_level += g_pGameLevel && this == &g_pGameLevel->Cameras();
+            g_coop_apply_after_build_ret = _ReturnAddress();
+            CaptureStackBackTrace(0, 8, g_coop_apply_after_build_stack, nullptr);
+        }
+    }
 
     if (!effectOnly)
     {
