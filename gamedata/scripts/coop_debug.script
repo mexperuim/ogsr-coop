@@ -218,12 +218,18 @@ function request(line)
 	end
 end
 
+-- "held" / "slot <n>" (this game's own player) and "menu [search]" run here, not on the host.
 -- "menu [search]" opens the window here (tests: -coop_debug_run menu+ak74 opens it, searches, screenshots it)
 function console(args)
 	for part in string.gmatch(args or "", "[^;]+") do
 		local w = words(part)
 		if w[1] == "menu" then
 			ui_coop_debug.open(w[2], run_once_shot)
+		elseif w[1] == "held" and db.actor then -- (this game's own player: what it holds)
+			local it = db.actor:active_item()
+			log1("* COOP debug: held " .. (it and it:section() or "nothing") .. ", slot " .. tostring(db.actor:active_slot()))
+		elseif w[1] == "slot" and db.actor and tonumber(w[2]) then -- take the weapon in that slot into the hands
+			pending_slot = tonumber(w[2]) -- (on_update: once something is in it - a spawn just asked for takes a moment)
 		elseif trim(part) ~= "" then
 			request(part)
 		end
@@ -253,17 +259,36 @@ local run_at
 
 function attach(sm)
 	sm:subscribe({ signal = "on_key_down", fun = this.on_key_down })
+	sm:subscribe({ signal = "on_key_up", fun = this.on_key_up })
 	if run_once then sm:subscribe({ signal = "on_update", fun = this.on_update }) end
 end
 
+-- F8 opens the menu on RELEASE: the press also reaches the window just opened, which closes on F8 (so opening on
+-- the press closed it again at once). The press notes whether the menu was open - then the release must not reopen it.
+local f8_menu_was_open = false
 function on_key_down(key, bind)
-	if key == DIK_keys.DIK_F8 and db.actor and not level.main_input_receiver() then
+	if key ~= DIK_keys.DIK_F8 then return end
+	f8_menu_was_open = ui_coop_debug.is_open()
+	log1(string.format("* COOP debug: F8 down (menu open %s, other window %s)", tostring(f8_menu_was_open), tostring(level.main_input_receiver() ~= nil)))
+end
+
+function on_key_up(key, bind)
+	if key ~= DIK_keys.DIK_F8 then return end
+	if not f8_menu_was_open and db.actor and not ui_coop_debug.is_open() and not level.main_input_receiver() then
 		ui_coop_debug.open()
 	end
+	f8_menu_was_open = false
 end
 
 -- (a guest runs them once the host has taken it in: 10 s after its first update; the host after 3 s)
 function on_update()
+	if pending_slot and db.actor then
+		if db.actor:item_in_slot(pending_slot) then
+			db.actor:activate_slot(pending_slot)
+			log1("* COOP debug: slot " .. pending_slot .. " in hands: " .. db.actor:item_in_slot(pending_slot):section())
+			pending_slot = nil
+		end
+	end
 	if not run_once or not db.actor then return end
 	run_at = run_at or (time_global() + (is_guest_game() and 10000 or 3000))
 	if time_global() < run_at then return end

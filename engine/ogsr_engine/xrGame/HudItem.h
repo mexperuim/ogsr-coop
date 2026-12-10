@@ -293,6 +293,9 @@ protected:
     //bool is_second_zoom_offset_enabled{};
     //bool AimAlt{};
     u32 skip_updated_frame{};
+public:
+    const shared_str& coop_current_motion() const { return m_current_motion; } // COOP -coop_trace
+protected:
     bool HudInertionAllowed() const { return m_huditem_flags.test(fl_inertion_allow); }
     void AllowHudInertion(BOOL B) { m_huditem_flags.set(fl_inertion_allow, B); }
     void TimeLockAnimation();

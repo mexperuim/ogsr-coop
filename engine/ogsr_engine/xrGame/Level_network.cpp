@@ -21,6 +21,7 @@ u32 coop_level_gen(); // COOP: Level.cpp - a number per level instance (an addre
 #include "LevelDebugScript.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "Actor.h"
+#include "ActorEffector.h"
 #include "CustomMonster.h"
 #include "Inventory.h"
 #include "Weapon.h"
@@ -1655,7 +1656,8 @@ void coop_phys_guest_frame(CLevel& L)
     }
 }
 
-float g_coop_frame_net_ms = 0.f, g_coop_frame_upd_ms = 0.f; // (CLevel::OnFrame measures them)
+float g_coop_frame_net_ms = 0.f, g_coop_frame_upd_ms = 0.f;
+int g_coop_cam_updates = 0; // COOP -coop_trace (Actor::shedule_Update -> cam_Update) // (CLevel::OnFrame measures them)
 
 // COOP trace (guest, -coop_trace): while our player is in a car, how evenly our view moves frame to frame -
 // a frame whose move is far off the moves around it is logged (what the user sees as a short jump)
@@ -1679,12 +1681,90 @@ void coop_trace_ride_frames(CLevel& L)
         static float ema = 0.f, worst = 0.f, net_sum = 0.f, upd_sum = 0.f, net_bad = 0.f, upd_bad = 0.f, net_max = 0.f, prev_yaw = 0.f;
         static float prev_net = 0.f, prev_upd = 0.f;
         static u32 n = 0, bad = 0, turning = 0, bad_turning = 0, next = 0;
+        // the gun's own update skipped this frame (it would lag the view), and turn steps that stall or burst
+        // (input arriving unevenly though the frames are even): a held step = no turn between two turning frames
+        static u32 gun_skip = 0, gun_frames = 0, yaw_held = 0, yaw_burst = 0;
+        static float prev_dyaw = 0.f, prev_dyaw2 = 0.f;
+        // the real mouse: counts this frame against the view's turn the frame after (the turn lags input by one frame)
+        // - no input but turned (the view moved on its own), off the running ratio, backwards; and the input itself:
+        // frames with no counts between two that had some (gaps), counts over 3x the running average (bursts)
+        extern int g_coop_mouse_dx, g_coop_mouse_events, g_coop_hud_updates, g_coop_inertion_updates, g_coop_inertion_on;
+        extern float g_coop_inertion_lag, g_coop_hud_script_factor;
+        extern int g_coop_hud_script_anim, g_coop_hands_n;
+        extern u32 g_coop_hud_before_cam, g_coop_hud_after_cam;
+        extern float g_coop_hud_gap_sum, g_coop_hud_gap_max;
+        extern int g_coop_hud_gap_n;
+        static u32 c_hist[3]{};
+        extern float g_coop_hands_x_min, g_coop_hands_x_max, g_coop_hands_step_max, g_coop_hands_step_sum;
+        static u32 first_eye = 0;
+        static u32 h_frames = 0, h_odd = 0, i_frames = 0, i_odd = 0, h_hist[4]{}, i_hist[4]{};
+        static int m_prev_dx = 0, m_prev2_dx = 0;
+        static float m_ratio = 0.f, m_avg = 0.f, m_prev_yaw_signed = 0.f;
+        static u32 m_n = 0, m_no_input = 0, m_off = 0, m_back = 0, m_gap = 0, m_burst = 0, m_frames = 0, m_events = 0;
         const float dt = Device.fTimeDelta * 1000.f;
         float yaw, pitch;
         Device.vCameraDirection.getHP(yaw, pitch);
         float dyaw = _abs(angle_difference(yaw, prev_yaw));
         prev_yaw = yaw;
         const bool turn = dyaw > 0.0005f && dyaw < 0.5f;
+        if (prev_dyaw2 > 0.0005f && prev_dyaw <= 0.0001f && turn)
+            ++yaw_held;
+        if (turn && prev_dyaw > 0.0005f && (dyaw > prev_dyaw * 2.5f || prev_dyaw > dyaw * 2.5f))
+            ++yaw_burst;
+        prev_dyaw2 = prev_dyaw;
+        prev_dyaw = dyaw;
+        {
+            {
+                // the HUD's update and the gun's sway step: once a frame each (a second step in one frame = the gun jumps
+                // ahead when the view turns). player_hud::update runs itself twice per call, so 2 = one call.
+                extern int g_coop_cam_updates;
+                ++c_hist[std::min(g_coop_cam_updates, 2)];
+                g_coop_cam_updates = 0;
+                ++h_hist[std::min(g_coop_hud_updates, 3)];
+                ++i_hist[std::min(g_coop_inertion_updates, 3)];
+                g_coop_hud_updates = g_coop_inertion_updates = 0;
+                first_eye += Actor() && Actor()->cam_Active() == Actor()->cam_FirstEye();
+            }
+            const int mdx = g_coop_mouse_dx;
+            m_events += u32(g_coop_mouse_events);
+            g_coop_mouse_dx = g_coop_mouse_events = 0;
+            const float step = angle_difference_signed(yaw, m_prev_yaw_signed);
+            m_prev_yaw_signed = yaw;
+            if (mdx)
+                ++m_frames;
+            if (m_prev_dx)
+            {
+                const float r = step / float(m_prev_dx);
+                if (m_n > 30 && _abs(m_ratio) > 1e-7f)
+                {
+                    if (r * m_ratio < 0.f)
+                        ++m_back;
+                    else if (_abs(r - m_ratio) > 0.5f * _abs(m_ratio))
+                        ++m_off;
+                }
+                if (r * m_ratio >= 0.f || m_n < 5)
+                {
+                    m_ratio += (r - m_ratio) * (m_n < 5 ? 0.5f : 0.02f);
+                    ++m_n;
+                }
+            }
+            else if (_abs(step) > 0.002f && _abs(step) < 0.5f)
+                ++m_no_input;
+            if (m_prev2_dx && !m_prev_dx && mdx)
+                ++m_gap;
+            if (mdx && m_avg > 1.f && _abs(mdx) > 3.f * m_avg)
+                ++m_burst;
+            if (mdx)
+                m_avg += (_abs(float(mdx)) - m_avg) * 0.05f;
+            m_prev2_dx = m_prev_dx;
+            m_prev_dx = mdx;
+        }
+        if (PIItem gun = Actor() ? Actor()->inventory().ActiveItem() : nullptr)
+        {
+            ++gun_frames;
+            if (gun->object().dwFrame_UpdateCL + 1 < Device.dwFrame) // (this check runs before or after the gun's own update)
+                ++gun_skip;
+        }
         if (ema <= 0.f)
             ema = dt;
         const bool uneven = n > 10 && dt > ema * 1.5f && dt - ema > 3.f;
@@ -1709,9 +1789,106 @@ void coop_trace_ride_frames(CLevel& L)
         {
             if (next && n)
                 Msg("* COOP: frame pacing: %u frames avg %.1f ms, uneven %u (%u while turning, %u turning frames), worst %.1f ms; "
-                    "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven",
-                    n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f);
+                    "net %.2f ms avg / %.2f on uneven / %.2f max, co-op updates %.2f avg / %.2f on uneven; "
+                    "gun not updated %u of %u frames; turn steps held %u, bursts %u; "
+                    "mouse: %u frames with input (%u events), view turned with no input %u, off the mouse %u, backwards %u, input gaps %u, input bursts %u; "
+                    "hud updates per frame 0/1/2/3+: %u/%u/%u/%u, gun sway steps 0/1/2/3+: %u/%u/%u/%u; sway on %d, avg lag %.4f, first-eye camera %u frames; script hand-anim blend %d frames (factor %.3f); hands across the view %.3f..%.3f m, step avg %.4f max %.4f; player camera updates per frame 0/1/2+: %u/%u/%u; gun placed before the camera turned %u frames, after %u; gun placed-vs-drawn view gap avg %.4f max %.4f rad (%d draws)",
+                    n, ema, bad, bad_turning, turning, worst, net_sum / n, bad ? net_bad / bad : 0.f, net_max, upd_sum / n, bad ? upd_bad / bad : 0.f,
+                    gun_skip, gun_frames, yaw_held, yaw_burst, m_frames, m_events, m_no_input, m_off, m_back, m_gap, m_burst,
+                    h_hist[0], h_hist[1], h_hist[2], h_hist[3], i_hist[0], i_hist[1], i_hist[2], i_hist[3], g_coop_inertion_on,
+                    g_coop_inertion_on ? g_coop_inertion_lag / g_coop_inertion_on : 0.f, first_eye, g_coop_hud_script_anim, g_coop_hud_script_factor,
+                    g_coop_hands_x_min, g_coop_hands_x_max, g_coop_hands_n > 1 ? g_coop_hands_step_sum / (g_coop_hands_n - 1) : 0.f, g_coop_hands_step_max, c_hist[0], c_hist[1], c_hist[2], g_coop_hud_before_cam, g_coop_hud_after_cam,
+                    g_coop_hud_gap_n ? g_coop_hud_gap_sum / g_coop_hud_gap_n : 0.f, g_coop_hud_gap_max, g_coop_hud_gap_n);
+            g_coop_hud_gap_sum = g_coop_hud_gap_max = 0.f;
+            g_coop_hud_gap_n = 0;
+            g_coop_hud_before_cam = g_coop_hud_after_cam = 0;
+            if (Actor())
+            {
+                string512 eff{};
+                for (CEffectorCam* e : Actor()->Cameras().coop_cam_effectors())
+                    if (e)
+                    {
+                        string32 one;
+                        xr_sprintf(one, " %d%s", int(e->GetType()), e->GetHudAffect() ? "" : "(not on gun)");
+                        xr_strcat(eff, one);
+                    }
+                Msg("* COOP: camera effects on the player:%s", eff[0] ? eff : " none");
+                Msg("* COOP: our player is the current entity %d, the view entity %d, the control entity %d", Level().CurrentEntity() == Actor(),
+                    Level().CurrentViewEntity() == Actor(), Level().CurrentControlEntity() == Actor());
+                extern float g_coop_stage_gap_sum, g_coop_stage_gap_max;
+                extern u32 g_coop_stage_n, g_coop_stage_stale;
+                Msg("* COOP: gun camera vs device camera when placing: avg %.4f max %.4f rad; placed before the camera ran %u of %u", 
+                    g_coop_stage_n ? g_coop_stage_gap_sum / g_coop_stage_n : 0.f, g_coop_stage_gap_max, g_coop_stage_stale, g_coop_stage_n);
+                g_coop_stage_gap_sum = g_coop_stage_gap_max = 0.f;
+                g_coop_stage_n = g_coop_stage_stale = 0;
+                extern ENGINE_API u32 g_coop_cam_built_actor_n, g_coop_cam_built_device_n;
+                extern u32 g_coop_hud_mat_stale;
+                Msg("* COOP: camera matrices built by the player %u / by the device %u frames; HUD matrix off the camera at draw %u draws",
+                    g_coop_cam_built_actor_n, g_coop_cam_built_device_n, g_coop_hud_mat_stale);
+                g_coop_cam_built_actor_n = g_coop_cam_built_device_n = g_coop_hud_mat_stale = 0;
+                extern ENGINE_API u32 g_coop_apply_after_build, g_coop_apply_after_build_level;
+                extern ENGINE_API void* g_coop_apply_after_build_ret;
+                {
+                    HMODULE mod = nullptr;
+                    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)g_coop_apply_after_build_ret, &mod);
+                    string_path mname{};
+                    if (mod)
+                        GetModuleFileNameA(mod, mname, sizeof(mname));
+                    Msg("* COOP: camera moved after this frame's matrices were built: %u (level camera %u), last from %s+0x%llx",
+                        g_coop_apply_after_build, g_coop_apply_after_build_level, mname[0] ? strrchr(mname, 0x5C) + 1 : "?",
+                        (unsigned long long)((char*)g_coop_apply_after_build_ret - (char*)mod));
+                }
+                {
+                    extern ENGINE_API void* g_coop_apply_after_build_stack[8];
+                    string1024 st{};
+                    for (void* a : g_coop_apply_after_build_stack)
+                    {
+                        HMODULE m = nullptr;
+                        if (!a || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &m))
+                            continue;
+                        string_path mn{};
+                        GetModuleFileNameA(m, mn, sizeof(mn));
+                        string128 one;
+                        xr_sprintf(one, " %s+0x%llx", strrchr(mn, 0x5C) + 1, (unsigned long long)((char*)a - (char*)m));
+                        xr_strcat(st, one);
+                    }
+                    Msg("* COOP: late camera move stack:%s", st);
+                }
+                g_coop_apply_after_build = g_coop_apply_after_build_level = 0;
+                extern ENGINE_API bool g_coop_cam_built_by_actor;
+                Msg("* COOP: this frame's camera matrices built by %s", g_coop_cam_built_by_actor ? "the player's camera" : "the device (fallback)");
+                extern u32 g_coop_draw_n;
+                extern float g_coop_draw_dx_sum, g_coop_draw_dx_max, g_coop_draw_dyaw_max, g_coop_draw_x_min, g_coop_draw_x_max, g_coop_draw_fov_min,
+                    g_coop_draw_fov_max;
+                Msg("* COOP: gun drawn: across the view %.3f..%.3f m, step avg %.4f max %.4f m, turn step max %.4f rad, hud fov %.3f..%.3f (%u frames)",
+                    g_coop_draw_x_min, g_coop_draw_x_max, g_coop_draw_n ? g_coop_draw_dx_sum / g_coop_draw_n : 0.f, g_coop_draw_dx_max,
+                    g_coop_draw_dyaw_max, g_coop_draw_fov_min, g_coop_draw_fov_max, g_coop_draw_n);
+                g_coop_draw_n = 0;
+                g_coop_draw_dx_sum = g_coop_draw_dx_max = g_coop_draw_dyaw_max = 0.f;
+                g_coop_draw_x_min = g_coop_draw_fov_min = 1e9f;
+                g_coop_draw_x_max = g_coop_draw_fov_max = -1e9f;
+                if (PIItem it = Actor()->inventory().ActiveItem())
+                    if (CHudItem* hi = smart_cast<CHudItem*>(it))
+                        Msg("* COOP: gun animation now [%s], actor move state 0x%x", hi->coop_current_motion().c_str(), Actor()->MovingState());
+                Msg("* COOP: time: device time factor %.3f, frame dt %.4f s, real dt %.4f s", Device.time_factor(), Device.fTimeDelta, Device.fTimeDeltaReal);
+            }
+            c_hist[0] = c_hist[1] = c_hist[2] = 0;
+            g_coop_hands_x_min = 1e9f;
+            g_coop_hands_x_max = -1e9f;
+            g_coop_hands_step_max = g_coop_hands_step_sum = 0.f;
+            g_coop_hands_n = 0;
+            g_coop_hud_script_anim = 0;
+            g_coop_hud_script_factor = 0.f;
+            g_coop_inertion_on = 0;
+            g_coop_inertion_lag = 0.f;
+            first_eye = 0;
+            for (u32& x : h_hist)
+                x = 0;
+            for (u32& x : i_hist)
+                x = 0;
             n = bad = turning = bad_turning = 0;
+            gun_skip = gun_frames = yaw_held = yaw_burst = 0;
+            m_frames = m_events = m_no_input = m_off = m_back = m_gap = m_burst = 0;
             worst = net_sum = upd_sum = net_bad = upd_bad = net_max = 0.f;
             next = Device.dwTimeGlobal + 5000;
         }

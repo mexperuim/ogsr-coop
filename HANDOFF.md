@@ -1,3 +1,12 @@
+# >>> 2026-12-09 - THE HOST DRIVES THE QUESTS (user rule) <<<
+
+A quest item a guest picks up (ground, stash or body) goes into the HOST's bag (`coop_story_item`,
+xrServer_process_event_ownership.cpp): devices\quest_items\ spawns, anything with quest_item = true, the scripts'
+pick-up-hooked items, and unique unmarked ones (cherep_svd, hunters_toz, box_amm_1-4, first_neutral_planshet, book_2).
+Not moved: the tools each player uses (repair kit, psy helmets, afscanner, art_analyzer, accum_*), and generic items a
+quest also wants (artefacts, vodka, medkits) - those count from the guest's bag (PR #7). The host can't give quest items
+to a guest (coop_item_shareable). Test part `questpickup`. Add a new unique quest item to `hooked` when a test finds one.
+
 # >>> 2026-12-09 - DEBUG MENU (F8) / coop_debug - use it in tests <<<
 
 One set of debug actions (`gamedata/scripts/coop_debug.script`), three ways in - all run ON THE HOST for whoever asked:
@@ -57,9 +66,9 @@ Results: PASS / KNOWN (fails on a gap the test names in `known = "..."`) / FAIL 
 `_appdata_\coop_questtest_last.txt`. `-Only a,b` runs some; `-List` lists them. Add quests in play order.
 A test that fails on an NPC it can't find logs the stalkers near the guest - pick the name from that list.
 
-2026-12-09 full run (85 tests): 0 FAIL, 56 PASS, 29 KNOWN. Every KNOWN is one gap class: the quest's check looks in
+2026-12-09 first full run (85 tests): 0 FAIL, 56 PASS, 29 KNOWN. Every KNOWN is one gap class: the quest's check looks in
 the host's bag only (`db.actor:object(...)` / host-only callbacks), so an item the GUEST carries never ticks the step.
-Fixing that class (route item checks through both players) turns those 29 into PASS - the obvious next job.
+Fixed the same day (PR #7): those 29 now PASS.
 Real bugs the suite found and fixed: host's drawn weapon made NPCs refuse talk to everyone (xr_meet use_wpn ->
 use in host mode + RunTalkDialog check); the guest's talk was cut when the HOST stood >3 m from the NPC (xr_meet);
 guest talk window toggled itself shut after a long frame and ended the talk (coop_talk.cpp g_opening).
@@ -534,6 +543,13 @@ elapsed time ("wait N s then go ahead"). A timer may only be a local watchdog th
 
 ## Recurring bug classes (check these first)
 - Engine->Lua calls on the guest (it runs **no** scripts) — gate with `xrnet_is_guest()`.
+- 2026-12-09 GUEST GUN JUMPED WHEN TURNING (fixed): the other player's CActor::shedule_Update called
+  Device.OnCameraUpdated(true) first (scheduler order - on the guest only), so the frame's render/HUD matrices were
+  built from the camera before it turned (OnCameraUpdated runs once a frame); the gun, placed for the turned camera,
+  was drawn a frame's turn off (2-3.6 deg at fast turns, uneven with a real mouse). Only Level().CurrentEntity() calls
+  it now (`-coop_old_cam_order` = old). Trace (-coop_trace): "gun placed-vs-drawn view gap", "camera moved after this
+  frame's matrices were built" (+ caller stack; resolve offsets against xrEngine.pdb with dbghelp). Test part
+  `mouseturn` (+_fast, _shots): guest gap 0.034 rad avg -> 0.0002 (= host).
 - Code assuming "any CActor == the local player" (HUD, g_player_hud, inventory UI) — gate with
   `== Actor()` / `== Level().CurrentEntity()`.
 - Host work triggered by guest messages runs on the network/worker thread; anything touching Lua/A-Life must be

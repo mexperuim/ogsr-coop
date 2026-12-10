@@ -533,13 +533,29 @@ void xrServer::spawn_coop_actor(IClient* _CL)
         ;
     else if (host_actor)
     {
+        // (a knife is not one of the 3: it filled a slot, so a new guest often had no knife - user report)
+        auto is_knife = [](const shared_str& sect) {
+            return pSettings->line_exist(sect, "class") && !xr_strcmp(pSettings->r_string(sect, "class"), "WP_KNIFE");
+        };
         xr_vector<shared_str> weapons;
+        shared_str knife;
         for (auto& it : entities)
         {
             CSE_ALifeItemWeapon* w = smart_cast<CSE_ALifeItemWeapon*>(it.second);
-            if (w && it.second->ID_Parent == host_actor->ID && weapons.size() < 3)
+            if (!w || it.second->ID_Parent != host_actor->ID)
+                continue;
+            if (is_knife(it.second->s_name))
+            {
+                if (!knife.size())
+                    knife = it.second->s_name;
+            }
+            else if (weapons.size() < 3)
                 weapons.push_back(it.second->s_name);
         }
+        if (!knife.size()) // (the host has none: the game's own)
+            knife = "wpn_knife";
+        if (spawn_child(knife.c_str()))
+            Msg("* COOP: guest loadout + knife [%s]", knife.c_str());
         for (const shared_str& wsect : weapons)
         {
             CSE_ALifeItemWeapon* w = smart_cast<CSE_ALifeItemWeapon*>(spawn_child(wsect.c_str()));
@@ -571,6 +587,27 @@ void xrServer::spawn_coop_actor(IClient* _CL)
                     p->m_original_owner = E->ID;
             })))
             Msg("* COOP: guest gets a PDA id[%u]", pda->ID);
+
+    // a headlamp like the host's (a new guest had none - user report); a returning guest without one gets one too
+    bool has_torch = false;
+    for (u16 cid : E->children)
+        if (CSE_Abstract* C = ID_to_entity(cid); C && smart_cast<CSE_ALifeItemTorch*>(C))
+            has_torch = true;
+    if (!has_torch)
+    {
+        shared_str torch;
+        if (host_actor)
+            for (auto& it : entities)
+                if (it.second->ID_Parent == host_actor->ID && smart_cast<CSE_ALifeItemTorch*>(it.second))
+                {
+                    torch = it.second->s_name;
+                    break;
+                }
+        if (!torch.size())
+            torch = "device_torch";
+        if (spawn_child(torch.c_str()))
+            Msg("* COOP: guest gets a headlamp [%s]", torch.c_str());
+    }
 
     // a detector like the host's (its device slot): without one the guest had no radiation bar and no geiger clicks
     // (ui_rad shows them only with an item in that slot, as in single-player) though radiation still hurt it

@@ -41,3 +41,4 @@ nexus/*.mp4
 # Python bytecode
 __pycache__/
 *.pyc
+_turn_gifs/

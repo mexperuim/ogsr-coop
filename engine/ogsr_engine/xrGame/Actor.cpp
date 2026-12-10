@@ -888,6 +888,15 @@ void CActor::UpdateCL()
 
     if (IsFocused())
     {
+        { // COOP -coop_trace: the gun's camera vs the device camera right here; and whether the camera ran this frame yet
+            extern float g_coop_stage_gap_sum, g_coop_stage_gap_max;
+            extern u32 g_coop_stage_n, g_coop_stage_stale, g_coop_cam_frame;
+            const float g = acosf(std::clamp(trans.k.dotproduct(Device.vCameraDirection), -1.f, 1.f));
+            g_coop_stage_gap_sum += g;
+            g_coop_stage_gap_max = _max(g_coop_stage_gap_max, g);
+            ++g_coop_stage_n;
+            g_coop_stage_stale += g_coop_cam_frame != Device.dwFrame;
+        }
         trans.c.sub(Device.vCameraPosition);
         g_player_hud->update(trans);
     }
@@ -1005,10 +1014,25 @@ void CActor::shedule_Update(u32 DT)
         m_holder->UpdateEx(currentFOV());
 
     Device.Statistic->cam_Update.Begin();
+    {
+        extern int g_coop_cam_updates; // COOP -coop_trace: the player's camera (and the gun's HUD camera) updates this frame
+        extern u32 g_coop_cam_frame;
+        if (this == Actor())
+        {
+            ++g_coop_cam_updates;
+            g_coop_cam_frame = Device.dwFrame;
+        }
+    }
     cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
     Device.Statistic->cam_Update.End();
 
-    Device.OnCameraUpdated(true);
+    // COOP: only our own player finishes the frame's camera. The renderer builds its matrices once a frame, on the first
+    // call: another player's actor updated first (the scheduler's order - so far only on the guest) and they were built
+    // from the camera before it turned, then the gun (placed for the turned camera) was drawn a frame's turn off - the
+    // guest's gun jumped about when turning fast. `-coop_old_cam_order` = old.
+    static const bool old_order = !!strstr(Core.Params, "-coop_old_cam_order");
+    if (old_order || Level().CurrentEntity() == this)
+        Device.OnCameraUpdated(true);
 
     //
     clamp(DT, 0u, 100u);

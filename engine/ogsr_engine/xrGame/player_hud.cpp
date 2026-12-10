@@ -866,6 +866,47 @@ void player_hud::render_item_ui()
 
 void player_hud::render_hud(u32 context_id, IRenderable* root)
 {
+    { // COOP -coop_trace: the view the gun was placed for vs the view it is drawn with (any gap = the gun drawn off)
+        extern Fvector g_coop_hud_placed_k;
+        extern float g_coop_hud_gap_sum, g_coop_hud_gap_max;
+        extern int g_coop_hud_gap_n;
+        // the HUD is drawn with Device.mView_hud (built once a frame in OnCameraUpdated): its forward vs where the gun was placed
+        const Fvector hud_fwd{Device.mView_hud._13, Device.mView_hud._23, Device.mView_hud._33};
+        const float gap = acosf(std::clamp(g_coop_hud_placed_k.dotproduct(hud_fwd), -1.f, 1.f));
+        extern u32 g_coop_hud_mat_stale;
+        g_coop_hud_mat_stale += acosf(std::clamp(Device.vCameraDirection.dotproduct(hud_fwd), -1.f, 1.f)) > 0.002f;
+        g_coop_hud_gap_sum += gap;
+        g_coop_hud_gap_max = _max(g_coop_hud_gap_max, gap);
+        ++g_coop_hud_gap_n;
+        // where the gun is drawn on screen, once a frame: frame-to-frame steps across the view (a jump = a big step)
+        extern ENGINE_API float psHUD_FOV;
+        extern u32 g_coop_draw_frame, g_coop_draw_n;
+        extern float g_coop_draw_x, g_coop_draw_yaw, g_coop_draw_dx_sum, g_coop_draw_dx_max, g_coop_draw_dyaw_max, g_coop_draw_x_min,
+            g_coop_draw_x_max, g_coop_draw_fov_min, g_coop_draw_fov_max;
+        if (m_attached_items[0] && g_coop_draw_frame != Device.dwFrame)
+        {
+            const Fmatrix& T = m_attached_items[0]->m_item_transform;
+            Fvector d = T.c;
+            if (d.magnitude() > 5.f)
+                d.sub(Device.vCameraPosition);
+            const float x = d.dotproduct(Device.vCameraRight);
+            const float yaw = atan2f(T.k.dotproduct(Device.vCameraRight), T.k.dotproduct(Device.vCameraDirection));
+            if (g_coop_draw_frame + 1 == Device.dwFrame)
+            {
+                g_coop_draw_dx_sum += _abs(x - g_coop_draw_x);
+                g_coop_draw_dx_max = _max(g_coop_draw_dx_max, _abs(x - g_coop_draw_x));
+                g_coop_draw_dyaw_max = _max(g_coop_draw_dyaw_max, _abs(yaw - g_coop_draw_yaw));
+                ++g_coop_draw_n;
+            }
+            g_coop_draw_x_min = _min(g_coop_draw_x_min, x);
+            g_coop_draw_x_max = _max(g_coop_draw_x_max, x);
+            g_coop_draw_fov_min = _min(g_coop_draw_fov_min, psHUD_FOV);
+            g_coop_draw_fov_max = _max(g_coop_draw_fov_max, psHUD_FOV);
+            g_coop_draw_x = x;
+            g_coop_draw_yaw = yaw;
+            g_coop_draw_frame = Device.dwFrame;
+        }
+    }
     //if (!m_attached_items[0] && !m_attached_items[1])
     //    return;
 
@@ -937,8 +978,23 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
     return 0;
 }
 
+int g_coop_hud_updates = 0; // COOP -coop_trace: player_hud::update calls this frame (frame pacing)
+int g_coop_hud_script_anim = 0; // COOP -coop_trace: frames a script hand animation blends the HUD (part, offset factor)
+float g_coop_hud_script_factor = 0.f;
+float g_coop_hands_x_min = 1e9f, g_coop_hands_x_max = -1e9f, g_coop_hands_step_max = 0.f, g_coop_hands_step_sum = 0.f; // COOP -coop_trace
+int g_coop_hands_n = 0;
+Fvector g_coop_hud_placed_k{0.f, 0.f, 1.f};
+float g_coop_stage_gap_sum = 0.f, g_coop_stage_gap_max = 0.f;
+u32 g_coop_stage_n = 0, g_coop_stage_stale = 0, g_coop_hud_mat_stale = 0;
+u32 g_coop_draw_frame = 0, g_coop_draw_n = 0;
+float g_coop_draw_x = 0.f, g_coop_draw_yaw = 0.f, g_coop_draw_dx_sum = 0.f, g_coop_draw_dx_max = 0.f, g_coop_draw_dyaw_max = 0.f,
+      g_coop_draw_x_min = 1e9f, g_coop_draw_x_max = -1e9f, g_coop_draw_fov_min = 1e9f, g_coop_draw_fov_max = -1e9f;
+float g_coop_hud_gap_sum = 0.f, g_coop_hud_gap_max = 0.f;
+int g_coop_hud_gap_n = 0;
+u32 g_coop_cam_frame = 0, g_coop_hud_before_cam = 0, g_coop_hud_after_cam = 0; // COOP -coop_trace: HUD placed before / after this frame's camera update
 void player_hud::update(const Fmatrix& cam_trans)
 {
+    ++g_coop_hud_updates;
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
     //коллизи мог получить координаты ствола в обычном режиме, из которых уже будет делаться рейтрейс. skip_updated_frame тоже к этому относится.
     static bool need_update_collision{};
@@ -1001,6 +1057,11 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
         else if (script_anim_offset_factor != 0.f)
         {
+            if (need_update_collision_local)
+            {
+                ++g_coop_hud_script_anim;
+                g_coop_hud_script_factor = script_anim_offset_factor;
+            }
             Fvector& hand_pos = script_anim_part == 0 ? m1pos : m2pos;
             Fvector& hand_rot = script_anim_part == 0 ? m1rot : m2rot;
 
@@ -1040,6 +1101,23 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     m_transform.mul(trans, m_attach_offset);
     m_transform_2.mul(trans_2, m_attach_offset_2);
+    if (need_update_collision_local)
+        g_coop_hud_placed_k = cam_trans.k;
+    if (need_update_collision_local)
+        ++(g_coop_cam_frame == Device.dwFrame ? g_coop_hud_after_cam : g_coop_hud_before_cam);
+    if (need_update_collision_local) // COOP -coop_trace: where the hands sit across the view (camera's right axis), frame to frame
+    {
+        static float prev_x = 0.f;
+        const float x = m_transform.c.dotproduct(cam_trans.i);
+        g_coop_hands_x_min = _min(g_coop_hands_x_min, x);
+        g_coop_hands_x_max = _max(g_coop_hands_x_max, x);
+        if (g_coop_hands_n++)
+        {
+            g_coop_hands_step_max = _max(g_coop_hands_step_max, _abs(x - prev_x));
+            g_coop_hands_step_sum += _abs(x - prev_x);
+        }
+        prev_x = x;
+    }
 
     bool hasHands = (m_attached_items[0] && m_attached_items[0]->m_has_separated_hands) || (m_attached_items[1] && m_attached_items[1]->m_has_separated_hands);
     if (hasHands || script_anim_item_model)

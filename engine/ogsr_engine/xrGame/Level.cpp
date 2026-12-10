@@ -744,6 +744,214 @@ void CLevel::OnFrame()
         }
     }
 
+    // COOP test hook (-coop_test_mouseturn): real mouse input every frame (Level input path), 20-50 s in, turning
+    // left / right every 2 s at a steady speed - the same on host and guest. Logs every 5 s how evenly the gun moves
+    // against the view: the frame-to-frame change of (gun yaw - view yaw) - a smooth sway changes slowly, a stutter spikes
+    {
+        static const bool test_mt = !!strstr(Core.Params, "-coop_test_mouseturn");
+        if (test_mt && Actor())
+        {
+            static u32 start = 0, next = 0, n = 0, spikes = 0, cam_jumps = 0, body_jumps = 0;
+            static float acc = 0.f, prev_d = 0.f, sum = 0.f, worst = 0.f, cam_sum = 0.f, cam_worst = 0.f, body_worst = 0.f;
+            static Fvector prev_cam{}, prev_body{};
+            // the view must turn by what the mouse moved: yaw step / mouse counts of the frame before, against its
+            // running ratio - a frame well off it = the view out of step with the hand (fast turns show it)
+            static int prev_dx = 0;
+            static float prev_yaw = 0.f, ratio = 0.f;
+            static u32 off_steps = 0, back_steps = 0, ratio_n = 0;
+            static const float speed = strstr(Core.Params, "-coop_test_mouseturn_fast") ? 9000.f : 600.f;
+            static const u32 half = strstr(Core.Params, "-coop_test_mouseturn_fast") ? 450 : 2000;
+            static bool have = false;
+            if (!start)
+                start = Device.dwTimeGlobal;
+            const u32 t = Device.dwTimeGlobal - start;
+            if (t > 20000 && t < 50000)
+            {
+                acc += ((t / half) % 2 ? -speed : speed) * Device.fTimeDelta; // mouse counts a second
+                const int dx = iFloor(acc);
+                acc -= float(dx);
+                if (dx)
+                    IR_OnMouseMove(dx, 0);
+                // -coop_test_mouseturn_shots: 25 frames in a row saved mid-turn (what the screen shows, frame by frame)
+                {
+                    static const bool shots = !!strstr(Core.Params, "-coop_test_mouseturn_shots");
+                    static u32 shot_n = 0;
+                    if (shots && t > 31000 && shot_n < 25)
+                    {
+                        string64 nm;
+                        xr_sprintf(nm, "coop_turn_%s_%02u", m_bCoopRemote ? "guest" : "host", shot_n);
+                        Render->Screenshot(IRender_interface::SM_NORMAL, nm);
+                        ++shot_n;
+                    }
+                }
+                {
+                    float y, p;
+                    Device.vCameraDirection.getHP(y, p);
+                    const float step = angle_difference_signed(y, prev_yaw);
+                    if (have && prev_dx)
+                    {
+                        const float r = step / float(prev_dx);
+                        if (ratio_n > 30 && _abs(ratio) > 1e-7f)
+                        {
+                            if (r * ratio < 0.f)
+                                ++back_steps; // turned the other way than the hand
+                            else if (_abs(r - ratio) > 0.5f * _abs(ratio))
+                                ++off_steps;
+                        }
+                        if (r * ratio >= 0.f || ratio_n < 5)
+                        {
+                            ratio += (r - ratio) * (ratio_n < 5 ? 0.5f : 0.02f);
+                            ++ratio_n;
+                        }
+                    }
+                    prev_yaw = y;
+                    prev_dx = dx;
+                }
+                // standing still and turning: the view and the body must not move (a jump = the "teleporting" the user saw)
+                const Fvector cam = Device.vCameraPosition, body = Actor()->Position();
+                if (have)
+                {
+                    const float cs = cam.distance_to(prev_cam), bs = body.distance_to(prev_body);
+                    cam_sum += cs;
+                    cam_worst = _max(cam_worst, cs);
+                    body_worst = _max(body_worst, bs);
+                    cam_jumps += cs > 0.01f;
+                    body_jumps += bs > 0.01f;
+                }
+                prev_cam = cam;
+                prev_body = body;
+                CHudItem* H = Actor()->inventory().ActiveItem() ? smart_cast<CHudItem*>(Actor()->inventory().ActiveItem()) : nullptr;
+                attachable_hud_item* hi = H ? H->HudItemData() : nullptr;
+                if (hi)
+                {
+                    float gy, gp, cy, cp;
+                    hi->m_item_transform.k.getHP(gy, gp);
+                    Device.vCameraDirection.getHP(cy, cp);
+                    const float d = angle_difference_signed(gy, cy);
+                    if (have)
+                    {
+                        const float step = _abs(d - prev_d);
+                        ++n;
+                        sum += step;
+                        worst = _max(worst, step);
+                        if (n > 20 && step > 3.f * (sum / n) && step > 0.002f)
+                            ++spikes;
+                    }
+                    prev_d = d;
+                    have = true;
+                }
+                if (Device.dwTimeGlobal >= next)
+                {
+                    if (next && n)
+                        Msg("* COOP: test mouseturn: %u frames, gun-vs-view step avg %.5f worst %.5f rad, spikes %u; view moved avg %.4f worst %.3f m, "
+                            "%u jumps over 1 cm; body worst %.3f m, %u jumps; view steps off the mouse %u, backwards %u", n, sum / n, worst, spikes, cam_sum / n, cam_worst, cam_jumps,
+                            body_worst, body_jumps, off_steps, back_steps);
+                    n = spikes = cam_jumps = body_jumps = off_steps = back_steps = 0;
+                    sum = worst = cam_sum = cam_worst = body_worst = 0.f;
+                    next = Device.dwTimeGlobal + 5000;
+                }
+            }
+        }
+    }
+
+    // COOP test hook (-coop_test_f8): press and release F8 through the real input path 20 s in (the debug menu opens
+    // and must stay open), then again 5 s later (it must close)
+    {
+        static const bool test_f8 = !!strstr(Core.Params, "-coop_test_f8");
+        if (test_f8 && Actor())
+        {
+            static u32 start = 0, step = 0;
+            if (!start)
+                start = Device.dwTimeGlobal;
+            const u32 t = Device.dwTimeGlobal - start;
+            if ((step == 0 && t > 20000) || (step == 2 && t > 25000))
+            {
+                Msg("* COOP: test f8: press");
+                IR_OnKeyboardPress(0x42); // DIK_F8
+                ++step;
+            }
+            else if ((step == 1 && t > 20300) || (step == 3 && t > 25300))
+            {
+                Msg("* COOP: test f8: release");
+                IR_OnKeyboardRelease(0x42); // DIK_F8
+                ++step;
+            }
+        }
+    }
+
+    // COOP test hook (-coop_test_questpickup): the host drops quest items and a vodka at the guest's feet; the guest
+    // picks them all up; the quest items must land in the HOST's bag (the host drives the quests), the vodka in the guest's
+    {
+        static const bool test_qp = !!strstr(Core.Params, "-coop_test_questpickup");
+        extern bool g_coop_guest_live;
+        if (test_qp && Actor() && (m_bCoopRemote || g_coop_guest_live))
+        {
+            static const char* sects[] = {"chinook_wheel", "box_amm_1", "cherep_svd", "dynamite", "vodka"};
+            static u32 stage = 0, at = 0;
+            if (!m_bCoopRemote) // host
+            {
+                CActor* guest = nullptr;
+                for (u32 i = 0; i < Objects.o_count() && !guest; ++i)
+                    if (CActor* A = smart_cast<CActor*>(Objects.o_get_by_iterator(i)); A && A != Actor())
+                        guest = A;
+                if (stage == 0 && guest)
+                {
+                    stage = 1;
+                    at = Device.dwTimeGlobal + 3000;
+                }
+                else if (stage == 1 && guest && Device.dwTimeGlobal >= at)
+                {
+                    Fvector p = guest->Position();
+                    p.mad(guest->Direction(), 1.f).y += 0.2f;
+                    for (LPCSTR sect : sects)
+                        spawn_item(sect, p, guest->ai_location().level_vertex_id(), 0xffff);
+                    Msg("* COOP: test questpickup: host dropped the items at the guest");
+                    stage = 2;
+                    at = Device.dwTimeGlobal + 12000;
+                }
+                else if (stage == 2 && Device.dwTimeGlobal >= at)
+                {
+                    for (LPCSTR sect : sects)
+                    {
+                        LPCSTR where = "nowhere";
+                        for (u32 i = 0; i < Objects.o_count(); ++i)
+                        {
+                            CObject* O = Objects.o_get_by_iterator(i);
+                            if (O->getDestroy() || xr_strcmp(O->cNameSect(), sect))
+                                continue;
+                            where = !O->H_Parent() ? "on the ground" : O->H_Parent() == Actor() ? "host" : smart_cast<CActor*>(O->H_Parent()) ? "guest" : "elsewhere";
+                            if (O->H_Parent() == Actor() || where[0] == 'g')
+                                break;
+                        }
+                        Msg("* COOP: test questpickup: [%s] -> %s", sect, where);
+                    }
+                    stage = 3;
+                }
+            }
+            else if (stage < 3) // guest: pick up everything the host dropped, a few times (each arrives in its own spawn)
+            {
+                if (!at)
+                    at = Device.dwTimeGlobal;
+                for (u32 i = 0; i < Objects.o_count(); ++i)
+                {
+                    CObject* O = Objects.o_get_by_iterator(i);
+                    if (O->getDestroy() || O->H_Parent() || O->Position().distance_to(Actor()->Position()) > 4.f)
+                        continue;
+                    for (LPCSTR sect : sects)
+                        if (!xr_strcmp(O->cNameSect(), sect))
+                        {
+                            static xr_set<u16> asked;
+                            if (asked.insert(O->ID()).second)
+                            {
+                                Game().SendPickUpEvent(Actor()->ID(), O->ID());
+                                Msg("* COOP: test questpickup: guest picks up [%s] id[%u]", sect, O->ID());
+                            }
+                        }
+                }
+            }
+        }
+    }
+
     // COOP test hook (-coop_test_trade): host gives the guest a kolbasa + 500 RU, the guest gives an ammo box back,
     // then both open the trade window: the guest offers the kolbasa + 200 RU, the host a bread; both accept.
     {

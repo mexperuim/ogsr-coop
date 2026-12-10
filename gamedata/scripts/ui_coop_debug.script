@@ -111,6 +111,7 @@ function debug_menu:OnRun()
 end
 function debug_menu:OnClose()
 	wnd = nil
+	log1("* COOP debug: menu closed")
 	self:GetHolder():start_stop_menu(self, true)
 end
 
@@ -126,7 +127,9 @@ function debug_menu:OnKeyboard(dik, keyboard_action)
 	return true
 end
 
--- coop_debug.on_key_down (F8)
+function is_open() return wnd ~= nil end
+
+-- coop_debug.on_key_up (F8)
 -- (search: fill the list for it; shot: a test - screenshot the window a moment later)
 function open(search, shot)
 	if wnd then return end

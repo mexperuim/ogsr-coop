@@ -953,7 +953,14 @@ void CRender::End()
         static auto s_LastPresentTime = now;
 
         constexpr long long menuFPSlimit{60ll}, pauseFPSlimit{60ll};
-        const long long curFPSLimit = IsMainMenuActive() ? menuFPSlimit : Device.Paused() ? pauseFPSlimit : g_dwFPSlimit;
+        long long curFPSLimit = IsMainMenuActive() ? menuFPSlimit : Device.Paused() ? pauseFPSlimit : g_dwFPSlimit;
+        // COOP: two games on one PC (host + guest windows) both stay active; the one not in front, uncapped, took the
+        // GPU from the one being played and its frames reached the screen unevenly (guest "teleporting" on fast turns).
+        // The window not in front draws at most 60 a second (it still runs: the host's world, the guest's network).
+        static const bool coop = !!strstr(Core.Params, "-coop_") && !strstr(Core.Params, "-coop_no_bg_cap"); // (tests: both uncapped, as the one being played)
+        constexpr long long bgFPSlimit{60ll};
+        if (coop && GetForegroundWindow() != Device.m_hWnd && (curFPSLimit <= 0ll || curFPSLimit > bgFPSlimit))
+            curFPSLimit = bgFPSlimit;
 
         if (curFPSLimit > 0ll)
         {

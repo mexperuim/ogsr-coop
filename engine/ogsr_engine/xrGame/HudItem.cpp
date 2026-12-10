@@ -780,10 +780,18 @@ void CHudItem::UpdateCollision(Fmatrix& trans)
 }
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+int g_coop_inertion_updates = 0, g_coop_inertion_on = 0; // COOP -coop_trace: inertia steps this frame / with sway on
+float g_coop_inertion_lag = 0.f;                           // COOP -coop_trace: summed sway lag (|view dir - lagging dir|)
 void CHudItem::UpdateInertion(Fmatrix& trans)
 {
+    ++g_coop_inertion_updates;
+    static const bool no_sway = !!strstr(Core.Params, "-coop_test_nosway"); // COOP test: the gun's sway off (guest stutter hunt)
+    if (no_sway)
+        return;
     if (HudInertionEnabled() && HudInertionAllowed())
     {
+        ++g_coop_inertion_on;
+        g_coop_inertion_lag += Fvector().sub(trans.k, inert_st_last_dir).magnitude();
         Fmatrix xform;
         Fvector& origin = trans.c;
         xform = trans;
